@@ -31,12 +31,36 @@ namespace
 		}
 	}
 
+	// Version 2 had no xray. true is the xray default, so an old file loads as it always looked.
+    void addXray(nlohmann::json& data)
+    {
+	    if (!data.is_object() || !data.contains(ControlShapeFileKey::Controls) ||
+	        !data.at(ControlShapeFileKey::Controls).is_object())
+	    {
+		    return;
+	    }
+	    for (auto& side : data.at(ControlShapeFileKey::Controls))
+	    {
+		    if (!side.is_object())
+		    {
+			    continue;
+		    }
+		    for (auto& entry : side)
+		    {
+			    if (entry.is_object() && !entry.contains(RigControlNodeAttr::Xray))
+			    {
+				    entry[RigControlNodeAttr::Xray] = true;
+			    }
+		    }
+	    }
+    }
+
 	// One control's entry. Reports problems under where and returns false if any.
 	bool parseControlShape(const nlohmann::json& entry, const std::string& where, ControlShape& outShape, ValidationReport& report)
 	{
 		const std::size_t errorCount = report.errors.size();
 		RigTemplateValidation::checkKeys(entry,
-			{ RigControlNodeAttr::ShapeType, RigControlNodeAttr::ShapeTransform, RigControlNodeAttr::Filled, RigControlNodeAttr::WireframeAlpha },
+			{ RigControlNodeAttr::ShapeType, RigControlNodeAttr::ShapeTransform, RigControlNodeAttr::Filled, RigControlNodeAttr::WireframeAlpha, RigControlNodeAttr::Xray },
 			{}, where, report);
 		if (report.errors.size() != errorCount)
 		{
@@ -67,6 +91,12 @@ namespace
 			report.addError(where + "." + RigControlNodeAttr::Filled, "must be true or false");
 		}
 
+		const nlohmann::json& xray = entry.at(RigControlNodeAttr::Xray);
+		if (!xray.is_boolean())
+		{
+		    report.addError(where + "." + RigControlNodeAttr::Xray, "must be true or false");
+		}
+
 		const nlohmann::json& alpha = entry.at(RigControlNodeAttr::WireframeAlpha);
 		if (!alpha.is_number() || alpha.get<double>() < 0.0 || alpha.get<double>() > 1.0)
 		{
@@ -81,6 +111,7 @@ namespace
 		outShape.shapeType = shapeType.get<std::string>();
 		shapeTransform.get_to(outShape.shapeTransform);
 		outShape.filled = filled.get<bool>();
+	    outShape.xray = xray.get<bool>();  // TODO: we may need to make this optional
 		outShape.wireframeAlpha = alpha.get<double>();
 		return true;
 	}
@@ -89,7 +120,7 @@ namespace
 const UpdateTable& controlShapeUpdateTable()
 {
 	// Add a step here, and nowhere else, when the shape file changes shape or meaning. Step 0 takes version 1 to 2.
-	static const UpdateTable table{ 1, { &addWireframeAlpha } };
+	static const UpdateTable table{ 1, { &addWireframeAlpha, &addXray } };
 	return table;
 }
 
@@ -131,6 +162,7 @@ std::string serializeControlShapes(const ControlShapeMap& shapes)
 			out += "                " + quoted(RigControlNodeAttr::ShapeType) + ": " + quoted(shape.shapeType) + ",\n";
 			out += "                " + quoted(RigControlNodeAttr::ShapeTransform) + ": " + matrixLine(shape.shapeTransform) + ",\n";
 			out += "                " + quoted(RigControlNodeAttr::Filled) + ": " + (shape.filled ? "true" : "false") + ",\n";
+			out += "                " + quoted(RigControlNodeAttr::Xray) + ": " + (shape.xray ? "true" : "false") + ",\n";
 			// The plug is a float, so its value read as a double is 0.800000011920929. Four places keep the file readable.
 			out += "                " + quoted(RigControlNodeAttr::WireframeAlpha) + ": " + nlohmann::json(std::round(shape.wireframeAlpha * 1e4) / 1e4).dump() + "\n";
 			out += "            }";
@@ -156,7 +188,7 @@ void deserializeControlShapes(const std::string& text, ControlShapeMap& outShape
 	}
 
 	const std::size_t errorCount = report.errors.size();
-	RigTemplateValidation::checkKeys(file, { ControlShapeFileKey::FormatVersion, ControlShapeFileKey::Controls }, {}, where, report);
+	RigTemplateValidation::checkKeys(file, { ControlShapeFileKey::FormatVersion, ControlShapeFileKey::Controls }, { RigControlNodeAttr::Xray }, where, report);
 	if (report.errors.size() != errorCount)
 	{
 		return;

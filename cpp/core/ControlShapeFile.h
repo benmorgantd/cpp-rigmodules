@@ -5,7 +5,7 @@
 // {
 //     "formatVersion": 2,
 //     "controls": {
-//         "Left": { "upperArm": { "shapeType": "Circle", "shapeTransform": [16 numbers, row-major], "filled": false, "wireframeAlpha": 1.0 } }
+//         "Left": { "upperArm": { "shapeType": "Circle", "shapeTransform": [16 numbers, row-major], "filled": false, "wireframeAlpha": 1.0, "xray" : true } }
 //     }
 // }
 // Color is not stored: it follows the side of the module a control is built on. Alpha is not part of that, so it is.
@@ -27,6 +27,7 @@ struct ControlShape
 	std::array<double, 16> shapeTransform{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };   // Row-major, Maya's layout
 	bool filled = false;
 	double wireframeAlpha = 1.0;   // 0 to 1
+	bool xray = true;  // default to xray on
 };
 
 // side -> usage -> shape. Ordered maps keep saved files stable, so they diff cleanly in version control.

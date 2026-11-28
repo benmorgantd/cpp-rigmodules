@@ -43,6 +43,7 @@ ControlShape ControlShapeScene::getControlShape(const MObject& oControl)
 	}
 
 	shape.filled = MPlug(oControl, RigControlNode::aFilled).asBool();
+	shape.xray = MPlug(oControl, RigControlNode::aXray).asBool();
 	shape.wireframeAlpha = MPlug(oControl, RigControlNode::aWireAlpha).asFloat();
 	return shape;
 }
@@ -73,10 +74,12 @@ MStatus ControlShapeScene::setControlShape(const MObject& oControl, const Contro
 	MPlug pShapeType(oControl, RigControlNode::aShapeType);
 	MPlug pShapeTransform(oControl, RigControlNode::aShapeTransform);
 	MPlug pFilled(oControl, RigControlNode::aFilled);
+	MPlug pXray(oControl, RigControlNode::aXray);
 	CHECK_MSTATUS_AND_RETURN_IT(dgMod.newPlugValueShort(pShapeType, static_cast<short>(shapeType)));
 	CHECK_MSTATUS_AND_RETURN_IT(dgMod.newPlugValue(pShapeTransform, oShapeTransform));
 	MPlug pWireAlpha(oControl, RigControlNode::aWireAlpha);
 	CHECK_MSTATUS_AND_RETURN_IT(dgMod.newPlugValueBool(pFilled, shape.filled));
+	CHECK_MSTATUS_AND_RETURN_IT(dgMod.newPlugValueBool(pXray, shape.xray));
 	CHECK_MSTATUS_AND_RETURN_IT(dgMod.newPlugValueFloat(pWireAlpha, static_cast<float>(shape.wireframeAlpha)));
 	return MStatus::kSuccess;
 }

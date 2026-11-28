@@ -60,7 +60,7 @@ These cost the most retries. Follow them on every call:
 - **Line endings:** source files are CRLF. Git Bash `sed -i` strips the CR, so never use it. The Edit tool keeps CRLF.
 - **Locked files:** `maya/nodes/RigRoot.cpp` and other files may be open and locked in Visual Studio, so writing them from a Python script fails with a permission error. The Edit tool still works.
 - **Short flag names:** `MSyntax::addFlag` rejects short names longer than 3 letters, and the flag then silently never registers. Wrap each `addFlag` in `CHECK_MSTATUS`.
-- **Tests:** run them after every build, in one of two ways:
+- **Tests:** run the filter the brief names while iterating, and the full suite when the brief says the change is about to be committed. Either way, run them in one of two ways:
   - **Already running a mayapy script to check a change:** end that script with the suite instead of starting Maya again (the Maya tiers in that one process, about 40 s of tests, no second startup). It must be the last thing the script does, because every test starts with `file -new`. It has no crash protection, so if Maya crashes, rerun with `RigTests.cmd` to find the test.
     ```python
     sys.path.insert(0, r"C:\Users\bmorgan\Documents\dev\maya\cpp\repos\RigModules\RigModules\tests")

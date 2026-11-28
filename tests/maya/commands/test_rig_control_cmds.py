@@ -200,6 +200,7 @@ class SaveShapes(RigControlTestCase):
         cmds.setAttr(rig_name("c_00_L_CTRL") + ".shapeTransform", SCALE_TWO, type="matrix")
         cmds.setAttr(rig_name("c_00_L_CTRL") + ".shapeType", 13)   # SingleArrow
         cmds.setAttr(rig_name("c_00_L_CTRL") + ".filled", True)
+        cmds.setAttr(rig_name("c_00_L_CTRL") + ".xray", False)
         cmds.setAttr(rig_name("c_00_L_CTRL") + ".wireframeAlpha", 0.8)
         cmds.saveRigControlShapes(self.root, file=self.path)
 
@@ -209,8 +210,11 @@ class SaveShapes(RigControlTestCase):
         self.assertEqual(sorted(data["controls"]), ["Center", "Left"])
         self.assertEqual(sorted(data["controls"]["Center"]), ["a", "b", "layout_0", "layout_1", "layout_2"])
         self.assertEqual(data["controls"]["Center"]["a"]["wireframeAlpha"], 1.0)
-        self.assertEqual(data["controls"]["Left"],
-                         {"c": {"shapeType": "SingleArrow", "shapeTransform": SCALE_TWO, "filled": True, "wireframeAlpha": 0.8}})
+        self.assertTrue(data["controls"]["Center"]["a"]["xray"])
+        self.assertEqual(
+            data["controls"]["Left"],
+            {"c": {"shapeType": "SingleArrow", "shapeTransform": SCALE_TWO, "filled": True, "xray": False, "wireframeAlpha": 0.8}},
+        )
 
     def test_matrix_is_one_line(self):
         cmds.saveRigControlShapes(self.root, file=self.path)
@@ -250,8 +254,18 @@ class LoadShapes(RigControlTestCase):
         cmds.undo()
         self.assertAlmostEqual(cmds.getAttr(control + ".wireframeAlpha"), 1.0, places=5)
 
-    def test_version_1_file_loads_with_alpha_1(self):
-        # A version 1 file has no wireframeAlpha. The update step gives every entry the default, 1.
+    def test_round_trip_restores_xray(self):
+        control = rig_name("c_00_L_CTRL")
+        cmds.setAttr(control + ".xray", False)
+        cmds.saveRigControlShapes(self.root, file=self.path)
+        cmds.setAttr(control + ".xray", True)
+        cmds.loadRigControlShapes(self.root, file=self.path)
+        self.assertFalse(cmds.getAttr(control + ".xray"))
+        cmds.undo()
+        self.assertTrue(cmds.getAttr(control + ".xray"))
+
+    def test_version_1_file_loads_with_alpha_1_and_xray_true(self):
+        # A version 1 file has no wireframeAlpha or xray. The update step gives every entry the defaults, 1 and True.
         control = rig_name("c_00_L_CTRL")
         cmds.saveRigControlShapes(self.root, file=self.path)
         data = self.read_file()
@@ -259,10 +273,13 @@ class LoadShapes(RigControlTestCase):
         for usages in data["controls"].values():
             for entry in usages.values():
                 del entry["wireframeAlpha"]
+                del entry["xray"]
         self.write_file(data)
         cmds.setAttr(control + ".wireframeAlpha", 0.3)
+        cmds.setAttr(control + ".xray", False)
         cmds.loadRigControlShapes(self.root, file=self.path)
         self.assertAlmostEqual(cmds.getAttr(control + ".wireframeAlpha"), 1.0, places=5)
+        self.assertTrue(cmds.getAttr(control + ".xray"))
 
     def test_load_does_not_change_color(self):
         # Color follows the module's side, so the file neither stores nor restores it.
@@ -302,12 +319,14 @@ class LoadShapes(RigControlTestCase):
 
     def test_validation_errors(self):
         def entry(**changes):
-            fields = {"shapeType": "Box", "shapeTransform": IDENTITY, "filled": False, "wireframeAlpha": 1.0}
+            fields = {"shapeType": "Box", "shapeTransform": IDENTITY, "filled": False, "xray": True, "wireframeAlpha": 1.0}
             fields.update(changes)
             return {"formatVersion": 2, "controls": {"Left": {"c": fields}}}
 
         missing_filled = entry()
         del missing_filled["controls"]["Left"]["c"]["filled"]
+        missing_xray = entry()
+        del missing_xray["controls"]["Left"]["c"]["xray"]
         missing_alpha = entry()
         del missing_alpha["controls"]["Left"]["c"]["wireframeAlpha"]
         cases = [
@@ -319,6 +338,8 @@ class LoadShapes(RigControlTestCase):
             ({"formatVersion": 2, "controls": {"Middle": {}}}, "Middle"),
             (entry(shapeTransform=[1, 0]), "16 numbers"),
             (missing_filled, "missing required key 'filled'"),
+            (missing_xray, "missing required key 'xray'"),
+            (entry(xray="true"), "xray", "boolean"),
             (missing_alpha, "missing required key 'wireframeAlpha'"),
             (entry(wireframeAlpha=1.5), "wireframeAlpha", "0 to 1"),
             (entry(wireframeAlpha=-0.1), "wireframeAlpha", "0 to 1"),
@@ -336,7 +357,6 @@ class LoadShapes(RigControlTestCase):
 
     def test_missing_file(self):
         self.assertMayaError(lambda: cmds.loadRigControlShapes(self.root, file=self.path + ".missing"), "Could not read")
-
 
 class ControlMarkupValidation(RigTestCase):
 

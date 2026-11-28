@@ -33,6 +33,7 @@ Complexity grows through duplication and one-off special cases. Resist both.
 - **No dead or speculative code.** No unused parameters, "just in case" options, or commented-out blocks. Delete what is not used.
 - **Avoid new dependencies** unless they clearly pay for themselves. Ask first.
 - **Document why, not what.** Comment non-obvious decisions, invariants, and Maya quirks. Do not narrate obvious code.
+- **Comments explain themselves** (author, 2026-11-26). Say the reason in the comment, in a sentence or two, so a reader never has to open `design/` to follow the code. Never cite a decision id (`D52`) as the reason: an id means nothing without the page. If the full history matters, name the design page (`design/limb.md`) after the reason. Decision ids belong in commit messages and `design/`.
 - **Refactor with the change, not after.** If adding a feature exposes duplication or awkward structure, fix the structure in the same effort or flag it explicitly. Do not leave it for "later."
 
 ### Complexity checks

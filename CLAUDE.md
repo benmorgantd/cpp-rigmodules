@@ -27,7 +27,7 @@ This file is what every session loads, so it holds only what every task needs. T
 
 - Plan before code. For any new module or architectural change, propose the design first (inputs, outputs, child plugs, sockets, attributes, affects relationships, failure modes) and wait for sign-off before writing implementation.
 - When a design decision is made, changed, or reversed, add or update its entry in the area's file in `design/decisions/` and its Index row in `design/decisions.md` in the same change.
-- **Docs change with the code, in the same change.** Every change ends with a docs pass:
+- **Docs land with the code, in the same commit** (author, 2026-11-26: per commit, not per edit). Do the docs pass once, before the commit, not after every edit on the way there:
   1. List what the change touches that a user or maintainer can see: a command or flag, a template key, a module, its `moduleArgs`, child plugs, sockets or controls, a validation rule, a build or test step, the repo layout.
   2. Update the owning page for each one (`docs/README.md` maps topics to pages): `README.md`, a `docs/` page, `tests/README.md`, or this file.
   3. If something new has no owning page (a new module, command, workflow or tool), add it to the existing page that fits. If none fits, write a new page and add it to the table in `docs/README.md` and the README's documentation list. A new module or command is never done without its docs.
@@ -42,10 +42,10 @@ This file is what every session loads, so it holds only what every task needs. T
   - what was verified (the build and the suite TOTAL line) and what was not, such as the viewport gallery or a GUI check
 - If a requirement is ambiguous, ask. Do not guess at rig behavior.
 - Never claim code compiles or behaves correctly in Maya unless you actually built and ran it. Say what was verified and what was not.
-- **Every build is followed by the full test suite** (see "Tests" under Local build and test). A change is not done until the suite passes on the build that contains it. Report the TOTAL line, and report any tier that failed, crashed or was blocked.
+- **The full test suite runs before every commit** (see "Tests" under Local build and test). A commit is not ready until the full suite passes on the build that contains it. While iterating between commits, run the suite filtered to the area you changed (`cmd /c tests\RigTests.cmd <filter>`). Report the TOTAL line, and report any tier that failed, crashed or was blocked.
   - **Do not rerun the suite when it already passed recently** (author, 2026-11-18): if it passed on the current build and no source, test or build file has changed since, say so and cite that run's TOTAL line instead of running it again. This includes before a commit.
-- **Benchmarks (`bench`, the fps and floor checks in `tools/perf/`) are slow and are not the test suite.** Run them only (a) once when a new module or constraint type is created, and (b) when the author asks (author, 2026-11-18: never before a commit unless asked). Never after each build or each change: the mayapy suite is the per-change check. For a change that could affect evaluation cost, say so in the summary instead of benchmarking, and offer to run it.
-- **Verification lives in the suite, not in temp scripts.** Every change adds or updates tests in `tests/`. Throwaway mayapy probes are fine while exploring. Before finishing, either turn each check a probe made into a suite test, or list it in your summary as a proposed test (what it checks, which tier, data case or code) for the author to accept. Never leave a check only in the scratchpad.
+- **Benchmarks (`bench`, the fps and floor checks in `tools/perf/`) are slow and are not the test suite.** Run them only (a) once when a new module or constraint type is created, and (b) when the author asks (author, 2026-11-18: never before a commit unless asked). Never after each build or each change: the mayapy suite is the per-commit check. For a change that could affect evaluation cost, say so in the summary instead of benchmarking, and offer to run it.
+- **Verification lives in the suite, not in temp scripts.** Every commit adds or updates tests in `tests/`. Throwaway mayapy probes are fine while exploring. Before finishing, either turn each check a probe made into a suite test, or list it in your summary as a proposed test (what it checks, which tier, data case or code) for the author to accept. Never leave a check only in the scratchpad.
 
 ## Product context and priorities
 
@@ -178,7 +178,7 @@ The author's Python pipeline is a separate repo (`C:\Users\bmorgan\Documents\dev
 The full procedure (building, mayapy scripts, GUI Maya, crash windows, reading results) is in `.claude/agents/maya-runner.md`. Delegate build and suite runs to the `maya-runner` agent, which returns the TOTAL line and failures, or read that file before running Maya yourself. The essentials:
 
 - **Build** (from the repo root): `& "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe" cpp\RigModules.vcxproj /p:Configuration=Release /p:Platform=x64 /m /nologo /v:minimal`. Output is `cpp\x64\Release\RigModules.mll`.
-- **Suite:** `cmd /c tests\RigTests.cmd` (pass a filter for part of it). Run it after every build. Both stop at the first failed tier, so fix the earliest failure first.
+- **Suite:** `cmd /c tests\RigTests.cmd` (pass a filter for part of it). Run it filtered while iterating and in full before every commit. Both stop at the first failed tier, so fix the earliest failure first.
 - **Never** start Maya or write a `maya.exe -command` string by hand: use `python/mayalaunch` (D48). Set `MAYA_DISABLE_CER=1` for your own mayapy runs and end them with `maya.standalone.uninitialize()` then `os._exit(0)`.
 - **Build speed (D60):** compiles are parallel (`/MP`) and each of `core/` and `maya/` has a precompiled header (`CorePch.h`, `MayaPch.h`), force-included by the project. A full rebuild takes about 20 s. After editing a PCH header expect its folder to recompile.
 - **Copy the .mll** before loading it, because a loaded plugin locks the file.
