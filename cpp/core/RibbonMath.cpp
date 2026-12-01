@@ -217,10 +217,24 @@ namespace RibbonMath
 		// The start's frame is its parent's, so its twist is its own control's alone. The end also follows the twist of its plug's
 		// motion relative to the start's, so the end plug's parent can twist the ribbon. The secondary angle picks the turn of
 		// the sum.
-		EndTwists endTwists(const Params& params, const Input& input, int controlCount)
+		EndTwists endTwists(const Params& params, const Input& input, int controlCount, double followTwist)
 		{
 			return { pickTwistBranch(extractTwist(input.local[0]), params.startTwist),
-				pickTwistBranch(extractTwist(input.local[controlCount - 1]) + extractTwist(input.endDelta), params.endTwist) };
+				pickTwistBranch(extractTwist(input.local[controlCount - 1]) + extractTwist(input.endDelta) + followTwist, params.endTwist) };
+		}
+
+		// The follow's twist about the end control's X: where the follow sits relative to the end now, against at rest, as a rotation
+		// in the end's axes. A follow that rides the end gives the rest relative, so 0, and a follow rotated about the end's axis by T
+		// gives T. The end's world is read from the end control, so it already has its own twist in it.
+		double followTwist(const Input& input, const Mat4& endWorld, const Mat4& endRestWorld)
+		{
+			if (!input.hasFollow)
+			{
+				return 0.0;
+			}
+			const Mat4 relativeNow = multiply(input.followWorld, inverseRigid(endWorld));
+			const Mat4 relativeRest = multiply(input.followRestWorld, inverseRigid(endRestWorld));
+			return extractTwist(multiply(inverseRigid(relativeRest), relativeNow));
 		}
 
 		// ---- the base curve: start and end only ----
@@ -1048,7 +1062,8 @@ namespace RibbonMath
 	{
 		Base base;
 		evaluateEndControls(setup, params, input, output, base);
-		const EndTwists twists = endTwists(params, input, setup.controlCount);
+		const int last = setup.controlCount - 1;
+		const EndTwists twists = endTwists(params, input, setup.controlCount, followTwist(input, output.controlWorld[last], input.endOPM));
 		evaluateInteriorControls(setup, input, twists, output, base);
 
 		Detail detail;

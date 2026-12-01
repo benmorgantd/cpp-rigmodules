@@ -1,6 +1,6 @@
 # Ribbon end follow: the head's twist reaches an fkStyle neck (proposal, extends D56, D59, D75)
 
-**Status:** signed off by the author 2026-12-01 (D82). Step 1 of section 9 (the reorder) is built and the filtered Ribbon suite passes; steps 2 to 6 are not started. Phase 0 (reading the code, 2026-12-01) is folded into this page. The author's accepted point: **the head holds a restored twist** (section 7). Everything about the code below is from reading `RibbonModule.cpp`, `RibbonMath.cpp`, `RibbonSolve.cpp`, `RigModule.cpp`, `RigBuild.cpp`, `RigInverse.cpp`, `RigTemplateValidation.cpp` and `TwoBoneIkModule.cpp`, not from running a scene. Section 9 lists what only a build and a test can answer.
+**Status:** signed off by the author 2026-12-01 (D82). Steps 1 (the reorder) and 2 (the follow term in `RibbonMath`, with closed-form tests) of section 9 are built and the filtered suite passes; steps 3 to 6 are not started. Phase 0 (reading the code, 2026-12-01) is folded into this page. The author's accepted point: **the head holds a restored twist** (section 7). Everything about the code below is from reading `RibbonModule.cpp`, `RibbonMath.cpp`, `RibbonSolve.cpp`, `RigModule.cpp`, `RigBuild.cpp`, `RigInverse.cpp`, `RigTemplateValidation.cpp` and `TwoBoneIkModule.cpp`, not from running a scene. Section 9 lists what only a build and a test can answer.
 
 ## 1. Animator-facing problem
 

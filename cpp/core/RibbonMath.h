@@ -113,6 +113,13 @@ namespace RibbonMath
 		// the end's total twist, so a parent that twists the end (an elbow, a chest) twists the ribbon
 		// (design/ribbon-twist-follow.md). The identity at rest.
 		Mat4 endDelta;
+		// The end follow (fkStyle only): a world matrix the end's twist follows, normally the head's, in the same space as the controls,
+		// and its rest. Its twist about the end control's X, measured against the end's world and against the rest, joins the end's
+		// total twist (design/ribbon-end-follow.md). Measuring against the end means the end's own twist is not counted twice when
+		// the follow rides it. Off by default: the end twist is then what it was.
+		bool hasFollow{ false };
+		Mat4 followWorld;
+		Mat4 followRestWorld;
 	};
 
 	struct Output
