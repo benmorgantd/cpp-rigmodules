@@ -6,7 +6,7 @@ paths:
 
 # C++ rules: reuse, formatting, naming, Maya API
 
-Loaded when working under `cpp/`. Moved out of CLAUDE.md so it is read only when C++ is touched. The review checklist in CLAUDE.md still applies.
+Loaded when working under `cpp/`. The architecture, layout, include rules and module gate are in `cpp/CLAUDE.md`. The C++ review checklist is at the end of this file.
 
 ## Reuse and complexity control
 
@@ -70,9 +70,19 @@ if (status != MS::kSuccess)
 
 - **Pass lvalue MObjects to non-const `MObject&` parameters.** `MPlug::child(MObject& attr, MStatus*)` does not accept a temporary, so `pElement.child(fnModule.attribute("name"))` fails with E0304. Look the attribute up on its own line into a named `oAttrName` variable, then pass that variable. This applies to any Maya API function taking a non-const `MObject&`, including the result of `fnNode.attribute(...)` and `MFnAttribute::create(...)`. Check the header signature before nesting a call as an argument.
 - Always capture and check `MStatus`. Use the project's existing error-handling macros or patterns rather than inventing new ones.
+- **Short flag names:** `MSyntax::addFlag` rejects a short name longer than 3 letters, and the flag then silently never registers. Wrap each `addFlag` in `CHECK_MSTATUS`.
 - In `initialize()`, every attribute needs create, add, and `attributeAffects` handled together. Missing `attributeAffects` is a common silent bug, so check it on every new attribute.
 - In `compute()`, group plug reads and writes by purpose and avoid re-querying the same plug.
 - Keep `compute()` free of allocations and string lookups. Resolve plugs and attributes outside the hot path where possible.
+
+### Shared constants and attribute lookup
+
+- Shared attribute names are string constants in `core/Constants.h` (namespace `RigAttr`). Node type names live in the `NodeCreateCommands` namespace.
+- Maya's own attributes: use the API's static `MObject` where one exists (`MPxTransform::translate`, `MPxTransform::offsetParentMatrix`, `MPxNode::message`). Joint attributes with none are in `MayaAttr`. The attributes of a node type that one scene file owns (display layer, object set, skinCluster) are file-local constants there.
+- Module-level code uses the module's own static `MObject` attributes. Shared rigmodule code looks attributes up by name (`findAttr`) and uses string-based `findPlug`.
+- Do not duplicate attribute name strings. Add them to `RigAttr`.
+- Structured data in a string attribute is JSON, read and written with `JsonUtils`. Do not invent delimited formats.
+- Open question: whether node creation names should live only in the `ModuleRegistry`. Do not move them without asking.
 
 ## Structure: Maya-free core plus thin plugin layer
 
@@ -80,5 +90,23 @@ Studio-style split, matching how the author structures their Python code. The fo
 
 - **Core (`core/`, no Maya headers):** JSON parsing and validation, joint markup, shared constants. Still to move here: child plug and socket resolution, `parentStructure` ordering, matrix math. Meant to be testable with GoogleTest and no Maya install (no harness yet).
 - **Plugin layer (`maya/`, Maya API):** nodes, attribute definitions, plug I/O, and the commands that bridge to the core.
-- **Python (started, D30):** a thin package in `python/rigmodules`. Built: the rig query (`get_rig_info`, `get_rigs`), `template.get_rig_name` and `skinweights`. Planned: a build wrapper, the rest of the rig query API (modules, controls, sockets, rest values), template validation passed through to the core, shape IO and pose data read and write, and user-facing error messages. Placement rule: Python goes here only if it would have to change when a RigModules node, attribute, flag or template key changes. It imports no Qt or `bmaya` and reads no environment variables or asset paths (D24).
+- **Python:** the package in `python/rigmodules` (`.claude/rules/mayadev-boundary.md`).
+
+Rule: if logic can live in the core, it goes in `core/`. The plugin layer should be thin adapters. A new file goes in `core/` when it needs no Maya header, including through what it includes.
+
+## Review checklist (C++)
+
+`convention-reviewer` runs this at push. The general items (names, simplicity, tests, docs, verification) are the push gate in root `CLAUDE.md`.
+
+- [ ] Allman braces everywhere
+- [ ] `o` / `p` / `fn` / `a` naming followed
+- [ ] No temporaries passed to non-const `MObject&` parameters
+- [ ] New attributes have create, add, and `attributeAffects`
+- [ ] Attribute name strings come from `RigAttr`, not literals
+- [ ] `MStatus` checked on Maya API calls
+- [ ] Pure logic placed in `core/`, not the plugin layer; new files placed by dependency
+- [ ] Searched `maya/shared/Utilities.h`, `maya/shared/RigModule.h` and `core/` first; reused or minimally extended existing code
+- [ ] Every new file-local helper is about this feature only; anything shareable went to the shared layer
+- [ ] No duplicated logic, constants, or strings
+- [ ] Complexity added by this change is stated and justified
 

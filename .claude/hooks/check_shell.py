@@ -1,4 +1,5 @@
-"""PreToolUse hook for Bash and PowerShell: blocks the command shapes that kept failing (see .claude/rules/shell.md).
+"""PreToolUse hook for Bash and PowerShell: blocks the command shapes that kept failing or cost the most tokens
+(see .claude/rules/shell.md): builds and suite runs in the main session, grep -r, long heredocs, CRLF breakers.
 
 Reads the hook JSON on stdin. Exit 2 with a message on stderr blocks the call and shows the message to the model.
 Exit 0 lets it through. Any problem inside the hook itself lets the call through.
@@ -58,8 +59,22 @@ def sed_in_place_on_crlf(command, cwd):
     return None
 
 
-def check(tool, command, cwd):
+def check(tool, command, cwd, in_subagent=False):
+    # A main-session build or suite run re-reads the whole conversation on every call: about 1,350 of them cost
+    # ~10% of all tokens measured to 2026-11-30. maya-runner does it in its own small context. The hook input has
+    # agent_id only inside a subagent (checked 2026-12-01). MAIN_BUILD_OK=1 in the command is the escape hatch for
+    # when the author asks for a run here.
+    if (not in_subagent and tool in ("Bash", "PowerShell") and "MAIN_BUILD_OK" not in command
+            and re.search(r"MSBuild|RigTests|run_tests\.py", command, re.I)):
+        return ("Build and suite runs go through the maya-runner agent, not the main session (CLAUDE.md, Build and "
+                "test). Delegate with a brief naming the filter. If the author asked for a run here, put "
+                "MAIN_BUILD_OK=1 in the command.")
     if tool == "Bash":
+        # grep -r walks the stale worktree copies under .claude/worktrees; the Grep tool skips them (.git/info/exclude).
+        for part in re.split(r"[;&|\n]", command):
+            if re.search(r"(^|\s)grep\s+(-\S*\s+)*-[a-zA-Z]*[rR]", part):
+                return ("Use the Grep tool, not grep -r in Bash: grep -r also searches the old copies of the repo under "
+                        ".claude/worktrees, and the Grep tool limits its output. See .claude/rules/shell.md.")
         bodies = heredoc_bodies(command)
         if bodies and len(command) > MAX_HEREDOC_COMMAND:
             return ("This command is %d characters with a heredoc. Over about 7000 it fails with 'unexpected EOF "
@@ -88,7 +103,8 @@ def check(tool, command, cwd):
 def main():
     try:
         data = json.load(sys.stdin)
-        message = check(data.get("tool_name"), data.get("tool_input", {}).get("command", ""), data.get("cwd") or os.getcwd())
+        message = check(data.get("tool_name"), data.get("tool_input", {}).get("command", ""), data.get("cwd") or os.getcwd(),
+                        bool(data.get("agent_id")))
     except Exception:
         return 0
     if message:

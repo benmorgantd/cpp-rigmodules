@@ -95,7 +95,7 @@ Paths are relative to `cpp/`. Include lines use the same paths (`"maya/shared/Ri
 | `inverse` | The module's inverse (D41). `nullptr` for nodes that are not rig modules |
 | `isRigModule` | Connects to a rig root's `rigModules`. Its `moduleType` is a valid `getRigControls` filter |
 
-Node ids are listed in `CLAUDE.md`. Check that list before picking an id for a new node.
+Node ids are listed in `cpp/CLAUDE.md`. Check that list before picking an id for a new node.
 
 ## A rig in the scene
 
@@ -300,7 +300,7 @@ The reverse of a rig's evaluation: from joint world matrices to control values (
 **A new module** (gated by D12: state the animator-facing problem and get the design signed off first)
 
 1. `maya/modules/<Name>.h/.cpp`: node class, args struct, `createModule`, `planFromJson`, `inverse`.
-2. A row in `ModuleRegistry.cpp`, and a new `MTypeId` that is not in the list in `CLAUDE.md`.
+2. A row in `ModuleRegistry.cpp`, and a new `MTypeId` that is not in the list in `cpp/CLAUDE.md`.
 3. Add both files to `RigModules.vcxproj` and `.vcxproj.filters`.
 4. Tests: a `ModuleContract` subclass, pose cases, a golden snapshot.
 5. Add many instances to the performance rig (`tools/perf/perf_scenes.py`) and run `bench`.
@@ -337,7 +337,7 @@ The reverse of a rig's evaluation: from joint world matrices to control values (
 
 ## Conventions
 
-The code rules are in `CLAUDE.md` and `design/decisions.md` (D14). The ones most likely to catch a newcomer:
+The code rules are in `.claude/rules/cpp.md`, `cpp/CLAUDE.md` and `design/decisions.md` (D14). The ones most likely to catch a newcomer:
 
 - Allman braces, tabs, sorted include blocks. All three are checked by `test_source_layout.py`.
 - Prefixes: `o` for `MObject`, `p` for `MPlug`, `fn` for function sets, `a` for module attributes.

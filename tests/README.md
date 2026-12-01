@@ -191,7 +191,7 @@ Every new test file goes into `TIERS` in `run_tests.py` (or `PLAIN_PYTHON`, if i
 
 ### Temp probes become tests
 
-While working out a change, a throwaway mayapy script is often the fastest way to look at what the rig does. That is fine, but a check that only lives in a scratch script protects nothing later. Before a change is finished, turn every check a probe made into a suite test, using the rules above. If you are not sure it belongs, list it as a proposed test instead (what it checks, which tier, data case or code).
+While working out a change, a throwaway mayapy script is often the fastest way to look at what the rig does. That is fine, but a check that only lives in a scratch script protects nothing later. Before a branch is pushed or merged, turn every check a probe made into a suite test, using the rules above. If you are not sure it belongs, list it as a proposed test instead (what it checks, which tier, data case or code).
 
 ## Viewport gallery
 
