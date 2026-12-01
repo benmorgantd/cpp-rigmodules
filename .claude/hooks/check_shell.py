@@ -66,8 +66,8 @@ def check(tool, command, cwd, in_subagent=False):
     # when the author asks for a run here.
     if (not in_subagent and tool in ("Bash", "PowerShell") and "MAIN_BUILD_OK" not in command
             and re.search(r"MSBuild|RigTests|run_tests\.py", command, re.I)):
-        return ("Build and suite runs go through the maya-runner agent, not the main session (CLAUDE.md, Build and "
-                "test). Delegate with a brief naming the filter. If the author asked for a run here, put "
+        return ("Build and suite runs go through the maya-runner agent, not the main session (CLAUDE.md, "
+                "Environments, build and test). Delegate with a brief naming the filter. If the author asked for a run here, put "
                 "MAIN_BUILD_OK=1 in the command.")
     if tool == "Bash":
         # grep -r walks the stale worktree copies under .claude/worktrees; the Grep tool skips them (.git/info/exclude).

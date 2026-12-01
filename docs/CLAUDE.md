@@ -12,8 +12,7 @@ User docs never explain history ("this used to..."), and the decision log is nev
 
 ## When docs are written (author, 2026-12-01)
 
-- **At push, not per commit.** The docs pass runs once over the branch, before `git push` or a merge into main, over `main..HEAD`. Each commit message carries a "Docs:" bullet naming the pages to update and how, so the pass starts from `git log main..HEAD` and `git diff --stat main..HEAD`, not the whole diff. `docs-auditor` checks the result.
-- **With the commit:** the docs that cut searching. That is a file's row in `docs/source-map.md` when it is added, moved or changes what it holds, the `CLAUDE.md` files and `.claude/` rules, and a decision's entry and Index row (`design/CLAUDE.md`).
+Which docs land with a commit and which at push is in root `CLAUDE.md`, "Commits are checkpoints, push is the gate". The push-time pass starts from the commits' "Docs:" bullets (`git log main..HEAD`) and `git diff --stat main..HEAD`, not the whole diff, and `docs-auditor` checks the result.
 - Internal changes (refactors, compute changes with the same results, test-only changes) need no user doc change.
 
 ## The docs pass

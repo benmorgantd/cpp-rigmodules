@@ -114,7 +114,7 @@ un.bat` too. |
 | `RigModules.mod` | Puts `python/` on `PYTHONPATH`, by a path relative to itself. It doesn't add the plugin path, because a loaded `.mll` locks the build. |
 | `cpp/include/nlohmann/json.hpp` | nlohmann json 3.12, vendored. |
 | `README.md` | User-facing overview: install, quick start, links into `docs/`. |
-| `docs/` | User-facing reference: templates, commands, modules, the pose and animation library (`library.md`), and `architecture.md`, the code guide (layers, source map, build phases, module layers, recipes for a new module, command or format). `docs/README.md` holds the documentation process. Update `architecture.md` when a file, folder, base class or build phase changes. |
+| `docs/` | User-facing reference: templates, commands, modules, the pose and animation library (`library.md`), and `architecture.md`, the code guide (layers, source map, build phases, module layers, recipes for a new module, command or format). `docs/README.md` lists the pages, and `docs/CLAUDE.md` holds the documentation process. Update `architecture.md` when a file, folder, base class or build phase changes. |
 | `design/decisions.md` | Decision log: the Index (D1–D76) and the open items. |
 | `design/decisions/` | The decision entries, one file per area: `foundations`, `controls`, `assets`, `data`, `modules`, `pipeline`, `skinning`. |
 | `design/asset-model.md` | Asset id, the scene structure (one rig per namespace since D54 phase 3), the D54 file model (skeletons, rigs and looks), local versions and the registry (D29). The file model is built in mayadev and merged into its `main`. |
