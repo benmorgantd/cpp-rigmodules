@@ -1,0 +1,28 @@
+{
+    "formatVersion": 1,
+    "name": "cmu_asf",
+    "joints": [
+        {"source": "root", "targets": [{"markup": ["Center", "root_00"]}]},
+        {"source": "lowerback", "targets": [{"markup": ["Center", "spine_00"]}, {"markup": ["Center", "spine_01"]}]},
+        {"source": "upperback", "targets": [{"markup": ["Center", "spine_02"]}, {"markup": ["Center", "spine_03"]}]},
+        {"source": "thorax", "targets": [{"markup": ["Center", "spine_04"]}, {"markup": ["Center", "spine_05"]}, {"markup": ["Center", "spine_06"]}]},
+        {"source": "lowerneck", "targets": [{"markup": ["Center", "neck_00"]}]},
+        {"source": "head", "targets": [{"markup": ["Center", "head_00"]}]},
+        {"source": "lclavicle", "targets": [{"markup": ["Left", "clavicle_00"]}]},
+        {"source": "lhumerus", "targets": [{"markup": ["Left", "shoulder_00"], "aim": ["Left", "elbow_00"]}]},
+        {"source": "lradius", "targets": [{"markup": ["Left", "elbow_00"], "aim": ["Left", "hand_00"]}]},
+        {"source": "lhand", "targets": [{"markup": ["Left", "hand_00"], "aim": ["Left", "mid_00"]}]},
+        {"source": "lfemur", "targets": [{"markup": ["Left", "hip_00"], "aim": ["Left", "knee_00"]}]},
+        {"source": "ltibia", "targets": [{"markup": ["Left", "knee_00"], "aim": ["Left", "ankle_00"]}]},
+        {"source": "lfoot", "targets": [{"markup": ["Left", "ankle_00"], "aim": ["Left", "ball_00"]}]},
+        {"source": "ltoes", "targets": [{"markup": ["Left", "ball_00"], "aim": ["Left", "toeTip_00"]}]},
+        {"source": "rclavicle", "targets": [{"markup": ["Right", "clavicle_00"]}]},
+        {"source": "rhumerus", "targets": [{"markup": ["Right", "shoulder_00"], "aim": ["Right", "elbow_00"]}]},
+        {"source": "rradius", "targets": [{"markup": ["Right", "elbow_00"], "aim": ["Right", "hand_00"]}]},
+        {"source": "rhand", "targets": [{"markup": ["Right", "hand_00"], "aim": ["Right", "mid_00"]}]},
+        {"source": "rfemur", "targets": [{"markup": ["Right", "hip_00"], "aim": ["Right", "knee_00"]}]},
+        {"source": "rtibia", "targets": [{"markup": ["Right", "knee_00"], "aim": ["Right", "ankle_00"]}]},
+        {"source": "rfoot", "targets": [{"markup": ["Right", "ankle_00"], "aim": ["Right", "ball_00"]}]},
+        {"source": "rtoes", "targets": [{"markup": ["Right", "ball_00"], "aim": ["Right", "toeTip_00"]}]}
+    ]
+}

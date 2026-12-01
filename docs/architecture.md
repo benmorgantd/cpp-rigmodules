@@ -289,7 +289,7 @@ The reverse of a rig's evaluation: from joint world matrices to control values (
 
 ## Python package
 
-`python/rigmodules` is a thin layer over the commands (D24, D30). It imports no Qt, no `bmaya`, no pxr and no numpy, and reads no environment variables or asset paths, so it runs in bare mayapy with the plugin loaded. Pipeline code reaches rig internals only through it. A piece of Python belongs here only if it would have to change when a RigModules node, attribute, flag or template key changes. The module list and every function are in [python.md](python.md).
+`python/rigmodules` is a thin layer over the commands (D24, D30). It imports no Qt, no `bmaya`, no pxr and no numpy, and reads no environment variables or asset paths, so it runs in bare mayapy with the plugin loaded. Pipeline code reaches rig internals only through it. A piece of Python belongs here only if it would have to change when a RigModules node, attribute, flag or template key changes. The one exception is `rigmodules.mocap` (D84): it calls no command and imports no Maya, so it runs and is tested outside it, but it belongs here because it reads the rig's skeleton file and markup and writes the JointClip file, formats that change with RigModules. The module list and every function are in [python.md](python.md).
 
 ## Tests
 

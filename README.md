@@ -180,4 +180,4 @@ All C++ is under `cpp/`, with the Visual Studio project. Inside it, source is sp
 | `docs/` | User documentation |
 | `design/` | Decision log and original planning document |
 | `tests/` | mayapy test suite |
-| `tools/` | Developer scripts: `build.bat` (a Release build), `generate_control_shapes.py` writes the control shape library, `fbx_spike.py` (the FBX experiment behind D42), and `perf/perf_scenes.py` builds the 50-rig performance scenes and times and profiles them ([tests/README.md](tests/README.md#performance-scenes)) |
+| `tools/` | Developer scripts: `build.bat` (a Release build), `generate_control_shapes.py` writes the control shape library, `fbx_spike.py` (the FBX experiment behind D42), `mocap/` (the author's CMU import script and the mayapy script that records its skeleton as the reference for `rigmodules.mocap`, D84), and `perf/perf_scenes.py` builds the 50-rig performance scenes and times and profiles them ([tests/README.md](tests/README.md#performance-scenes)) |
