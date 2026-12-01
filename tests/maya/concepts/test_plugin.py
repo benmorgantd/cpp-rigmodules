@@ -29,6 +29,7 @@ COMMAND_FLAGS = {
     "setRigLook": ["mesh", "file", "asset", "look", "publishVersion", "skeleton", "rigSkeleton"],
     "pruneToMaxInfluences": ["maxInfluences"],
     "smoothSkinWeights": ["iterations", "strength"],
+    "bakeDeltaMushToSkinCluster": ["rigRoot", "smoothingIterations", "smoothingStep", "envelope", "weightSmoothness", "poseAngle"],
     "skinBrushStroke": ["operation", "radius", "strength", "falloff", "hitPoint", "mesh", "viewRay", "throughMesh"],
     "skinBrushCtx": ["operation", "radius", "strength", "falloff", "throughMesh", "debug"],
     "saveRigSkeleton": ["file"],

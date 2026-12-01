@@ -181,6 +181,8 @@
     <ClCompile Include="core\SurfaceBrush.cpp" />
     <ClCompile Include="core\SkinWeightTable.cpp" />
     <ClCompile Include="core\SkinWeightFold.cpp" />
+    <ClCompile Include="core\DeltaMushBake.cpp" />
+    <ClCompile Include="core\MeshSmoothing.cpp" />
     <ClCompile Include="core\LookReport.cpp" />
     <ClCompile Include="core\NamingConvention.cpp" />
     <ClCompile Include="core\TemplateMirror.cpp" />
@@ -304,6 +306,9 @@
     <ClInclude Include="core\SurfaceBrush.h" />
     <ClInclude Include="core\SkinWeightTable.h" />
     <ClInclude Include="core\SkinWeightFold.h" />
+    <ClInclude Include="core\DeltaMushBake.h" />
+    <ClInclude Include="core\MeshSmoothing.h" />
+    <ClInclude Include="core\ParallelFor.h" />
     <ClInclude Include="core\LookReport.h" />
     <ClInclude Include="core\NamingConvention.h" />
     <ClInclude Include="core\StringUtils.h" />

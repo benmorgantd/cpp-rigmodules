@@ -162,22 +162,7 @@ namespace FootSolve
 		{
 			return Mat4();
 		}
-		const double angle = VectorMath::toRadians(angleDegrees);
-		const Vec3 x = VectorMath::rotateAboutAxis({ 1.0, 0.0, 0.0 }, unitAxis, angle);
-		const Vec3 y = VectorMath::rotateAboutAxis({ 0.0, 1.0, 0.0 }, unitAxis, angle);
-		const Vec3 z = VectorMath::rotateAboutAxis({ 0.0, 0.0, 1.0 }, unitAxis, angle);
-		// p' = point + R(p - point), so the translation row is point - R(point).
-		const Vec3 turned = VectorMath::rotateAboutAxis(point, unitAxis, angle);
-		return VectorMath::makeFrame(x, y, z, VectorMath::sub(point, turned));
-	}
-
-	Vec3 transformPoint(const Mat4& motion, const Vec3& point)
-	{
-		Vec3 result;
-		result.x = point.x * motion.m[0][0] + point.y * motion.m[1][0] + point.z * motion.m[2][0] + motion.m[3][0];
-		result.y = point.x * motion.m[0][1] + point.y * motion.m[1][1] + point.z * motion.m[2][1] + motion.m[3][1];
-		result.z = point.x * motion.m[0][2] + point.y * motion.m[1][2] + point.z * motion.m[2][2] + motion.m[3][2];
-		return result;
+		return VectorMath::rotationAboutLine(point, unitAxis, VectorMath::toRadians(angleDegrees));
 	}
 
 	Mat4 foldChain(std::span<const Pivot> chain, std::size_t count, const Frame& frame, const Channels& channels)

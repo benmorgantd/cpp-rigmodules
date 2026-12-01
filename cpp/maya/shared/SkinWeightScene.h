@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/DeltaMushBake.h"
 #include "core/SkinWeightFile.h"
 #include "core/SkinWeightRestMatch.h"
 #include "core/SkinWeightSmooth.h"
@@ -151,6 +152,27 @@ public:
 	// per vertex. adjacency: null, or the mesh's neighbor map, which a brush builds once per stroke instead of asking
 	// the mesh for neighbors on every dab. It must outlive the call.
 	MStatus prepare(const std::vector<unsigned int>* vertices, unsigned int iterations, double strength, const std::vector<double>* vertexScale = nullptr, const MeshAdjacency* adjacency = nullptr);
+};
+
+// Bakes the volume-preserving behavior of Delta Mush into a mesh's classic linear skinCluster (core
+// bakeDeltaMushWeights) using synthetic poses generated from the rig's Skeleton, undoably through SkinWeightPass.
+class SkinWeightDeltaMushBake : public SkinWeightPass
+{
+public:
+	MStatus bind(const MDagPath& mesh, const Skeleton& skeleton);
+	MStatus prepare(
+		unsigned int smoothingIterations,
+		double smoothingStep,
+		double envelope,
+		double weightSmoothness,
+		double poseAngleDegrees
+	);
+
+private:
+	const Skeleton* fSkeleton = nullptr;
+	std::vector<double> fRest; // rest positions in world space, x y z per vertex
+	MeshAdjacency fAdjacency;
+	std::vector<int> fInfluenceJoints; // per skinCluster influence: index in fSkeleton->joints, or -1
 };
 
 // Paints one mesh's skin weights back towards its rest shape (core matchRestWeights), undoably, through the same

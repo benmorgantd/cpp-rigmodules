@@ -26,7 +26,7 @@ namespace RibbonMath
 	using VectorMath::Mat4;
 	using VectorMath::Vec3;
 
-	Mat4 multiply(const Mat4& a, const Mat4& b);
+	using VectorMath::multiply;
 	// The inverse of a rigid matrix (orthonormal axes), which every frame the ribbon builds at rest is.
 	Mat4 inverseRigid(const Mat4& a);
 

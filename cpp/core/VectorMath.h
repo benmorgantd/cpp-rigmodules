@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstddef>
 
 // Small vector and matrix math with no Maya types, shared by the code in core/ that works on rest matrices
 // (RibbonMath, ControlPlacement). Matrices are row-major with row vectors (Maya's convention): rows 0 to 2 are the X, Y and Z
@@ -127,5 +128,112 @@ namespace VectorMath
 		}
 		const Vec3 k = scale(axis, 1.0 / sine);
 		return add(add(scale(v, cosine), scale(cross(k, v), sine)), scale(k, dot(k, v) * (1.0 - cosine)));
+	}
+
+	// A matrix from 16 numbers row by row, as the skeleton and weight files store one (Maya's MMatrix order).
+	inline Mat4 fromRowMajor(const double* sixteen)
+	{
+		Mat4 result;
+		for (int r = 0; r < 4; ++r)
+		{
+			for (int c = 0; c < 4; ++c)
+			{
+				result.m[r][c] = sixteen[4 * r + c];
+			}
+		}
+		return result;
+	}
+
+	// a then b with row vectors (Maya's order): p * multiply(a, b) is (p * a) * b.
+	inline Mat4 multiply(const Mat4& a, const Mat4& b)
+	{
+		Mat4 result;
+		for (int r = 0; r < 4; ++r)
+		{
+			for (int c = 0; c < 4; ++c)
+			{
+				result.m[r][c] = a.m[r][0] * b.m[0][c] + a.m[r][1] * b.m[1][c] + a.m[r][2] * b.m[2][c] + a.m[r][3] * b.m[3][c];
+			}
+		}
+		return result;
+	}
+
+	// The point after the matrix, as a row vector times the matrix. Rows 0 to 2 are the axes and row 3 the translation.
+	inline Vec3 transformPoint(const Mat4& a, const Vec3& p)
+	{
+		Vec3 result;
+		result.x = p.x * a.m[0][0] + p.y * a.m[1][0] + p.z * a.m[2][0] + a.m[3][0];
+		result.y = p.x * a.m[0][1] + p.y * a.m[1][1] + p.z * a.m[2][1] + a.m[3][1];
+		result.z = p.x * a.m[0][2] + p.y * a.m[1][2] + p.z * a.m[2][2] + a.m[3][2];
+		return result;
+	}
+
+	// The inverse of an affine matrix (any 3 x 3 part that has an inverse, so scale and shear are fine). The identity
+	// when the 3 x 3 part has none. RibbonMath::inverseRigid is the cheaper form for orthonormal axes.
+	inline Mat4 inverseAffine(const Mat4& a)
+	{
+		const double(&m)[4][4] = a.m;
+		const double c00 = m[1][1] * m[2][2] - m[1][2] * m[2][1];
+		const double c01 = m[1][2] * m[2][0] - m[1][0] * m[2][2];
+		const double c02 = m[1][0] * m[2][1] - m[1][1] * m[2][0];
+		const double det = m[0][0] * c00 + m[0][1] * c01 + m[0][2] * c02;
+		if (std::fabs(det) < kTiny)
+		{
+			return Mat4();
+		}
+		const double inv = 1.0 / det;
+		Mat4 result;
+		result.m[0][0] = c00 * inv;
+		result.m[1][0] = c01 * inv;
+		result.m[2][0] = c02 * inv;
+		result.m[0][1] = (m[0][2] * m[2][1] - m[0][1] * m[2][2]) * inv;
+		result.m[1][1] = (m[0][0] * m[2][2] - m[0][2] * m[2][0]) * inv;
+		result.m[2][1] = (m[0][1] * m[2][0] - m[0][0] * m[2][1]) * inv;
+		result.m[0][2] = (m[0][1] * m[1][2] - m[0][2] * m[1][1]) * inv;
+		result.m[1][2] = (m[0][2] * m[1][0] - m[0][0] * m[1][2]) * inv;
+		result.m[2][2] = (m[0][0] * m[1][1] - m[0][1] * m[1][0]) * inv;
+		const Vec3 t = row(a, 3);
+		result.m[3][0] = -(t.x * result.m[0][0] + t.y * result.m[1][0] + t.z * result.m[2][0]);
+		result.m[3][1] = -(t.x * result.m[0][1] + t.y * result.m[1][1] + t.z * result.m[2][1]);
+		result.m[3][2] = -(t.x * result.m[0][2] + t.y * result.m[1][2] + t.z * result.m[2][2]);
+		return result;
+	}
+
+	// The turn by `radians` about the line through `point` along the unit vector `axis`, right-handed: a point on the line
+	// stays where it is.
+	inline Mat4 rotationAboutLine(const Vec3& point, const Vec3& axis, double radians)
+	{
+		const Vec3 x = rotateAboutAxis({ 1.0, 0.0, 0.0 }, axis, radians);
+		const Vec3 y = rotateAboutAxis({ 0.0, 1.0, 0.0 }, axis, radians);
+		const Vec3 z = rotateAboutAxis({ 0.0, 0.0, 1.0 }, axis, radians);
+		// p' = point + R(p - point), so the translation row is point - R(point).
+		return makeFrame(x, y, z, sub(point, rotateAboutAxis(point, axis, radians)));
+	}
+
+	// Vertex `vertex` of a buffer of x y z triples.
+	inline Vec3 pointAt(const double* positions, std::size_t vertex)
+	{
+		return { positions[3 * vertex], positions[3 * vertex + 1], positions[3 * vertex + 2] };
+	}
+
+	// A matrix as 12 numbers, the three axis rows then the translation row: the form skinning keeps one per influence.
+	inline void packAffine12(const Mat4& a, double* out12)
+	{
+		for (int r = 0; r < 4; ++r)
+		{
+			out12[3 * r] = a.m[r][0];
+			out12[3 * r + 1] = a.m[r][1];
+			out12[3 * r + 2] = a.m[r][2];
+		}
+	}
+
+	// transformPoint for the 12 number form of packAffine12.
+	inline Vec3 transformPoint12(const double* m, const Vec3& p)
+	{
+		Vec3 result;
+		result.x = p.x * m[0] + p.y * m[3] + p.z * m[6] + m[9];
+		result.y = p.x * m[1] + p.y * m[4] + p.z * m[7] + m[10];
+		result.z = p.x * m[2] + p.y * m[5] + p.z * m[8] + m[11];
+		return result;
 	}
 }

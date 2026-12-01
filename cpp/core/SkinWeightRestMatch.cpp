@@ -1,4 +1,5 @@
 #include "SkinWeightRestMatch.h"
+#include "VectorMath.h"
 
 #include <algorithm>
 #include <cmath>
@@ -20,77 +21,57 @@ namespace
 	constexpr unsigned int kSolveIterations = 40;
 	constexpr unsigned int kRotationIterations = 12;
 
-	struct Vec3
-	{
-		double x = 0.0;
-		double y = 0.0;
-		double z = 0.0;
-	};
+	using VectorMath::dot;
+	using VectorMath::pointAt;
+	using VectorMath::transformPoint12;
+	using VectorMath::Vec3;
+}
 
-	Vec3 pointAt(const double* positions, unsigned int vertex)
+void nearestRotation(const double* a, double (&q)[9])
+{
+	std::copy(a, a + 9, q);
+	for (unsigned int pass = 0; pass < kRotationIterations; ++pass)
 	{
-		return { positions[3 * static_cast<std::size_t>(vertex)], positions[3 * static_cast<std::size_t>(vertex) + 1], positions[3 * static_cast<std::size_t>(vertex) + 2] };
-	}
-
-	Vec3 transformPoint(const double* m, const Vec3& p)
-	{
-		return { p.x * m[0] + p.y * m[3] + p.z * m[6] + m[9], p.x * m[1] + p.y * m[4] + p.z * m[7] + m[10], p.x * m[2] + p.y * m[5] + p.z * m[8] + m[11] };
-	}
-
-	double dot(const Vec3& a, const Vec3& b)
-	{
-		return a.x * b.x + a.y * b.y + a.z * b.z;
-	}
-
-	// The rotation nearest a 3 x 3 matrix, row-major, by Newton's iteration for the polar decomposition. The identity for
-	// a matrix that has no inverse.
-	void nearestRotation(const double* a, double (&q)[9])
-	{
-		std::copy(a, a + 9, q);
-		for (unsigned int pass = 0; pass < kRotationIterations; ++pass)
+		// The cofactors over the determinant are the inverse transpose.
+		const double cofactors[9] =
 		{
-			// The cofactors over the determinant are the inverse transpose.
-			const double cofactors[9] =
-			{
-				q[4] * q[8] - q[5] * q[7], q[5] * q[6] - q[3] * q[8], q[3] * q[7] - q[4] * q[6],
-				q[2] * q[7] - q[1] * q[8], q[0] * q[8] - q[2] * q[6], q[1] * q[6] - q[0] * q[7],
-				q[1] * q[5] - q[2] * q[4], q[2] * q[3] - q[0] * q[5], q[0] * q[4] - q[1] * q[3]
-			};
-			const double determinant = q[0] * cofactors[0] + q[1] * cofactors[1] + q[2] * cofactors[2];
-			if (std::abs(determinant) < kMinimumSum)
-			{
-				const double identity[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
-				std::copy(identity, identity + 9, q);
-				return;
-			}
-			for (std::size_t i = 0; i < 9; ++i)
-			{
-				q[i] = 0.5 * (q[i] + cofactors[i] / determinant);
-			}
+			q[4] * q[8] - q[5] * q[7], q[5] * q[6] - q[3] * q[8], q[3] * q[7] - q[4] * q[6],
+			q[2] * q[7] - q[1] * q[8], q[0] * q[8] - q[2] * q[6], q[1] * q[6] - q[0] * q[7],
+			q[1] * q[5] - q[2] * q[4], q[2] * q[3] - q[0] * q[5], q[0] * q[4] - q[1] * q[3]
+		};
+		const double determinant = q[0] * cofactors[0] + q[1] * cofactors[1] + q[2] * cofactors[2];
+		if (std::abs(determinant) < kMinimumSum)
+		{
+			const double identity[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+			std::copy(identity, identity + 9, q);
+			return;
+		}
+		for (std::size_t i = 0; i < 9; ++i)
+		{
+			q[i] = 0.5 * (q[i] + cofactors[i] / determinant);
 		}
 	}
+}
 
-	// Moves a row to the nearest row that is not below 0 and adds up to total (Euclidean projection onto the simplex).
-	void projectToSimplex(double* row, std::size_t count, double total, std::vector<double>& scratch)
+void projectToSimplex(double* row, std::size_t count, double total, std::vector<double>& scratch)
+{
+	scratch.assign(row, row + count);
+	std::sort(scratch.begin(), scratch.end(), std::greater<double>());
+	double cumulative = 0.0;
+	double shift = 0.0;
+	for (std::size_t k = 0; k < count; ++k)
 	{
-		scratch.assign(row, row + count);
-		std::sort(scratch.begin(), scratch.end(), std::greater<double>());
-		double cumulative = 0.0;
-		double shift = 0.0;
-		for (std::size_t k = 0; k < count; ++k)
+		cumulative += scratch[k];
+		const double candidate = (cumulative - total) / static_cast<double>(k + 1);
+		if (scratch[k] - candidate <= 0.0)
 		{
-			cumulative += scratch[k];
-			const double candidate = (cumulative - total) / static_cast<double>(k + 1);
-			if (scratch[k] - candidate <= 0.0)
-			{
-				break;
-			}
-			shift = candidate;
+			break;
 		}
-		for (std::size_t k = 0; k < count; ++k)
-		{
-			row[k] = std::max(row[k] - shift, 0.0);
-		}
+		shift = candidate;
+	}
+	for (std::size_t k = 0; k < count; ++k)
+	{
+		row[k] = std::max(row[k] - shift, 0.0);
 	}
 }
 
@@ -106,7 +87,7 @@ void restMatchPosition(const RestMatchSkin& skin, const double* weights, std::si
 		{
 			continue;
 		}
-		const Vec3 moved = transformPoint(skin.matrices->data() + i * kRestMatrixSize, rest);
+		const Vec3 moved = transformPoint12(skin.matrices->data() + i * kRestMatrixSize, rest);
 		out[0] += weights[i] * moved.x;
 		out[1] += weights[i] * moved.y;
 		out[2] += weights[i] * moved.z;
@@ -309,7 +290,7 @@ SmoothedWeights matchRestWeights(std::size_t vertexCount, const std::vector<unsi
 		Vec3 center;
 		for (std::size_t k = 0; k < width; ++k)
 		{
-			candidates[k] = transformPoint(matrices + active[k] * kRestMatrixSize, restHere);
+			candidates[k] = transformPoint12(matrices + active[k] * kRestMatrixSize, restHere);
 			center = { center.x + candidates[k].x, center.y + candidates[k].y, center.z + candidates[k].z };
 		}
 		center = { center.x / static_cast<double>(width), center.y / static_cast<double>(width), center.z / static_cast<double>(width) };

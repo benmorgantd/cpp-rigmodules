@@ -670,19 +670,6 @@ namespace RibbonMath
 		}
 	}
 
-	Mat4 multiply(const Mat4& a, const Mat4& b)
-	{
-		Mat4 result;
-		for (int r = 0; r < 4; ++r)
-		{
-			for (int c = 0; c < 4; ++c)
-			{
-				result.m[r][c] = a.m[r][0] * b.m[0][c] + a.m[r][1] * b.m[1][c] + a.m[r][2] * b.m[2][c] + a.m[r][3] * b.m[3][c];
-			}
-		}
-		return result;
-	}
-
 	Mat4 inverseRigid(const Mat4& a)
 	{
 		Mat4 result;

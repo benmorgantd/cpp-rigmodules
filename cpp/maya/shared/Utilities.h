@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/SkinWeightSmooth.h"
 #include "core/StringUtils.h"   // Maya-free, so the template validator can share it
 #include "core/VectorMath.h"
 
@@ -201,6 +202,8 @@ struct MeshVertexTarget
 	std::vector<unsigned int> vertices;     // sorted, without repeats, when allVertices is false
 };
 
+class MFnMesh;
+
 class MeshUtils
 {
 public:
@@ -219,6 +222,10 @@ public:
 
 	// One component holding every vertex of a mesh with vertexCount vertices, for whole-table weight calls.
 	static MObject createAllVerticesComponent(unsigned int vertexCount);
+
+	// The neighbor map of a mesh's vertices (core buildMeshAdjacency over its polygons), for code that smooths or walks the
+	// whole mesh.
+	static MStatus getAdjacency(const MFnMesh& fnMesh, MeshAdjacency& outAdjacency);
 };
 
 class MelUtils

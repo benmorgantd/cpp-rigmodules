@@ -72,6 +72,56 @@ namespace
 		return MStatus::kSuccess;
 	}
 
+	// Reads rest vertex positions from a classic-linear skinCluster's input geometry in world space (geomMatrix).
+	MStatus readLinearRestPositions(
+		const MFnSkinCluster& fnSkin,
+		const MDagPath& mesh,
+		unsigned int vertexCount,
+		const char* methodErrorAction,
+		std::vector<double>& outRest
+	)
+	{
+		if (fnSkin.findPlug(kSkinningMethodAttr, false).asShort() != 0)
+		{
+			MGlobal::displayError(mesh.partialPathName() + " must use classic linear skinning (skinningMethod 0) " + methodErrorAction + ".");
+			return MStatus::kFailure;
+		}
+		MStatus status;
+		const MPlug pInputElement = fnSkin.findPlug(kInputAttr, false).elementByLogicalIndex(0, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		MObject oInputGeometryAttr = fnSkin.attribute(kInputGeometryAttr, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		const MPlug pInputGeometry = pInputElement.child(oInputGeometryAttr, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		const MObject oInputGeometry = pInputGeometry.asMObject();
+		MFnMesh fnInput(oInputGeometry, &status);
+		if (!status)
+		{
+			MGlobal::displayError(mesh.partialPathName() + ": the skinCluster's input is not a mesh.");
+			return status;
+		}
+		MPointArray points;
+		status = fnInput.getPoints(points, MSpace::kObject);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		if (points.length() != vertexCount)
+		{
+			MGlobal::displayError(mesh.partialPathName() + ": the skinCluster's input has a different vertex count than the mesh.");
+			return MStatus::kFailure;
+		}
+		MFnMatrixData fnGeometryMatrix(fnSkin.findPlug(kGeomMatrixAttr, false).asMObject(), &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		const MMatrix geometryMatrix = fnGeometryMatrix.matrix();
+		outRest.resize(3 * static_cast<std::size_t>(points.length()));
+		for (unsigned int v = 0; v < points.length(); ++v)
+		{
+			const MPoint world = points[v] * geometryMatrix;
+			outRest[3 * v] = world.x;
+			outRest[3 * v + 1] = world.y;
+			outRest[3 * v + 2] = world.z;
+		}
+		return MStatus::kSuccess;
+	}
+
 	// Turns the skinCluster's normalizeWeights off for its lifetime, then puts it back. With interactive
 	// normalization on, setWeights normalizes partway through a vertex and warns, though the values it is given
 	// already sum to one. The plug is set and restored directly, so the scene ends unchanged and needs no undo.
@@ -927,23 +977,16 @@ MStatus SkinWeightSmooth::prepare(const std::vector<unsigned int>* vertices, uns
 		}
 		if (targets.size() == vertexCount)
 		{
-			MFnMesh fnMesh(fShape, &status);
+			const MFnMesh fnShape(fShape, &status);
 			if (!status)
 			{
 				return;
 			}
-			MIntArray polygonCounts;
-			MIntArray polygonConnects;
-			status = fnMesh.getVertices(polygonCounts, polygonConnects);
+			status = MeshUtils::getAdjacency(fnShape, bulk);
 			if (!status)
 			{
 				return;
 			}
-			std::vector<int> counts(polygonCounts.length());
-			polygonCounts.get(counts.data());
-			std::vector<int> connects(polygonConnects.length());
-			polygonConnects.get(connects.data());
-			bulk = buildMeshAdjacency(counts, connects, vertexCount);
 			neighborsFromAdjacency(bulk)(targets, offsets, neighbors);
 			return;
 		}
@@ -1026,6 +1069,87 @@ const SmoothedWeights& SkinWeightPass::smoothed() const
 	return fSmoothed;
 }
 
+MStatus SkinWeightDeltaMushBake::bind(const MDagPath& mesh, const Skeleton& skeleton)
+{
+	fSkeleton = &skeleton;
+	MStatus status = bindCluster(mesh);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	MFnSkinCluster fnSkin(fSkinCluster, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	status = readLinearRestPositions(fnSkin, mesh, fVertexCount, "to bake Delta Mush weights", fRest);
+	if (!status)
+	{
+		return status;
+	}
+
+	const MFnMesh fnShape(fShape, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	status = MeshUtils::getAdjacency(fnShape, fAdjacency);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	// Map each skinCluster influence to its corresponding joint in the rig's Skeleton via markup.
+	MDagPathArray influences;
+	fnSkin.influenceObjects(influences, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	fInfluenceJoints.assign(influences.length(), -1);
+	bool anyMapped = false;
+	for (unsigned int i = 0; i < influences.length(); ++i)
+	{
+		bool hasMarkup = false;
+		JointMarkup markup;
+		if (JointMarkupScene::readMarkup(influences[i].node(), hasMarkup, markup) && hasMarkup)
+		{
+			const int jointIndex = findSkeletonJoint(*fSkeleton, { markup.side, markup.usage });
+			fInfluenceJoints[i] = jointIndex;
+			anyMapped = anyMapped || jointIndex >= 0;
+		}
+	}
+	if (!anyMapped)
+	{
+		MGlobal::displayError(mesh.partialPathName() + " has no influences matching the rig skeleton.");
+		return MStatus::kFailure;
+	}
+	return MStatus::kSuccess;
+}
+
+MStatus SkinWeightDeltaMushBake::prepare(
+	unsigned int smoothingIterations,
+	double smoothingStep,
+	double envelope,
+	double weightSmoothness,
+	double poseAngleDegrees
+)
+{
+	clearPrepared();
+	if (!fSkeleton)
+	{
+		return MStatus::kFailure;
+	}
+
+	MStatus status = MStatus::kSuccess;
+	const WeightFetch fetch = makeWeightFetch(status);
+
+	DeltaMushBakeSettings settings;
+	settings.smoothingIterations = smoothingIterations;
+	settings.smoothingStep = smoothingStep;
+	settings.envelope = envelope;
+	settings.weightSmoothness = weightSmoothness;
+	settings.poseAngleDegrees = poseAngleDegrees;
+	settings.maxInfluences = fMaxInfluences;
+	settings.locked = fLocked;
+
+	DeltaMushBakeSkin skin;
+	skin.restPositions = &fRest;
+	skin.adjacency = &fAdjacency;
+	skin.skeleton = fSkeleton;
+	skin.influenceJointIndices = &fInfluenceJoints;
+
+	SmoothedWeights solved = bakeDeltaMushWeights(fVertexCount, fInfluenceCount, settings, skin, fetch);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	return keepPrepared(std::move(solved));
+}
+
 MStatus SkinWeightRestMatch::bind(const MDagPath& mesh, RestTarget target)
 {
 	fTarget = target;
@@ -1034,45 +1158,10 @@ MStatus SkinWeightRestMatch::bind(const MDagPath& mesh, RestTarget target)
 	MFnSkinCluster fnSkin(fSkinCluster, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
-	// Linear blend skinning is the model the solve is built on.
-	if (fnSkin.findPlug(kSkinningMethodAttr, false).asShort() != 0)
-	{
-		MGlobal::displayError(mesh.partialPathName() + " must use classic linear skinning (skinningMethod 0) to paint towards its rest shape.");
-		return MStatus::kFailure;
-	}
-
-	// The rest shape is what the skinCluster is fed, taken to world space the way the skinCluster does (geomMatrix).
-	const MPlug pInputElement = fnSkin.findPlug(kInputAttr, false).elementByLogicalIndex(0, &status);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	MObject oInputGeometryAttr = fnSkin.attribute(kInputGeometryAttr, &status);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	const MPlug pInputGeometry = pInputElement.child(oInputGeometryAttr, &status);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	const MObject oInputGeometry = pInputGeometry.asMObject();
-	MFnMesh fnInput(oInputGeometry, &status);
+	status = readLinearRestPositions(fnSkin, mesh, fVertexCount, "to paint towards its rest shape", fRest);
 	if (!status)
 	{
-		MGlobal::displayError(mesh.partialPathName() + ": the skinCluster's input is not a mesh.");
 		return status;
-	}
-	MPointArray points;
-	status = fnInput.getPoints(points, MSpace::kObject);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	if (points.length() != fVertexCount)
-	{
-		MGlobal::displayError(mesh.partialPathName() + ": the skinCluster's input has a different vertex count than the mesh.");
-		return MStatus::kFailure;
-	}
-	MFnMatrixData fnGeometryMatrix(fnSkin.findPlug(kGeomMatrixAttr, false).asMObject(), &status);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	const MMatrix geometryMatrix = fnGeometryMatrix.matrix();
-	fRest.resize(3 * static_cast<std::size_t>(points.length()));
-	for (unsigned int v = 0; v < points.length(); ++v)
-	{
-		const MPoint world = points[v] * geometryMatrix;
-		fRest[3 * v] = world.x;
-		fRest[3 * v + 1] = world.y;
-		fRest[3 * v + 2] = world.z;
 	}
 
 	status = refreshPose();
