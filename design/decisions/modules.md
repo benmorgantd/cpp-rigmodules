@@ -226,7 +226,7 @@ The author (2026-11-26) found that the Limb added complexity and redundancy inst
 - **Open questions:** none. All nine answers are in `limb-split.md` section 11.
 
 ### D82. An fkStyle Ribbon takes its end twist from a control-less `endFollow` input, so the head's twist reaches the neck
-**Status:** Decided (author, 2026-12-01: signed off `ribbon-end-follow.md` and asked for step 1). Nothing built yet. Open names (`followRamp`, `endFollow`, the blind array and attribute names) are settled while building, and a change to one is an amendment here.
+**Status:** Decided (author, 2026-12-01: signed off `ribbon-end-follow.md` and asked for step 1). Steps 1 to 5 built (2026-12-01), step 6 (`bench`) not. Open names (`followRamp`, `endFollow`, the blind array and attribute names) are settled while building, and a change to one is an amendment here.
 
 An `fkStyle` neck's end could not take its twist from the head: the end has no plug, the head hangs from `neck.end`, and a head-to-neck link would be a cycle in the module graph.
 

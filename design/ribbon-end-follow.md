@@ -94,7 +94,7 @@ The input has no control, so there is no DAG parent. `matrixParentStructure` giv
   - The follow is the head's twist about the neck's own X axis relative to `end`. A head tilting sideways does not twist the neck.
   - The head can't be a space of a socket that depends on `endFollow` (`index_1`, a `bind_<n>`): the validator says so. Its spaces are the body's (chest, world) and `neck.end`.
 
-## 9. Implementation plan (nothing started)
+## 9. Implementation plan (steps 1 to 5 built, step 6 not)
 
 Each step is a commit checkpoint: the build and the suite filtered to the area through `maya-runner`.
 
