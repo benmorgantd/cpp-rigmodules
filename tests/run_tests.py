@@ -108,6 +108,7 @@ PLAIN_PYTHON = [
     "concepts.test_core_cpp",          # tests/core: the Maya-free C++ of core/, built with cl.exe into one program and run
     "concepts.test_source_layout",     # core/ stays Maya-free; reads files, not the scene
     "concepts.test_python_template",   # rigmodules.template reads a file, builds nothing
+    "concepts.test_mocap",             # rigmodules.mocap: the CMU reader and the retarget, no scene
 ]
 PLAIN_TIER = "plain"
 PLAIN_LABEL = "plain python    "

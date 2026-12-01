@@ -322,3 +322,34 @@ A foreign FBX (a mocap take, a vendor skeleton) carries no markup, so a bone map
 
 A joint the map leaves out keeps the markup the file carries, or none: it stays in the clip for the world matrices of the joints below it and is never matched to a rig.
 
+## rigmodules.mocap
+
+Motion capture onto a rig as a JointClip file. It imports no Maya, so it needs no scene and reads a take in about half a second. The design is in [`design/mocap-retarget.md`](../design/mocap-retarget.md) (D83).
+
+```python
+import rigmodules.mocap.files
+
+profile = rigmodules.mocap.files.retarget_cmu(
+    "C:/mocap/skeleton1.asf", "C:/mocap/run_jog1.amc", "C:/assets/solomon/skeletons/default/skeleton.json",
+    "C:/tmp/run_jog1.jointclip.json", frame_rate=30.0, profile_path="C:/assets/solomon/solomon.retarget.json",
+    bind_pose_path="C:/tmp/bind.jointclip.json")
+cmds.poseRigFromJointPose("solomon_default:rigRootModule1", jointPose="C:/tmp/bind.jointclip.json")   # the rig in the source's bind pose
+cmds.animateRigFromJointClip("solomon_default:rigRootModule1", jointClip="C:/tmp/run_jog1.jointclip.json")
+```
+
+The rotation of every joint the map drives is the source's world rotation since its rest, turned by a stored per joint match of the rig's bone to the source's at rest. The rig keeps its own bone lengths, joint axes, markup and rest, and only the root travels, scaled by the ratio of the two skeletons' heights. So a take's first frame, the rig's proportions and its joint orientations don't matter, and the feet slide where proportions differ. Fingers, thumbs and the forearm's twist aren't driven yet: those joints stay at their rest locals, which is also why the clip holds every joint of the rig.
+
+| Function | Does |
+|---|---|
+| `files.retarget_cmu(asf_path, amc_path, skeleton_path, clip_path, frame_rate=30.0, start_frame=1, profile_path=None, bind_pose_path=None, map_path=None)` | The whole retarget from files. `frame_rate` must be the scene's (`animateRigFromJointClip` refuses another). With `profile_path`, an existing profile is used and a missing one is made and written, so a rig keeps one match for all its takes. With `bind_pose_path`, the one pose clip for `poseRigFromJointPose` is written too. Returns the `RetargetProfile` |
+| `asfamc.read_cmu(asf_path, amc_path, frame_rate=120.0)` | A `SourceMotion` in centimeters. Raises `FileNotFoundError`, and `ValueError` for a file with no bones or no frames |
+| `sourcemotion.resample(motion, frame_rate)` | The motion at another rate: slerp for rotations, linear for the root |
+| `target.read_skeleton(path)` | A rig's `skeleton.json` as a `TargetSkeleton`, parents first |
+| `retarget.read_map(path)` | A `RetargetMap`: which source joint drives which rig joints (by markup), with a `share` and an `aim`. `rigmodules.mocap.MAPS["cmu_asf"]` is the CMU to standard skeleton map |
+| `retarget.build_profile(motion, skeleton, retarget_map, alignment, scale)` | The bind pose match, the root scale (default: the heights' ratio) and the source to rig axis alignment (default none) |
+| `retarget.retarget(motion, skeleton, retarget_map, profile, start_frame=1, include_unmapped=True)` | The JointClip dict. `include_unmapped=False` leaves out the joints the map doesn't drive, which breaks rigs whose modules need them |
+| `retarget.get_bind_pose_clip(skeleton, retarget_map, profile, start_frame=1, include_unmapped=True, frame_rate=30.0)` | The one pose clip of the rig in the source's bind pose |
+| `retarget.write_joint_clip`, `write_profile`, `read_profile` | The files. A failed write keeps the old one |
+
+A new source format adds a reader that returns a `SourceMotion` (`asfamc.read_cmu` is the model) and calls the rest. A source joint can drive several rig joints (`share`), as CMU's three spine joints drive the standard skeleton's seven.
+
