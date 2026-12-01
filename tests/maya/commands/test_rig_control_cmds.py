@@ -206,7 +206,7 @@ class SaveShapes(RigControlTestCase):
 
         data = self.read_file()
         self.assertEqual(sorted(data), ["controls", "formatVersion"])
-        self.assertEqual(data["formatVersion"], 2)
+        self.assertEqual(data["formatVersion"], 3)
         self.assertEqual(sorted(data["controls"]), ["Center", "Left"])
         self.assertEqual(sorted(data["controls"]["Center"]), ["a", "b", "layout_0", "layout_1", "layout_2"])
         self.assertEqual(data["controls"]["Center"]["a"]["wireframeAlpha"], 1.0)
@@ -281,6 +281,20 @@ class LoadShapes(RigControlTestCase):
         self.assertAlmostEqual(cmds.getAttr(control + ".wireframeAlpha"), 1.0, places=5)
         self.assertTrue(cmds.getAttr(control + ".xray"))
 
+    def test_version_2_file_loads_with_xray_true(self):
+        # A version 2 file has wireframeAlpha but no xray. The update step gives every entry xray True.
+        control = rig_name("c_00_L_CTRL")
+        cmds.saveRigControlShapes(self.root, file=self.path)
+        data = self.read_file()
+        data["formatVersion"] = 2
+        for usages in data["controls"].values():
+            for entry in usages.values():
+                del entry["xray"]
+        self.write_file(data)
+        cmds.setAttr(control + ".xray", False)
+        cmds.loadRigControlShapes(self.root, file=self.path)
+        self.assertTrue(cmds.getAttr(control + ".xray"))
+
     def test_load_does_not_change_color(self):
         # Color follows the module's side, so the file neither stores nor restores it.
         self.save_edited()
@@ -321,7 +335,7 @@ class LoadShapes(RigControlTestCase):
         def entry(**changes):
             fields = {"shapeType": "Box", "shapeTransform": IDENTITY, "filled": False, "xray": True, "wireframeAlpha": 1.0}
             fields.update(changes)
-            return {"formatVersion": 2, "controls": {"Left": {"c": fields}}}
+            return {"formatVersion": 3, "controls": {"Left": {"c": fields}}}
 
         missing_filled = entry()
         del missing_filled["controls"]["Left"]["c"]["filled"]
@@ -330,16 +344,16 @@ class LoadShapes(RigControlTestCase):
         missing_alpha = entry()
         del missing_alpha["controls"]["Left"]["c"]["wireframeAlpha"]
         cases = [
-            ({"formatVersion": 3, "controls": {}}, "formatVersion"),
+            ({"formatVersion": 4, "controls": {}}, "formatVersion"),
             ({"formatVersion": 0, "controls": {}}, "formatVersion"),
-            ({"formatVersion": "2", "controls": {}}, "must be an integer"),
+            ({"formatVersion": "3", "controls": {}}, "must be an integer"),
             ({"controls": {}}, "missing required key 'formatVersion'"),
-            ({"formatVersion": 2, "controls": {}, "colors": {}}, "unknown key 'colors'"),
-            ({"formatVersion": 2, "controls": {"Middle": {}}}, "Middle"),
+            ({"formatVersion": 3, "controls": {}, "colors": {}}, "unknown key 'colors'"),
+            ({"formatVersion": 3, "controls": {"Middle": {}}}, "Middle"),
             (entry(shapeTransform=[1, 0]), "16 numbers"),
             (missing_filled, "missing required key 'filled'"),
             (missing_xray, "missing required key 'xray'"),
-            (entry(xray="true"), "xray", "boolean"),
+            (entry(xray="true"), "xray", "true or false"),
             (missing_alpha, "missing required key 'wireframeAlpha'"),
             (entry(wireframeAlpha=1.5), "wireframeAlpha", "0 to 1"),
             (entry(wireframeAlpha=-0.1), "wireframeAlpha", "0 to 1"),
