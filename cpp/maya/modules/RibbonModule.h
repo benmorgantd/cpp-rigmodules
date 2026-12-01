@@ -119,6 +119,13 @@ public:
 	static MObject aAnchorRest;
 	static MObject aStartAnchorRotation;
 	static MObject aEndAnchorRotation;
+	// The end follow (fkStyle only, design/ribbon-end-follow.md): whether the endFollow plug is wired, the matrix it follows and its rest. Inputs
+	// found by connection, not a child plug slot, so the inverse's module order is unchanged.
+	static MObject aEndFollowConnected;
+	static MObject aEndFollowMatrix;
+	static MObject aEndFollowRestMatrix;
+	// The sockets the follow cannot move (the two ends and the fk chain), by slot, apart from aOutputSocketMatrix. getSocketMatrixPlug finds them here.
+	static MObject aBlindSocketMatrix;
 
 public:
 	static RigModuleBuildResult createModule(
@@ -159,6 +166,22 @@ public:
 
 private:
 	static constexpr unsigned int MaxSlots{ RibbonSolve::MaxSlots };
+	// What a plain (not anchored) ribbon's evaluation reads from its node: the stored rest, the channels and the controls' locals and rests.
+	struct PlainInputs
+	{
+		int controlCount{ 0 };
+		int fkCount{ 0 };
+		unsigned int slotCount{ 0 };
+		RibbonMath::Setup setup;
+		double channelValues[RibbonChannel::Count]{};
+		MMatrix mLocal[MaxSlots];
+		MMatrix mRest[MaxSlots];
+	};
+	// Fills `inputs`. outBuilt is false for a node whose build has not set its counts yet, or whose fk chain has no length: then nothing is
+	// solved and the caller leaves its outputs clean.
+	static MStatus readPlainInputs(MDataBlock& data, MArrayDataHandle& hControlInputData, PlainInputs& inputs, bool& outBuilt);
+	// The blind array's compute: the sockets the follow cannot move, from the fk chain and the end controls alone.
+	static MStatus computeBlindSockets(const MPlug& plug, MDataBlock& data);
 	static MStatus computeAnchored(const MPlug& plug, MDataBlock& data, MArrayDataHandle& hAnchorRest);
 	// The removed Limb's inverse steps 2 and 3, moved (design/limb-split.md section 5): the anchors from the plugs' solved parents, the setup rebuilt
 	// from the stored rests, the tweakers from the bind joints.

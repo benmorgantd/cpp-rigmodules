@@ -18,12 +18,15 @@ public:
 	// unique by (side, usage), as JointMarkupScene::collectMarkedJoints checks: marker joints count like any other.
 	// A joint's parent is its nearest DAG ancestor among the joints, and its restLocal is its world matrix relative
 	// to that parent's. Adds every problem to report; outSkeleton is complete only when report has no errors.
-	static void readSkeleton(const MDagPathArray& joints, Skeleton& outSkeleton, ValidationReport& report);
+	// Reads every joint, parents first or arbitrary order. When useRigRest is true, rig-driven joints use their stored
+	// jointRestWorld (RigTraversal::getJointRestWorld) instead of current world matrices, so a posed rig still gives
+	// its rest skeleton.
+	static void readSkeleton(const MDagPathArray& joints, Skeleton& outSkeleton, ValidationReport& report, bool useRigRest = false);
 
 	// Reads every marked joint of the namespace (a skeleton file's worth). Adds every problem to report, including
 	// the namespace's markup problems and a skeleton with more than one root joint; outSkeleton is complete only when
 	// report has no errors.
-	static void readNamespaceSkeleton(const MString& absoluteNamespace, Skeleton& outSkeleton, ValidationReport& report);
+	static void readNamespaceSkeleton(const MString& absoluteNamespace, Skeleton& outSkeleton, ValidationReport& report, bool useRigRest = false);
 
 	// The topmost skin joint of the marked joints in the namespace (core findTopSkinJoints): where a mesh with no
 	// weights is bound. Several is a warning naming them, and the first is used. Fails, with an error, when the

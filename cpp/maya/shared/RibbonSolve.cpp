@@ -14,6 +14,88 @@
 #include <maya/MTransformationMatrix.h>
 #include <maya/MVector.h>
 
+namespace
+{
+	// The curve is solved in the rest world, where the start and end sit at their rests, and the start's parent motion carries
+	// the result. The end follows its own parent's motion, so a socket from another module can drive it (section 3.4).
+	RibbonMath::Input makeInput(
+		const RibbonMath::Setup& setup,
+		const MMatrix* mRest,
+		const MMatrix* mLocal,
+		const MMatrix& mStartDelta,
+		const MMatrix& mEndDelta,
+		const MMatrix* pAnchorWorld,
+		const RibbonSolve::EndFollow* pFollow)
+	{
+		const int controlCount = setup.controlCount;
+		RibbonMath::Input input;
+		for (int j = 0; j < controlCount; ++j)
+		{
+			input.local[j] = MathUtils::toMat4(mLocal[j]);
+		}
+		input.startOPM = MathUtils::toMat4(mRest[0]);
+		// With an fk chain the whole ribbon rides the start's parent and the end rides the chain, so the end has no motion of its own.
+		const int fkFirst = controlCount + setup.bindCount;
+		for (int k = 0; k < setup.fkCount; ++k)
+		{
+			if (pAnchorWorld != nullptr)
+			{
+				input.fkWorld[k] = MathUtils::toMat4(pAnchorWorld[k]);
+			}
+			else
+			{
+				input.fkLocal[k] = MathUtils::toMat4(mLocal[fkFirst + k]);
+			}
+		}
+		// The plug deltas are motions in world axes (endOPM = endRest * motion), so the end's twist about its own X is read from the
+		// motion in the end control's frame: rest rotation * delta * rest rotation^-1.
+		const MMatrix mEndMotion = setup.fkCount > 0 ? MMatrix::identity : mEndDelta * mStartDelta.inverse();
+		const MMatrix mEndRestRotation = MTransformationMatrix(mRest[controlCount - 1]).asRotateMatrix();
+		input.endDelta = MathUtils::toMat4(mEndRestRotation * mEndMotion * mEndRestRotation.inverse());
+		input.endOPM = MathUtils::toMat4(mRest[controlCount - 1] * mEndMotion);
+		if (pFollow != nullptr)
+		{
+			// The ribbon is solved in the space the start's parent motion carries it out of, so the follow comes into that space too.
+			input.hasFollow = true;
+			input.followWorld = MathUtils::toMat4(pFollow->mWorld * mStartDelta.inverse());
+			input.followRestWorld = MathUtils::toMat4(pFollow->mRestWorld);
+		}
+		return input;
+	}
+}
+
+bool RibbonSolve::isBlindSlot(unsigned int slot, unsigned int controlCount, unsigned int slotCount, unsigned int fkCount)
+{
+	return fkCount > 0 && (slot == 0 || slot + 1 == controlCount || (slot >= slotCount - fkCount && slot < slotCount));
+}
+
+void RibbonSolve::evaluateEnds(
+	const RibbonMath::Setup& setup,
+	const RibbonMath::Params& params,
+	const MMatrix* mRest,
+	const MMatrix* mLocal,
+	const MMatrix& mStartDelta,
+	Result& outSolve)
+{
+	const RibbonMath::Input input = makeInput(setup, mRest, mLocal, mStartDelta, MMatrix::identity, nullptr, nullptr);
+	RibbonMath::Output output;
+	RibbonMath::evaluateEnds(setup, params, input, output);
+
+	const int controlCount = setup.controlCount;
+	for (const int j : { 0, controlCount - 1 })
+	{
+		outSolve.mControlOPM[j] = MathUtils::toMMatrix(output.controlOPM[j]) * mStartDelta;
+		outSolve.mWorld[j] = mLocal[j] * outSolve.mControlOPM[j];
+	}
+	const int fkFirst = controlCount + setup.bindCount;
+	for (int k = 0; k < setup.fkCount; ++k)
+	{
+		const unsigned int slot = static_cast<unsigned int>(fkFirst + k);
+		outSolve.mControlOPM[slot] = MathUtils::toMMatrix(output.fkOPM[k]) * mStartDelta;
+		outSolve.mWorld[slot] = mLocal[slot] * outSolve.mControlOPM[slot];
+	}
+}
+
 void RibbonSolve::evaluate(
 	const RibbonMath::Setup& setup,
 	const RibbonMath::Params& params,
@@ -22,37 +104,12 @@ void RibbonSolve::evaluate(
 	const MMatrix& mStartDelta,
 	const MMatrix& mEndDelta,
 	Result& outSolve,
-	const MMatrix* pAnchorWorld)
+	const MMatrix* pAnchorWorld,
+	const EndFollow* pFollow)
 {
 	const int controlCount = setup.controlCount;
-
-	// The curve is solved in the rest world, where the start and end sit at their rests, and the start's parent motion carries
-	// the result. The end follows its own parent's motion, so a socket from another module can drive it (section 3.4).
-	RibbonMath::Input input;
-	for (int j = 0; j < controlCount; ++j)
-	{
-		input.local[j] = MathUtils::toMat4(mLocal[j]);
-	}
-	input.startOPM = MathUtils::toMat4(mRest[0]);
-	// With an fk chain the whole ribbon rides the start's parent and the end rides the chain, so the end has no motion of its own.
 	const int fkFirst = controlCount + setup.bindCount;
-	for (int k = 0; k < setup.fkCount; ++k)
-	{
-		if (pAnchorWorld != nullptr)
-		{
-			input.fkWorld[k] = MathUtils::toMat4(pAnchorWorld[k]);
-		}
-		else
-		{
-			input.fkLocal[k] = MathUtils::toMat4(mLocal[fkFirst + k]);
-		}
-	}
-	// The plug deltas are motions in world axes (endOPM = endRest * motion), so the end's twist about its own X is read from the
-	// motion in the end control's frame: rest rotation * delta * rest rotation^-1.
-	const MMatrix mEndMotion = setup.fkCount > 0 ? MMatrix::identity : mEndDelta * mStartDelta.inverse();
-	const MMatrix mEndRestRotation = MTransformationMatrix(mRest[controlCount - 1]).asRotateMatrix();
-	input.endDelta = MathUtils::toMat4(mEndRestRotation * mEndMotion * mEndRestRotation.inverse());
-	input.endOPM = MathUtils::toMat4(mRest[controlCount - 1] * mEndMotion);
+	const RibbonMath::Input input = makeInput(setup, mRest, mLocal, mStartDelta, mEndDelta, pAnchorWorld, pFollow);
 
 	RibbonMath::Output output;
 	RibbonMath::evaluate(setup, params, input, output);

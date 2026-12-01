@@ -2,6 +2,7 @@
 #include "core/Constants.h"
 #include "core/RigTemplateValidation.h"
 #include "maya/shared/JointMarkupScene.h"
+#include "maya/shared/RigTraversal.h"
 #include "maya/shared/Utilities.h"
 
 #include <map>
@@ -23,7 +24,7 @@
 #include <maya/MTransformationMatrix.h>
 #include <maya/MVector.h>
 
-void SkeletonScene::readSkeleton(const MDagPathArray& joints, Skeleton& outSkeleton, ValidationReport& report)
+void SkeletonScene::readSkeleton(const MDagPathArray& joints, Skeleton& outSkeleton, ValidationReport& report, bool useRigRest)
 {
 	MarkedJointSet markedJoints;
 	JointMarkupScene::collectMarkedJoints(joints, markedJoints, report);
@@ -88,16 +89,38 @@ void SkeletonScene::readSkeleton(const MDagPathArray& joints, Skeleton& outSkele
 		return;
 	}
 
+	std::vector<MMatrix> worldMatrices(paths.length());
+	for (unsigned int i = 0; i < paths.length(); ++i)
+	{
+		if (useRigRest)
+		{
+			MStatus status = RigTraversal::getJointRestWorld(paths[i], worldMatrices[i]);
+			if (!status)
+			{
+				report.addError(paths[i].fullPathName().asChar(), "could not read joint rest world");
+				continue;
+			}
+		}
+		else
+		{
+			worldMatrices[i] = paths[i].inclusiveMatrix();
+		}
+	}
+	if (report.hasErrors())
+	{
+		return;
+	}
+
 	for (unsigned int i = 0; i < paths.length(); ++i)
 	{
 		SkeletonJoint& joint = skeleton.joints[i];
-		MMatrix mRestLocal = paths[i].inclusiveMatrix();
+		MMatrix mRestLocal = worldMatrices[i];
 		if (parentIndex[i] >= 0)
 		{
 			const SkeletonJoint& parent = skeleton.joints[static_cast<std::size_t>(parentIndex[i])];
 			joint.hasParent = true;
 			joint.parent = JointSelector{ parent.markup.side, parent.markup.usage };
-			mRestLocal = mRestLocal * paths[static_cast<unsigned int>(parentIndex[i])].inclusiveMatrixInverse();
+			mRestLocal = mRestLocal * worldMatrices[static_cast<std::size_t>(parentIndex[i])].inverse();
 		}
 		for (unsigned int row = 0; row < 4; ++row)
 		{
@@ -112,13 +135,13 @@ void SkeletonScene::readSkeleton(const MDagPathArray& joints, Skeleton& outSkele
 	outSkeleton = std::move(skeleton);
 }
 
-void SkeletonScene::readNamespaceSkeleton(const MString& absoluteNamespace, Skeleton& outSkeleton, ValidationReport& report)
+void SkeletonScene::readNamespaceSkeleton(const MString& absoluteNamespace, Skeleton& outSkeleton, ValidationReport& report, bool useRigRest)
 {
 	MarkedJointSet joints;
 	JointMarkupScene::collectNamespaceJoints(absoluteNamespace, joints, report);
 	if (!report.hasErrors())
 	{
-		readSkeleton(joints.dagPaths, outSkeleton, report);
+		readSkeleton(joints.dagPaths, outSkeleton, report, useRigRest);
 	}
 	if (report.hasErrors())
 	{

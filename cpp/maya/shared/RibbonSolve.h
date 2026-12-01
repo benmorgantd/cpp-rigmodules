@@ -49,6 +49,8 @@ namespace AnchorRotation
 namespace RibbonSolve
 {
 	inline constexpr unsigned int MaxSlots{ RibbonMath::MaxControls + RibbonMath::MaxBindJoints };
+	// The endFollow child plug's plugIndex: it has no slot, the way TwoBoneIk's ikTarget has none, so no real slot index can clash with it.
+	inline constexpr unsigned int EndFollowPlug{ 0xFFFFFFFEu };
 	// An anchored ribbon passes through this many frames: start, mid and end (author, 2026-11-27: three only, for now).
 	inline constexpr unsigned int AnchorCount{ 3 };
 
@@ -57,6 +59,13 @@ namespace RibbonSolve
 	{
 		MMatrix mControlOPM[MaxSlots];   // rest carried by the parent's motion (the ik controls on the curve), no local
 		MMatrix mWorld[MaxSlots];        // local * controlOPM
+	};
+
+	// The end follow's input (an fkStyle ribbon with its endFollow plug wired): the followed socket's world now and at rest.
+	struct EndFollow
+	{
+		MMatrix mWorld;
+		MMatrix mRestWorld;
 	};
 
 	// mRest and mLocal are by slot; the start's parent motion carries the whole ribbon and the end's is its own. With pAnchorWorld (a
@@ -70,7 +79,22 @@ namespace RibbonSolve
 		const MMatrix& mStartDelta,
 		const MMatrix& mEndDelta,
 		Result& outSolve,
-		const MMatrix* pAnchorWorld = nullptr);
+		const MMatrix* pAnchorWorld = nullptr,
+		const EndFollow* pFollow = nullptr);
+
+	// Only the slots the end follow cannot move, into outSolve (the others are left as they were): the two end ik controls and the fk chain,
+	// with the same values evaluate() gives them. For an fkStyle ribbon's blind socket array.
+	void evaluateEnds(
+		const RibbonMath::Setup& setup,
+		const RibbonMath::Params& params,
+		const MMatrix* mRest,
+		const MMatrix* mLocal,
+		const MMatrix& mStartDelta,
+		Result& outSolve);
+
+	// Whether `slot` is one the end follow cannot move, on an fkStyle ribbon with `controlCount` ik controls, `slotCount` slots in all and
+	// `fkCount` fk controls: the two end ik controls and every fk control. The sockets of these slots are on the blind array.
+	bool isBlindSlot(unsigned int slot, unsigned int controlCount, unsigned int slotCount, unsigned int fkCount);
 
 	// A channel on a control: its name, rest (the default), range, whether it is an angle and whether a mirror
 	// negates it. The ranges keep the evaluation finite: a fraction of the rest length, a handle scale.

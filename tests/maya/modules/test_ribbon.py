@@ -12,8 +12,9 @@ import maya.api.OpenMaya as om
 
 import rigmodules.query
 from rigtest import fixtures
-from rigtest.case import RigTestCase, rig_name
+from rigtest.case import CapturedWarnings, RigTestCase, rig_name
 from rigtest.cases import add_pose_cases
+from rigtest.jointclips import SolveTestCase, rig_root
 from rigtest.module_contract import ModuleContract
 
 FIRST = "tailIK_00_M_CTRL"
@@ -541,3 +542,116 @@ class RibbonBindSockets(RigTestCase):
         self._assert_follows("tailFK_01_M_CTRL")
         parents = cmds.listRelatives(rig_name("extra_00_M_CTRL"), parent=True, fullPath=True) or []
         self.assertEqual([p.split("|")[-1].lstrip(":") for p in parents], [rig_name("tailFK_01_M_CTRL").lstrip(":")])
+
+
+class RibbonEndFollow(RigTestCase):
+    """The fkStyle neck takes the twist of the head, an FkChain that hangs from its end (design/ribbon-end-follow.md). The skeleton is
+    five joints along +X at 0, 2, 4, 6 and 8, so the ik controls sit at 0, 4 and 8, and the head's joint at (4, 0, 0). Only the twist about
+    the end's X is followed, so a head turned 60 degrees about X gives the end 60 and the middle control, half way, 30."""
+
+    MIDDLE = "tailIK_01_M_CTRL"
+    HEAD = "extra_00_M_CTRL"
+
+    def _build(self):
+        self.build(fixtures.load_template("ribbon_fk_end_follow"), self.make_skeleton("ribbon_bind_child"), label="ribbon_fk_end_follow")
+
+    def _sources(self, plug):
+        return [p.split(":")[-1] for p in cmds.listConnections(rig_name(plug), source=True, destination=False, plugs=True) or []]
+
+    def test_the_head_hangs_from_the_ends_blind_socket_and_feeds_the_follow(self):
+        """The head's start plug reads the neck's end from the blind array and the neck's follow reads the head, so Maya sees no loop."""
+        self._build()
+        self.assertTrue(cmds.getAttr(rig_name("tail_01_M_MOD.endFollowConnected")))
+        self.assertEqual(self._sources("extra_01_M_MOD.childPlugs[0].childPlugParentMatrix"), ["tail_01_M_MOD.blindSocketMatrix[2]"])
+        self.assertEqual(self._sources("tail_01_M_MOD.endFollowMatrix"), ["extra_01_M_MOD.outputSocketMatrix[0]"])
+
+    def test_a_head_at_rest_leaves_the_neck_at_rest(self):
+        self._build()
+        self.assertWorldRotation(rig_name(self.MIDDLE), [0, 0, 0], 1e-4)
+        self.assertWorldRotation(rig_name(LAST), [0, 0, 0], 1e-4)
+
+    def test_a_twisted_head_twists_the_middle_control_by_half_and_leaves_the_end_control_alone(self):
+        """The end control keeps its own twist (the head holds the twist, so the control is not turned): it is the ribbon between the
+        ends that takes the head's twist, 0 at the start and the full 60 at the end, so 30 at the middle."""
+        self._build()
+        set_attr(self.HEAD, "rotateX", 60.0)
+        rotation = cmds.xform(rig_name(self.MIDDLE), query=True, worldSpace=True, rotation=True)
+        self.assertAlmostEqual(abs(rotation[0]), 30.0, delta=0.01)
+        self.assertWorldRotation(rig_name(LAST), [0, 0, 0], 1e-4)
+
+    def test_the_blind_sockets_equal_the_output_sockets(self):
+        """The end socket (slot 2, the one the head hangs from) is written twice: on outputSocketMatrix, and on the array a child hangs
+        from. Same values, posed. Only a connected element is written, so this checks the one the head connects."""
+        self._build()
+        set_attr(self.HEAD, "rotateX", 60.0)
+        set_attr("tailFK_00_M_CTRL", "rotateZ", 20.0)
+        module = rig_name("tail_01_M_MOD")
+        blind = cmds.getAttr("%s.blindSocketMatrix[2]" % module)
+        output = cmds.getAttr("%s.outputSocketMatrix[2]" % module)
+        for a, b in zip(blind, output):
+            self.assertAlmostEqual(a, b, places=6)
+
+
+class RibbonEndFollowInverse(SolveTestCase):
+    """Restoring a posed neck and head from their joints (design/ribbon-end-follow.md section 7). The neck's last bind joint and the head
+    joint carry the same twist and the joints can't say which control held it, so the head holds it: the neck's end control keeps its
+    own twist (rest here) and the head's local is the turn."""
+
+    HEAD = "extra_00_M_CTRL"
+    HEAD_JOINT = "extra_00_M_JNT"
+    # The neck is posed on its start control. The fk controls have no joints in the skeleton, so a restore can't give them back: a bend
+    # posed on one comes back spread over the end controls (a different but valid answer), which this class doesn't pose.
+    NECK_BEND = FIRST
+
+    def setUp(self):
+        super().setUp()
+        self.build(fixtures.load_template("ribbon_fk_end_follow"), self.make_skeleton("ribbon_bind_child"), label="ribbon_fk_end_follow")
+
+    def _restore(self, posed):
+        _, posed_joints, _ = self.round_trip(posed)
+        return posed_joints
+
+    def assertHeadTurn(self, degrees):
+        """The head's local rotation is a turn of `degrees` about X. Compared as a rotation: past 90 degrees the restore may write the
+        same rotation as another euler triple (10 degrees back with Y and Z at 180), which is the same pose."""
+        local = om.MTransformationMatrix(om.MMatrix(cmds.getAttr(rig_name(self.HEAD) + ".matrix"))).asRotateMatrix()
+        wanted = om.MEulerRotation(om.MAngle(degrees, om.MAngle.kDegrees).asRadians(), 0.0, 0.0).asMatrix()
+        self.assertTrue(local.isEquivalent(wanted, 1e-4), "head local rotation is %s, not %s about X" % (
+            cmds.xform(rig_name(self.HEAD), query=True, objectSpace=True, rotation=True), degrees))
+
+    def _end_twist(self):
+        return cmds.getAttr(rig_name(LAST) + ".rotateX")
+
+    def _round_trip_at(self, degrees):
+        posed = self._restore({self.HEAD + ".rotateX": degrees, self.NECK_BEND + ".rotateZ": 20.0})
+        self.assertJointsAt(posed, 1e-3)
+        self.assertHeadTurn(degrees)
+        self.assertAlmostEqual(self._end_twist(), 0.0, delta=0.01)
+
+    def test_a_head_turned_60_degrees_comes_back_on_the_head_and_every_joint_where_it_was(self):
+        self._round_trip_at(60.0)
+
+    def test_a_head_turned_170_degrees_comes_back_on_the_head(self):
+        self._round_trip_at(170.0)
+
+    def test_a_head_turned_minus_170_degrees_comes_back_on_the_head(self):
+        self._round_trip_at(-170.0)
+
+    def test_a_clip_whose_neck_and_head_twists_disagree_is_reproduced_with_the_difference_in_the_tweaker(self):
+        """The end control turned 40 and the head 60: the joints give the end control back at its rest twist, the head the full turn, and
+        the last tweaker the difference. Every joint still lands where it was."""
+        posed = self._restore({LAST + ".rotateX": 40.0, self.HEAD + ".rotateX": 60.0})
+        self.assertJointsAt(posed, 1e-3)
+        self.assertAlmostEqual(self._end_twist(), 0.0, delta=0.01)
+
+    def test_a_head_with_no_joint_gives_no_follow_and_a_warning(self):
+        rest = self.snapshot()
+        cmds.setAttr(rig_name(self.HEAD) + ".rotateX", 60.0)
+        cmds.setAttr(rig_name(self.NECK_BEND) + ".rotateZ", 20.0)
+        posed = self.snapshot()
+        clip = self.write_clip(rest, [posed], skip=(self.HEAD_JOINT,))
+        cmds.zeroRigControls(rig_root())
+        with CapturedWarnings() as warnings:
+            cmds.poseRigFromJointPose(rig_root(), jointPose=clip)
+        self.assertTrue(warnings.contain("end follow"), warnings.messages)
+        self.assertJointsAt({joint: matrix for joint, matrix in posed.items() if not joint.endswith(self.HEAD_JOINT)}, 1e-3)

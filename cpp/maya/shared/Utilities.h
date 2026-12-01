@@ -1,6 +1,8 @@
 #pragma once
 
+#include "core/SkinWeightSmooth.h"
 #include "core/StringUtils.h"   // Maya-free, so the template validator can share it
+#include "core/SwingTwist.h"
 #include "core/VectorMath.h"
 
 #include <maya/MArgDatabase.h>
@@ -69,6 +71,21 @@ public:
 			for (unsigned int c = 0; c < 4; ++c)
 			{
 				result(r, c) = values[r * 4 + c];
+			}
+		}
+		return result;
+	}
+	// A matrix that only turns about X by this angle (radians). Left-multiplied onto a local matrix it turns the control about its own X.
+	static inline MMatrix rotationAboutX(double angle)
+	{
+		double rows[3][3];
+		SwingTwist::rotationAboutX(angle, rows);
+		MMatrix result;
+		for (unsigned int r = 0; r < 3; ++r)
+		{
+			for (unsigned int c = 0; c < 3; ++c)
+			{
+				result(r, c) = rows[r][c];
 			}
 		}
 		return result;
@@ -201,6 +218,8 @@ struct MeshVertexTarget
 	std::vector<unsigned int> vertices;     // sorted, without repeats, when allVertices is false
 };
 
+class MFnMesh;
+
 class MeshUtils
 {
 public:
@@ -219,6 +238,10 @@ public:
 
 	// One component holding every vertex of a mesh with vertexCount vertices, for whole-table weight calls.
 	static MObject createAllVerticesComponent(unsigned int vertexCount);
+
+	// The neighbor map of a mesh's vertices (core buildMeshAdjacency over its polygons), for code that smooths or walks the
+	// whole mesh.
+	static MStatus getAdjacency(const MFnMesh& fnMesh, MeshAdjacency& outAdjacency);
 };
 
 class MelUtils

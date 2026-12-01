@@ -235,15 +235,8 @@ MStatus SkinBrushStroke::begin(const MDagPathArray& meshes, const std::string& o
 		state->fnMesh = std::make_unique<MFnMesh>(state->shape, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 
-		MIntArray polygonCounts;
-		MIntArray polygonConnects;
-		status = state->fnMesh->getVertices(polygonCounts, polygonConnects);
+		status = MeshUtils::getAdjacency(*state->fnMesh, state->adjacency);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
-		std::vector<int> counts(polygonCounts.length());
-		polygonCounts.get(counts.data());
-		std::vector<int> connects(polygonConnects.length());
-		polygonConnects.get(connects.data());
-		state->adjacency = buildMeshAdjacency(counts, connects, state->rows.vertexCount());
 
 		state->accel = MFnMesh::autoUniformGridParams();
 		status = state->readPositions();

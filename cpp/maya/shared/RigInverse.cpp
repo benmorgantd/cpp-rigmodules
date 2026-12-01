@@ -24,6 +24,7 @@
 
 #include <maya/MEulerRotation.h>
 #include <maya/MFnDependencyNode.h>
+#include <maya/MFnMatrixData.h>
 #include <maya/MGlobal.h>
 #include <maya/MMatrix.h>
 #include <maya/MObjectArray.h>
@@ -126,6 +127,10 @@ namespace
 		// A module that feeds a TwoBoneIk's ikTarget (a foot): that TwoBoneIk's index. The pre-pass runs this module first for its motion F
 		// (design/reverse-foot.md section 10).
 		int ikTargetOf = -1;
+		// A Ribbon's endFollow: the socket that feeds it (module -1 when none) and the socket's rest, stored on the module. Like ikTarget it is
+		// two input attributes, found from the connection, so it makes no ordering between the Ribbon and the module that feeds it.
+		SocketRef endFollowSource;
+		MMatrix endFollowRest;
 	};
 
 	// A unique, stable key for a node: names can repeat across namespaces.
@@ -789,6 +794,19 @@ namespace
 					fModules[it->second].ikTargetOf = static_cast<int>(m);
 				}
 			}
+
+			// A Ribbon's endFollow is found the same way, from its own input.
+			const MFnDependencyNode fnModule(fModules[m].oModule);
+			const MPlug pFollow = fnModule.findPlug(RigAttr::EndFollowMatrix, false, &status);
+			if (status)
+			{
+				fModules[m].endFollowSource = readSocketSource(pFollow, moduleByKey);
+				const MPlug pFollowRest = fnModule.findPlug(RigAttr::EndFollowRestMatrix, false, &status);
+				if (status && fModules[m].endFollowSource.module >= 0)
+				{
+					fModules[m].endFollowRest = MFnMatrixData(pFollowRest.asMObject()).matrix();
+				}
+			}
 		}
 
 		return sortModules();
@@ -849,6 +867,17 @@ namespace
 			input.ikTargetJointWorld = targetJointWorld(module.ikTargetOf, clipWorlds);
 			const std::vector<PlugState>& limbPlugs = fModules[module.ikTargetOf].plugs;
 			input.ikHandleParentDelta = TwoBoneIkSlot::Ik < limbPlugs.size() ? plugDelta(limbPlugs[TwoBoneIkSlot::Ik], clipWorlds, written, values) : MMatrix::identity;
+		}
+		if (module.endFollowSource.module >= 0)
+		{
+			// The joint of the slot the follow's socket names: the head's start socket is its first control's joint.
+			const ModuleState& source = fModules[module.endFollowSource.module];
+			const unsigned int slot = module.endFollowSource.socket;
+			if (slot < source.clipJointOfSlot.size() && source.clipJointOfSlot[slot] >= 0)
+			{
+				input.endFollowJointWorld = clipWorlds[source.clipJointOfSlot[slot]];
+				input.endFollowRestWorld = module.endFollowRest;
+			}
 		}
 		return input;
 	}
@@ -976,6 +1005,10 @@ namespace
 				input.ikTargetMotion = feeder.inverse(feeder.context, makeInput(feeder, clipWorlds, written, values, isSupplied, false)).ikTargetMotion;
 			}
 
+			if (module.endFollowSource.module >= 0 && !input.endFollowJointWorld.has_value())
+			{
+				fWarnings.insert(module.name + ": the source lacks the joint of its end follow, so the end takes no follow and its control holds the twist.");
+			}
 			const ModuleInverseResult result = module.inverse(module.context, input);
 			for (const std::string& warning : result.warnings)
 			{

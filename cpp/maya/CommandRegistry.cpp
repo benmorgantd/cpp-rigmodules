@@ -50,6 +50,7 @@ const std::vector<CommandDescriptor>& CommandRegistry::all()
 		{ LoadRigSkinWeightsCmd::aCommandString, LoadRigSkinWeightsCmd::creator, LoadRigSkinWeightsCmd::newSyntax },
 		{ PruneToMaxInfluencesCmd::aCommandString, PruneToMaxInfluencesCmd::creator, PruneToMaxInfluencesCmd::newSyntax },
 		{ SmoothSkinWeightsCmd::aCommandString, SmoothSkinWeightsCmd::creator, SmoothSkinWeightsCmd::newSyntax },
+		{ BakeDeltaMushToSkinClusterCmd::aCommandString, BakeDeltaMushToSkinClusterCmd::creator, BakeDeltaMushToSkinClusterCmd::newSyntax },
 		{ SaveRigSkeletonCmd::aCommandString, SaveRigSkeletonCmd::creator, SaveRigSkeletonCmd::newSyntax },
 		{ LoadRigSkeletonCmd::aCommandString, LoadRigSkeletonCmd::creator, LoadRigSkeletonCmd::newSyntax },
 		{ PoseRigFromJointPoseCmd::aCommandString, PoseRigFromJointPoseCmd::creator, PoseRigFromJointPoseCmd::newSyntax },

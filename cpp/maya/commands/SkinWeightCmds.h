@@ -103,3 +103,25 @@ public:
 private:
 	std::vector<SkinWeightSmooth> fSmooths;   // one per mesh
 };
+
+
+// cmds.bakeDeltaMushToSkinCluster("hero:body_geo", rigRoot="hero:rigRoot_M", smoothingIterations=10, smoothingStep=0.5,
+// envelope=1.0, weightSmoothness=0.25, poseAngle=30.0) -> number of vertices changed
+//   Evaluates synthetic poses from the rig's skeleton, computes Delta Mush target positions from the mesh's rest
+//   shape, and solves simplex-constrained linear skinCluster weights in a single setWeights call per mesh. With no
+//   meshes named, acts on every selected mesh; if -rigRoot is omitted, infers it from the meshes' influences. Undoable.
+class BakeDeltaMushToSkinClusterCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	std::vector<SkinWeightDeltaMushBake> fBakes; // one per mesh
+};

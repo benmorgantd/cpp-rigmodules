@@ -76,6 +76,7 @@ TIERS = [
         "commands.test_rig_info",           # getRigInfo and the rigmodules Python query
         "commands.test_skin_weight_cmds",   # weight files; binding at rest needs a built rig
         "commands.test_smooth_skin_weights",  # smoothSkinWeights: neighbor averaging, locks, max influences, undo
+        "commands.test_bake_delta_mush",    # bakeDeltaMushToSkinCluster: multi-pose simplex solve, locks, max influences, undo
         "commands.test_skin_brush",         # the skin brush below the mouse: falloff, picking, undo, the context settings, and the rest-match brushes
         "commands.test_rig_look",           # setRigLook and the lookRoot
         "commands.test_attachment",         # parentRig and "parent:" ids: a rig that follows another rig

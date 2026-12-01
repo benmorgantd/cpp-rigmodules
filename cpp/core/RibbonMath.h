@@ -26,7 +26,7 @@ namespace RibbonMath
 	using VectorMath::Mat4;
 	using VectorMath::Vec3;
 
-	Mat4 multiply(const Mat4& a, const Mat4& b);
+	using VectorMath::multiply;
 	// The inverse of a rigid matrix (orthonormal axes), which every frame the ribbon builds at rest is.
 	Mat4 inverseRigid(const Mat4& a);
 
@@ -113,6 +113,13 @@ namespace RibbonMath
 		// the end's total twist, so a parent that twists the end (an elbow, a chest) twists the ribbon
 		// (design/ribbon-twist-follow.md). The identity at rest.
 		Mat4 endDelta;
+		// The end follow (fkStyle only): a world matrix the end's twist follows, normally the head's, in the same space as the controls,
+		// and its rest. Its twist about the end control's X, measured against the end's world and against the rest, joins the end's
+		// total twist (design/ribbon-end-follow.md). Measuring against the end means the end's own twist is not counted twice when
+		// the follow rides it. Off by default: the end twist is then what it was.
+		bool hasFollow{ false };
+		Mat4 followWorld;
+		Mat4 followRestWorld;
 	};
 
 	struct Output
@@ -154,6 +161,11 @@ namespace RibbonMath
 	// offsets from the curve are zero and rolling the anchors swings no control off it. A mirrored chain (X running back) keeps that.
 	// False, with a reason, when the rest is unusable.
 	bool buildAnchoredSetup(const Mat4* anchorRest, int anchorCount, const double* controlU, int controlCount, const Mat4* bindRest, int bindCount, Setup& outSetup, Mat4* outControlRest, const char*& outReason);
+
+	// Only what the end follow cannot move: the fk chain (output.fkOPM, fkWorld) and the two end ik controls (controlOPM and controlWorld at 0 and
+	// controlCount - 1). The same values evaluate() gives for them, without the interior controls, the detail curve or the follow. The
+	// blind socket array is written from this.
+	void evaluateEnds(const Setup& setup, const Params& params, const Input& input, Output& output);
 
 	// The whole evaluation.
 	void evaluate(const Setup& setup, const Params& params, const Input& input, Output& output);

@@ -19,6 +19,7 @@
 #include <maya/MFnDagNode.h>
 #include <maya/MFnDependencyNode.h>
 #include <maya/MFnMatrixData.h>
+#include <maya/MFnMesh.h>
 #include <maya/MFnSingleIndexedComponent.h>
 #include <maya/MFnTransform.h>
 #include <maya/MGlobal.h>
@@ -640,6 +641,20 @@ MObject MeshUtils::createAllVerticesComponent(unsigned int vertexCount)
 	MObject oComponent = fnComponent.create(MFn::kMeshVertComponent);
 	fnComponent.setCompleteData(static_cast<int>(vertexCount));
 	return oComponent;
+}
+
+MStatus MeshUtils::getAdjacency(const MFnMesh& fnMesh, MeshAdjacency& outAdjacency)
+{
+	MIntArray polygonCounts;
+	MIntArray polygonConnects;
+	MStatus status = fnMesh.getVertices(polygonCounts, polygonConnects);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	std::vector<int> counts(polygonCounts.length());
+	polygonCounts.get(counts.data());
+	std::vector<int> connects(polygonConnects.length());
+	polygonConnects.get(connects.data());
+	outAdjacency = buildMeshAdjacency(counts, connects, static_cast<std::size_t>(fnMesh.numVertices()));
+	return MStatus::kSuccess;
 }
 
 MString MelUtils::quoted(const MString& text)
