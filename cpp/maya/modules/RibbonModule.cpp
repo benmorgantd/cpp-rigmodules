@@ -611,11 +611,28 @@ ModuleInverseResult RibbonModuleNode::inverse(const ModuleInverseContext& contex
 		}
 	}
 
+	// The end follow (fkStyle). The last bind joint and the follow's joint carry the same twist, and the joints can't say which control
+	// held it, so the follow's source holds it: the end control keeps its fallback twist (swing and position stay as the joint gave
+	// them) and the forward solve takes the rest from the follow's joint. What the last bind joint still differs by lands in its
+	// tweaker below, so a clip whose two twists disagree is reproduced, with the disagreement in the tweaker.
+	RibbonSolve::EndFollow follow;
+	const bool hasFollow = setup.fkCount > 0 && input.endFollowJointWorld.has_value();
+	if (hasFollow)
+	{
+		follow.mWorld = *input.endFollowJointWorld;
+		follow.mRestWorld = input.endFollowRestWorld;
+		const int last = controlCount - 1;
+		const double heldTwist = RibbonMath::extractTwist(MathUtils::toMat4(mLocal[last]));
+		const double fallbackTwist = RibbonMath::extractTwist(MathUtils::toMat4(input.fallbackLocal[last]));
+		mLocal[last] = MathUtils::rotationAboutX(fallbackTwist - heldTwist) * mLocal[last];
+	}
+	const RibbonSolve::EndFollow* const pFollow = hasFollow ? &follow : nullptr;
+
 	// 2. The interior controls have no joint, so they keep the fallback (the sidecar's value, else the rest) and the tweakers
 	// below carry what is left.
 	// 3. The tweakers are the residual: each bind joint against the frame the detail curve gives it, which the controls
 	// above fixed. A bind joint that is present comes back exactly whatever the interior controls hold.
-	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve);
+	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, pFollow);
 	bool hasEveryBindJoint = true;
 	for (int slot = controlCount; slot < controlCount + bindCount; ++slot)
 	{
@@ -637,7 +654,7 @@ ModuleInverseResult RibbonModuleNode::inverse(const ModuleInverseContext& contex
 			result.controlLocal[slot] = mLocal[slot];
 		}
 	}
-	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve);
+	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, pFollow);
 	for (unsigned int slot = 0; slot < slotCount; ++slot)
 	{
 		result.socketWorld[slot] = solve.mWorld[slot];

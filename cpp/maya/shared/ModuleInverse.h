@@ -67,6 +67,11 @@ struct ModuleInverseInput
 	// parent, a Layout's), so the foot's channels are read in the rig's space and a turned or tilted Layout stays in the Layout (author,
 	// 2026-11-25). The identity otherwise.
 	MMatrix ikHandleParentDelta;
+	// For a fkStyle Ribbon whose endFollow is connected (design/ribbon-end-follow.md section 7): the joint the follow's source socket
+	// names, from the source (the head), and that socket's rest. Empty when nothing is connected or the source lacks the joint, and the
+	// Ribbon then takes no follow.
+	std::optional<MMatrix> endFollowJointWorld;
+	MMatrix endFollowRestWorld;
 };
 
 struct ModuleInverseResult

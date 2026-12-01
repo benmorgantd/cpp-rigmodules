@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/StringUtils.h"   // Maya-free, so the template validator can share it
+#include "core/SwingTwist.h"
 #include "core/VectorMath.h"
 
 #include <maya/MArgDatabase.h>
@@ -69,6 +70,21 @@ public:
 			for (unsigned int c = 0; c < 4; ++c)
 			{
 				result(r, c) = values[r * 4 + c];
+			}
+		}
+		return result;
+	}
+	// A matrix that only turns about X by this angle (radians). Left-multiplied onto a local matrix it turns the control about its own X.
+	static inline MMatrix rotationAboutX(double angle)
+	{
+		double rows[3][3];
+		SwingTwist::rotationAboutX(angle, rows);
+		MMatrix result;
+		for (unsigned int r = 0; r < 3; ++r)
+		{
+			for (unsigned int c = 0; c < 3; ++c)
+			{
+				result(r, c) = rows[r][c];
 			}
 		}
 		return result;
