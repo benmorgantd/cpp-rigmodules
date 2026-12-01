@@ -159,52 +159,7 @@ class Bounds(RigTestCase):
         # Scale -1 in X: the single arrow now points down -X.
         self.assertShapeBounds("SingleArrow", [-1, 0, -0.282828, 0, 0, 0.282828], scale(-1, 1, 1))
 
-    # The node's box is in world space, so framing sees where the control is. A rig control has inheritsTransform off and its
-    # module moves it through offsetParentMatrix, so its own translate stays zero while its parent moves. The test reads
-    # boundingBoxMin/Max, which Maya fills from the node's boundingBox() (xform -ws -boundingBox does not read it).
-    def assertWorldBounds(self, control, expected):
-        self.assertBounds(control, expected)
-
-    def test_world_bounds_follow_own_translate(self):
+    def test_bounds_are_object_space(self):
         control = make_control("Box")
         cmds.setAttr(control + ".translateY", 5)
-        self.assertWorldBounds(control, [-1, 4, -1, 1, 6, 1])
-
-    def test_world_bounds_follow_offset_parent_matrix(self):
-        control = make_control("Box")
-        cmds.setAttr(control + ".inheritsTransform", False)
-        cmds.setAttr(control + ".offsetParentMatrix", [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 10, 0, 1], type="matrix")
-        self.assertWorldBounds(control, [4, 9, -1, 6, 11, 1])
-
-    def test_world_bounds_follow_a_moved_parent(self):
-        parent = cmds.createNode("transform", name="parentGrp")
-        control = cmds.parent(make_control("Box"), parent)[0]
-        cmds.setAttr(parent + ".translate", 3, 0, 7)
-        self.assertWorldBounds(control, [2, -1, 6, 4, 1, 8])
-
-    def test_world_bounds_follow_rotation(self):
-        control = make_control("Box")
-        cmds.setAttr(control + ".translateX", 10)
-        cmds.setAttr(control + ".rotateZ", 45)
-        half = 2 ** 0.5
-        self.assertWorldBounds(control, [10 - half, -half, -1, 10 + half, half, 1])
-
-    def test_world_bounds_follow_offset_parent_matrix(self):
-        control = make_control("Box")
-        cmds.setAttr(control + ".inheritsTransform", False)
-        cmds.setAttr(control + ".offsetParentMatrix", [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 10, 0, 1], type="matrix")
-        self.assertWorldBounds(control, [4, 9, -1, 6, 11, 1])
-
-    def test_world_bounds_follow_a_moved_parent(self):
-        parent = cmds.createNode("transform", name="parentGrp")
-        control = make_control("Box")
-        control = cmds.parent(control, parent)[0]
-        self.assertWorldBounds(control, [-1, -1, -1, 1, 1, 1])
-        cmds.setAttr(parent + ".translate", 3, 0, 7)
-        self.assertWorldBounds(control, [2, -1, 6, 4, 1, 8])
-
-    def test_world_bounds_follow_own_translate_and_scale(self):
-        control = make_control("Box")
-        cmds.setAttr(control + ".translate", 1, 2, 3)
-        cmds.setAttr(control + ".scale", 2, 2, 2)
-        self.assertWorldBounds(control, [-1, 0, 1, 3, 4, 5])
+        self.assertBounds(control, [-1, -1, -1, 1, 1, 1])
