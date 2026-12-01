@@ -835,7 +835,7 @@ cmds.loadRigSkinWeights("hero_body:body_geo", file="C:/assets/hero/weights/body_
 Object: one mesh, by transform or shape name. Returns the skinCluster's name.
 
 - The whole file is validated first, including that every vertex's weights sum to 1, then checked against the mesh: its `meshId`, vertex and face counts and topology hash, and one marked joint in the mesh's namespace per influence. Any error is reported and nothing changes. The file's `skeletonHash` is compared with the rig the influences belong to (D54, D70): a different one, or none, loads with a warning, because the hash is a status and the topology and the influences are what the load needs. Joints in no rig are not checked. This command is exact: a joint the file names that is not marked is an error, where `setRigLook` folds it up to the next skin joint.
-- Updates the mesh's skinCluster in place, or creates one. Sets exactly the file's weights. New influences bind at their joint's rest.
+- Updates the mesh's skinCluster in place, or creates one in the mesh's namespace (`hero_body:skinCluster1`, never the root namespace). Sets exactly the file's weights. New influences bind at their joint's rest.
 - Undoable, as one step.
 
 ## setRigLook

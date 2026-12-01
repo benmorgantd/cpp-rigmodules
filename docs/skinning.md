@@ -39,7 +39,7 @@ The file is laid out so that version control shows only what changed:
 ## Loading
 
 - **An existing skinCluster is updated in place,** so it keeps its place in the deformer stack (after a blendShape, say). Influences the file doesn't list are removed, missing ones are added, and every vertex gets exactly the file's weights.
-- **A mesh without one gets a new skinCluster** with the file's influences.
+- **A mesh without one gets a new skinCluster** with the file's influences, made in the mesh's namespace.
 - **New influences bind at rest.** For a joint a rig module drives, that is the pose the rig was built in, whatever the rig's current pose, so loading onto a posed rig gives the same result as loading at rest. For a joint with no rig, the skeleton's current pose is its rest.
 - The file's `skinMethod` is set on the skinCluster.
 - **The skeleton is a status, not a gate** (D54, D70). A file whose `skeletonHash` is not the hash of the rig that drives the influences was made for another skeleton, and loads with a warning: what the load needs is the topology and every influence to resolve to a marked joint. Save the weights again to clear the warning. A file with no hash loads with a warning too, and joints no rig drives are not checked. This command is exact: an influence with no joint is an error. [`setRigLook`](looks.md#when-things-changed) loads a look's files with fallbacks (a joint that is gone folds into the next skin joint up) and reports what it did.
