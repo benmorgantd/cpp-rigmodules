@@ -941,7 +941,7 @@ Bakes the nonlinear volume-preserving behavior of Delta Mush into a classic line
 
 ```python
 cmds.bakeDeltaMushToSkinCluster("hero_body:body_geo")
-# Returns 412, the number of vertices whose weights changed
+# Returns the number of vertices whose weights changed
 cmds.bakeDeltaMushToSkinCluster("hero_body:body_geo", smoothingIterations=10, smoothingStep=0.5,
                                 envelope=1.0, weightSmoothness=0.25, poseAngle=30.0)
 cmds.bakeDeltaMushToSkinCluster()   # every selected mesh
@@ -959,8 +959,9 @@ cmds.bakeDeltaMushToSkinCluster()   # every selected mesh
 Objects: meshes with a classic linear `skinCluster`, by transform or shape name. With none named, every selected mesh. Selected nodes that aren't meshes are skipped.
 
 - Reads the rest skeleton (`useRigRest`) from the rig root's namespace and rest vertex positions from the skinCluster's input geometry (`geomMatrix` applied), so running on a posed rig matches running at rest.
-- Generates $\pm \text{poseAngle}$ synthetic rotations around local X, Y and Z for joints at or above influences carrying non-zero weight (skipping unused skeleton branches), plus simultaneous parent-child bends on non-root chains.
-- Each vertex solves over unlocked influences present in its 1-ring neighborhood, keeping locked influences (`lockInfluenceWeights`) fixed and honoring `maintainMaxInfluences` (`maxInfluences`).
+- Generates plus and minus `poseAngle` synthetic rotations around local X, Y and Z for joints at or above influences carrying non-zero weight (skipping unused skeleton branches), plus simultaneous parent-child bends on non-root chains.
+- Each vertex solves over the unlocked influences weighted within `smoothingIterations` rings of it (at most 6 rings), plus the parent and child joints of those, so a rough skin can gain a joint it didn't have. Locked influences (`lockInfluenceWeights`) stay fixed and `maintainMaxInfluences` (`maxInfluences`) is honored.
+- The result is an approximation: against Maya's own `deltaMush` on a test cylinder, the mean position error of a bent pose drops to about half of what the starting weights give (`tests/maya/commands/test_bake_delta_mush.py`).
 - Solves all meshes in memory before writing any skinCluster: a failure on one mesh changes nothing.
 - Errors: a named node that isn't a mesh, a mesh without a skinCluster, dual quaternion or weight-blended skinning (`skinningMethod` other than 0), influences belonging to no rig (or two rigs) when `rigRoot` is omitted, an invalid skeleton, or any flag out of range.
 - Undoable, as one step across all the meshes. Undo restores every weight exactly.
