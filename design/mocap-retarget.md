@@ -1,4 +1,4 @@
-# Mocap retarget (D83)
+# Mocap retarget (D84)
 
 **Status:** first slice built 2026-12-01 on `mocap-retarget`. It is the retarget layer that `inverse-solve.md` section 9 left open.
 

@@ -16,8 +16,8 @@ from __future__ import annotations
 import dataclasses
 import math
 
-import rigmodules.mocap.rotations as rotations
-import rigmodules.mocap.sourcemotion as sourcemotion
+import rigmodules.mocap.rotations
+import rigmodules.mocap.sourcemotion
 
 CENTIMETERS_PER_INCH = 2.54
 _ROTATE_ORDERS = {"xyz", "yzx", "zxy", "xzy", "yxz", "zyx"}
@@ -27,7 +27,7 @@ _ROOT = "root"
 @dataclasses.dataclass
 class AsfBone:
     name: str
-    direction: rotations.Vector = (0.0, 0.0, 0.0)
+    direction: rigmodules.mocap.rotations.Vector = (0.0, 0.0, 0.0)
     length: float = 0.0
     axis: tuple[float, float, float] = (0.0, 0.0, 0.0)
     axis_order: str = "xyz"
@@ -40,7 +40,7 @@ class AsfSkeleton:
     length_scale: float
     root_order: list[str]
     root_axis_order: str
-    root_position: rotations.Vector
+    root_position: rigmodules.mocap.rotations.Vector
     root_orientation: tuple[float, float, float]
     bones: dict[str, AsfBone]
     parents: dict[str, str]
@@ -147,7 +147,7 @@ def read_amc(path: str) -> tuple[bool, list[dict[str, list[float]]]]:
     return is_degrees, frames
 
 
-def read_cmu(asf_path: str, amc_path: str, frame_rate: float = 120.0) -> sourcemotion.SourceMotion:
+def read_cmu(asf_path: str, amc_path: str, frame_rate: float = 120.0) -> rigmodules.mocap.sourcemotion.SourceMotion:
     """The take in amc_path on the skeleton in asf_path as a SourceMotion in centimeters. CMU takes are captured at
     120 frames per second, which the AMC file doesn't say. Raises ValueError for either file's problems."""
     skeleton = read_asf(asf_path)
@@ -164,61 +164,61 @@ def read_cmu(asf_path: str, amc_path: str, frame_rate: float = 120.0) -> sourcem
         bone = skeleton.bones[name]
         frame_matrices[name] = _axis_frame(bone.axis_order, bone.axis, skeleton.angle_is_degrees)
 
-    joints: list[sourcemotion.SourceJoint] = []
-    rest_rotations: list[rotations.Matrix] = []
+    joints: list[rigmodules.mocap.sourcemotion.SourceJoint] = []
+    rest_rotations: list[rigmodules.mocap.rotations.Matrix] = []
     for name in names:
         if name == _ROOT:
-            joints.append(sourcemotion.SourceJoint(
-                _ROOT, None, (0.0, 0.0, 0.0), rotations.matrix_to_quaternion(frame_matrices[_ROOT]), (0.0, 0.0, 0.0)))
+            joints.append(rigmodules.mocap.sourcemotion.SourceJoint(
+                _ROOT, None, (0.0, 0.0, 0.0), rigmodules.mocap.rotations.matrix_to_quaternion(frame_matrices[_ROOT]), (0.0, 0.0, 0.0)))
             rest_rotations.append(frame_matrices[_ROOT])
             continue
         bone = skeleton.bones[name]
         parent = skeleton.parents[name]
         parent_frame = frame_matrices[parent]
-        rest = rotations.matrix_multiply(rotations.matrix_transpose(parent_frame), frame_matrices[name])
+        rest = rigmodules.mocap.rotations.matrix_multiply(rigmodules.mocap.rotations.matrix_transpose(parent_frame), frame_matrices[name])
         # The joint sits at the tip of its parent's bone: the offset is that bone, in the parent's frame.
         if parent == _ROOT:
             offset = (0.0, 0.0, 0.0)
         else:
             parent_bone = skeleton.bones[parent]
             offset = tuple(component * parent_bone.length for component in parent_bone.direction)
-        translate = rotations.matrix_rotate(rotations.matrix_transpose(parent_frame), offset)
+        translate = rigmodules.mocap.rotations.matrix_rotate(rigmodules.mocap.rotations.matrix_transpose(parent_frame), offset)
         bone_vector = tuple(component * bone.length * to_cm for component in bone.direction)
-        joints.append(sourcemotion.SourceJoint(
+        joints.append(rigmodules.mocap.sourcemotion.SourceJoint(
             name, index_of[parent], tuple(component * to_cm for component in translate),
-            rotations.matrix_to_quaternion(rest), bone_vector))
+            rigmodules.mocap.rotations.matrix_to_quaternion(rest), bone_vector))
         rest_rotations.append(rest)
 
     root_dofs = skeleton.root_order
-    new_rotations: list[list[rotations.Quaternion]] = []
-    translations: list[rotations.Vector] = []
-    previous: list[rotations.Quaternion | None] = [None] * len(names)
+    new_rotations: list[list[rigmodules.mocap.rotations.Quaternion]] = []
+    translations: list[rigmodules.mocap.rotations.Vector] = []
+    previous: list[rigmodules.mocap.rotations.Quaternion | None] = [None] * len(names)
     for frame in frames:
-        row: list[rotations.Quaternion] = []
+        row: list[rigmodules.mocap.rotations.Quaternion] = []
         for index, name in enumerate(names):
             dofs = root_dofs if name == _ROOT else skeleton.bones[name].dof
             values = frame.get(name, [])
             turn = _channel_matrix(dofs, values, amc_is_degrees)
-            quaternion = rotations.matrix_to_quaternion(rotations.matrix_multiply(rest_rotations[index], turn))
+            quaternion = rigmodules.mocap.rotations.matrix_to_quaternion(rigmodules.mocap.rotations.matrix_multiply(rest_rotations[index], turn))
             if previous[index] is not None:
-                quaternion = rotations.quaternion_nearest(quaternion, previous[index])
+                quaternion = rigmodules.mocap.rotations.quaternion_nearest(quaternion, previous[index])
             previous[index] = quaternion
             row.append(quaternion)
         new_rotations.append(row)
         translations.append(_root_translation(root_dofs, frame.get(_ROOT, []), skeleton.root_position, to_cm))
-    return sourcemotion.SourceMotion(joints, frame_rate, new_rotations, translations)
+    return rigmodules.mocap.sourcemotion.SourceMotion(joints, frame_rate, new_rotations, translations)
 
 
 def _to_radians(value: float, is_degrees: bool) -> float:
     return math.radians(value) if is_degrees else value
 
 
-def _axis_frame(order: str, angles: tuple[float, float, float], is_degrees: bool) -> rotations.Matrix:
+def _axis_frame(order: str, angles: tuple[float, float, float], is_degrees: bool) -> rigmodules.mocap.rotations.Matrix:
     """The matrix of an `axis` line: each angle about the axis its position in `order` names, in that order."""
-    return rotations.euler_matrix({axis: _to_radians(angle, is_degrees) for axis, angle in zip(order, angles)}, order)
+    return rigmodules.mocap.rotations.euler_matrix({axis: _to_radians(angle, is_degrees) for axis, angle in zip(order, angles)}, order)
 
 
-def _channel_matrix(dofs: list[str], values: list[float], is_degrees: bool) -> rotations.Matrix:
+def _channel_matrix(dofs: list[str], values: list[float], is_degrees: bool) -> rigmodules.mocap.rotations.Matrix:
     """The rotation of a bone's rotate channels on one frame. A bone the take doesn't list, or an axis the bone has
     no dof for, doesn't turn. Three rotate axes turn in the order they are listed, any other set in x, y, z order,
     which is how the Maya skeleton the files are checked against sets its rotate order."""
@@ -227,10 +227,10 @@ def _channel_matrix(dofs: list[str], values: list[float], is_degrees: bool) -> r
         if dof.startswith("r"):
             angles[dof[1]] = _to_radians(value, is_degrees)
     letters = "".join(dof[1] for dof in dofs if dof.startswith("r"))
-    return rotations.euler_matrix(angles, letters if letters in _ROTATE_ORDERS else "xyz")
+    return rigmodules.mocap.rotations.euler_matrix(angles, letters if letters in _ROTATE_ORDERS else "xyz")
 
 
-def _root_translation(dofs: list[str], values: list[float], position: rotations.Vector, to_cm: float) -> rotations.Vector:
+def _root_translation(dofs: list[str], values: list[float], position: rigmodules.mocap.rotations.Vector, to_cm: float) -> rigmodules.mocap.rotations.Vector:
     translation = list(position)
     for dof, value in zip(dofs, values):
         if dof.startswith("t"):

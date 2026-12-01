@@ -118,7 +118,7 @@ The caller's part goes in through the `meta` flag of [`saveRigPose`](commands.md
 | Use | Path |
 |---|---|
 | The same rig, or a rig from the same template | `loadRigPose` / `loadRigAnimation` |
-| A different rig or skeleton, mocap, an engine export | FBX to a JointClip ([`read_fbx`](python.md#fbx-files)), then [`animateRigFromJointClip`](commands.md#animaterigfromjointclip), with the export's `<name>.controlanim.json` as its `sidecar` for what joints can't give |
+| A different rig or skeleton, mocap, an engine export | FBX to a JointClip ([`read_fbx`](python.md#fbx-files)), or a CMU ASF and AMC take retargeted to the rig's own skeleton ([`rigmodules.mocap`](python.md#rigmodulesmocap)), then [`animateRigFromJointClip`](commands.md#animaterigfromjointclip), with the export's `<name>.controlanim.json` as its `sidecar` for what joints can't give |
 | Animation to the engine | [`capture_joint_clip`](python.md#rigmodulesjointclip), then [`write_fbx`](python.md#fbx-files), with a skeleton export from [`write_skeleton_fbx`](python.md#fbx-files) |
 
 The skeleton is the pairing key: an animation FBX goes with the skeleton export whose joint names and hierarchy it matches, and the bone map's `skeletonId` names that skeleton. The animation properties (loop, root motion, events) are engine data kept by mayadev's asset tools, not by RigModules. The Unreal import itself has not been tested ([`design/control-library.md`](../design/control-library.md), sections 6b and 12).

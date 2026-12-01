@@ -10,7 +10,7 @@ from __future__ import annotations
 import dataclasses
 import json
 
-import rigmodules.mocap.rotations as rotations
+import rigmodules.mocap.rotations
 
 SKELETON_FORMAT_VERSION = 1
 
@@ -24,9 +24,9 @@ class TargetJoint:
     export: bool
     skin: bool
     parent: int | None
-    rest_translate: rotations.Vector     # local to the parent, centimeters
-    rest_rotate: rotations.Quaternion    # local to the parent
-    rest_scale: rotations.Vector
+    rest_translate: rigmodules.mocap.rotations.Vector     # local to the parent, centimeters
+    rest_rotate: rigmodules.mocap.rotations.Quaternion    # local to the parent
+    rest_scale: rigmodules.mocap.rotations.Vector
 
 
 @dataclasses.dataclass
@@ -50,18 +50,18 @@ class TargetSkeleton:
     def get_children(self, index: int) -> list[int]:
         return [child for child, joint in enumerate(self.joints) if joint.parent == index]
 
-    def get_rest_world(self) -> tuple[list[rotations.Vector], list[rotations.Quaternion]]:
-        positions: list[rotations.Vector] = []
-        orientations: list[rotations.Quaternion] = []
+    def get_rest_world(self) -> tuple[list[rigmodules.mocap.rotations.Vector], list[rigmodules.mocap.rotations.Quaternion]]:
+        positions: list[rigmodules.mocap.rotations.Vector] = []
+        orientations: list[rigmodules.mocap.rotations.Quaternion] = []
         for joint in self.joints:
             if joint.parent is None:
                 positions.append(joint.rest_translate)
                 orientations.append(joint.rest_rotate)
                 continue
-            offset = rotations.quaternion_rotate(orientations[joint.parent], joint.rest_translate)
+            offset = rigmodules.mocap.rotations.quaternion_rotate(orientations[joint.parent], joint.rest_translate)
             parent = positions[joint.parent]
             positions.append((parent[0] + offset[0], parent[1] + offset[1], parent[2] + offset[2]))
-            orientations.append(rotations.quaternion_multiply(orientations[joint.parent], joint.rest_rotate))
+            orientations.append(rigmodules.mocap.rotations.quaternion_multiply(orientations[joint.parent], joint.rest_rotate))
         return positions, orientations
 
     def get_ground_height(self) -> float:
@@ -126,11 +126,11 @@ def _get_markup(value: object, path: str) -> Markup:
     return (value[0], value[1])
 
 
-def _decompose(matrix: list[float]) -> tuple[rotations.Quaternion, rotations.Vector]:
+def _decompose(matrix: list[float]) -> tuple[rigmodules.mocap.rotations.Quaternion, rigmodules.mocap.rotations.Vector]:
     """The rotation and scale of Maya's row-vector matrix: each row is an axis, its length the scale."""
     rows = [matrix[0:3], matrix[4:7], matrix[8:11]]
     scale = tuple(sum(component * component for component in row) ** 0.5 for row in rows)
     unit = [[component / length if length else 0.0 for component in row] for row, length in zip(rows, scale)]
     # A row-vector matrix's rows are the local axes in the parent's frame, which are a column-vector matrix's columns.
     column_matrix = tuple(tuple(unit[column][row] for column in range(3)) for row in range(3))
-    return rotations.matrix_to_quaternion(column_matrix), scale
+    return rigmodules.mocap.rotations.matrix_to_quaternion(column_matrix), scale

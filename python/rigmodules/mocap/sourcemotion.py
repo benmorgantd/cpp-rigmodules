@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 
-import rigmodules.mocap.rotations as rotations
+import rigmodules.mocap.rotations
 
 
 @dataclasses.dataclass
@@ -19,9 +19,9 @@ class SourceJoint:
 
     name: str
     parent: int | None
-    rest_translate: rotations.Vector   # local to the parent, in the parent's joint space
-    rest_rotate: rotations.Quaternion  # local to the parent
-    bone: rotations.Vector             # the segment this joint turns, world axes at rest, from the joint to its tip
+    rest_translate: rigmodules.mocap.rotations.Vector   # local to the parent, in the parent's joint space
+    rest_rotate: rigmodules.mocap.rotations.Quaternion  # local to the parent
+    bone: rigmodules.mocap.rotations.Vector             # the segment this joint turns, world axes at rest, from the joint to its tip
 
 
 @dataclasses.dataclass
@@ -31,8 +31,8 @@ class SourceMotion:
 
     joints: list[SourceJoint]
     frame_rate: float
-    rotations: list[list[rotations.Quaternion]]
-    root_translations: list[rotations.Vector]
+    rotations: list[list[rigmodules.mocap.rotations.Quaternion]]
+    root_translations: list[rigmodules.mocap.rotations.Vector]
 
     @property
     def frame_count(self) -> int:
@@ -44,7 +44,7 @@ class SourceMotion:
                 return index
         raise KeyError(f"The source skeleton has no joint '{name}'.")
 
-    def get_rest_world(self) -> tuple[list[rotations.Vector], list[rotations.Quaternion]]:
+    def get_rest_world(self) -> tuple[list[rigmodules.mocap.rotations.Vector], list[rigmodules.mocap.rotations.Quaternion]]:
         """Each joint's world position and rotation at rest."""
         return get_world(self.joints, [joint.rest_rotate for joint in self.joints], self.joints[0].rest_translate)
 
@@ -57,21 +57,21 @@ class SourceMotion:
 
 
 def get_world(
-    joints: list[SourceJoint], local_rotations: list[rotations.Quaternion], root_translate: rotations.Vector,
-) -> tuple[list[rotations.Vector], list[rotations.Quaternion]]:
+    joints: list[SourceJoint], local_rotations: list[rigmodules.mocap.rotations.Quaternion], root_translate: rigmodules.mocap.rotations.Vector,
+) -> tuple[list[rigmodules.mocap.rotations.Vector], list[rigmodules.mocap.rotations.Quaternion]]:
     """World positions and rotations of joints (parents first) from their local rotations, each joint's rest
     translation and the root's translation."""
-    positions: list[rotations.Vector] = []
-    orientations: list[rotations.Quaternion] = []
+    positions: list[rigmodules.mocap.rotations.Vector] = []
+    orientations: list[rigmodules.mocap.rotations.Quaternion] = []
     for joint, local in zip(joints, local_rotations):
         if joint.parent is None:
             positions.append(root_translate)
             orientations.append(local)
             continue
         parent_position, parent_orientation = positions[joint.parent], orientations[joint.parent]
-        offset = rotations.quaternion_rotate(parent_orientation, joint.rest_translate)
+        offset = rigmodules.mocap.rotations.quaternion_rotate(parent_orientation, joint.rest_translate)
         positions.append((parent_position[0] + offset[0], parent_position[1] + offset[1], parent_position[2] + offset[2]))
-        orientations.append(rotations.quaternion_multiply(parent_orientation, local))
+        orientations.append(rigmodules.mocap.rotations.quaternion_multiply(parent_orientation, local))
     return positions, orientations
 
 
@@ -85,15 +85,15 @@ def resample(motion: SourceMotion, frame_rate: float) -> SourceMotion:
         raise ValueError("The motion has no frames.")
     duration = (motion.frame_count - 1) / motion.frame_rate
     count = int(duration * frame_rate + 1e-9) + 1
-    new_rotations: list[list[rotations.Quaternion]] = []
-    new_translations: list[rotations.Vector] = []
+    new_rotations: list[list[rigmodules.mocap.rotations.Quaternion]] = []
+    new_translations: list[rigmodules.mocap.rotations.Vector] = []
     for index in range(count):
         position = min(index / frame_rate * motion.frame_rate, motion.frame_count - 1)
         before = int(position)
         after = min(before + 1, motion.frame_count - 1)
         blend = position - before
         new_rotations.append([
-            rotations.quaternion_slerp(a, b, blend)
+            rigmodules.mocap.rotations.quaternion_slerp(a, b, blend)
             for a, b in zip(motion.rotations[before], motion.rotations[after])
         ])
         a, b = motion.root_translations[before], motion.root_translations[after]

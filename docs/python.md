@@ -324,9 +324,10 @@ A joint the map leaves out keeps the markup the file carries, or none: it stays 
 
 ## rigmodules.mocap
 
-Motion capture onto a rig as a JointClip file. It imports no Maya, so it needs no scene and reads a take in about half a second. The design is in [`design/mocap-retarget.md`](../design/mocap-retarget.md) (D83).
+Motion capture onto a rig as a JointClip file. It imports no Maya, so it needs no scene and reads a take in about half a second. The design is in [`design/mocap-retarget.md`](../design/mocap-retarget.md) (D84).
 
 ```python
+import maya.cmds as cmds
 import rigmodules.mocap.files
 
 profile = rigmodules.mocap.files.retarget_cmu(
@@ -350,6 +351,8 @@ The rotation of every joint the map drives is the source's world rotation since 
 | `retarget.retarget(motion, skeleton, retarget_map, profile, start_frame=1, include_unmapped=True)` | The JointClip dict. `include_unmapped=False` leaves out the joints the map doesn't drive, which breaks rigs whose modules need them |
 | `retarget.get_bind_pose_clip(skeleton, retarget_map, profile, start_frame=1, include_unmapped=True, frame_rate=30.0)` | The one pose clip of the rig in the source's bind pose |
 | `retarget.write_joint_clip`, `write_profile`, `read_profile` | The files. A failed write keeps the old one |
+
+The retarget map is JSON: `{"formatVersion": 1, "name": "cmu_asf", "joints": [{"source": "lhumerus", "targets": [{"markup": ["Left", "shoulder_00"], "share": 1.0, "aim": ["Left", "elbow_00"]}]}]}`. `share` (above 0, at most 1, default 1) is the part of the source's rotation the rig joint takes, and `aim` (default: the joint's farthest child) is the rig joint its bone points at when the bind pose is matched. The profile is JSON too: `{"formatVersion": 1, "source": "cmu_asf", "scale": 0.978, "alignment": [0, 0, 0, 1], "match": {"Left/hip_00": [x, y, z, w]}}`, a quaternion per mapped joint. The example above isn't run by the suite (it needs a rig built from your asset), `tests/maya/concepts/test_mocap.py` covers the functions it calls.
 
 A new source format adds a reader that returns a `SourceMotion` (`asfamc.read_cmu` is the model) and calls the rest. A source joint can drive several rig joints (`share`), as CMU's three spine joints drive the standard skeleton's seven.
 
