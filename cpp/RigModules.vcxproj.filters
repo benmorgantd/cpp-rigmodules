@@ -312,6 +312,12 @@
     <ClCompile Include="maya\shared\Utilities.cpp">
       <Filter>maya\shared</Filter>
     </ClCompile>
+    <ClCompile Include="core\DeltaMushBake.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="core\MeshSmoothing.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="core\AssetId.h">
@@ -610,6 +616,15 @@
     </ClInclude>
     <ClInclude Include="maya\shared\Utilities.h">
       <Filter>maya\shared</Filter>
+    </ClInclude>
+    <ClInclude Include="core\DeltaMushBake.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="core\MeshSmoothing.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="core\ParallelFor.h">
+      <Filter>core</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

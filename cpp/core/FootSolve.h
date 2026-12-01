@@ -131,7 +131,7 @@ namespace FootSolve
 	Mat4 rotationAbout(const Vec3& point, const Vec3& axis, double degrees);
 
 	// A motion applied to a point.
-	Vec3 transformPoint(const Mat4& motion, const Vec3& point);
+	using VectorMath::transformPoint;
 
 	// A rotation split in the foot frame, outermost first: a heading about up, a pitch about lateral, a roll about forward,
 	// so the rotation is Rot_up(yaw) after Rot_lateral(pitch) after Rot_forward(roll). Degrees. Only the rotation of the motion is

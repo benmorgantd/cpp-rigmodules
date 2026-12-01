@@ -49,6 +49,13 @@ struct RestMatchSettings
 	std::vector<double> vertexScale; // parallel to the vertices, each in (0, 1]: a factor on strength, which is what lets a brush fall off
 };
 
+// The rotation nearest a 3 x 3 matrix, row-major, by Newton's iteration for the polar decomposition. The identity for
+// a matrix that has no inverse.
+void nearestRotation(const double* a, double (&q)[9]);
+
+// Moves a row to the nearest row that is not below 0 and adds up to total (Euclidean projection onto the simplex).
+void projectToSimplex(double* row, std::size_t count, double total, std::vector<double>& scratch);
+
 // The posed position of a vertex from one row of its weights (influenceCount of them).
 void restMatchPosition(const RestMatchSkin& skin, const double* weights, std::size_t influenceCount, unsigned int vertex, double (&out)[3]);
 
