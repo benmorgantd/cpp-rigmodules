@@ -68,6 +68,7 @@ private:
 	MDagPathArray fInfluences;              // fWeights.influences resolved to joints, same order
 	std::vector<bool> fBindAtRest;          // per influence: set its bindPreMatrix from the joint's rest
 	bool fCreatesSkinCluster = false;
+	MString fMeshNamespace;                 // the mesh's namespace without colons: the new skinCluster's nodes are made in it
 
 	MDGModifier fInfluenceMod;              // skinCluster creation or influence edits
 	std::unique_ptr<MDGModifier> fSettingsMod;   // bindPreMatrix and skinningMethod, rebuilt on every apply

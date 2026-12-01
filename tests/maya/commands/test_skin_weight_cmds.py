@@ -201,6 +201,20 @@ class SaveAndLoad(SkinWeightTestCase):
         self.assertTrue(cmds.loadRigSkinWeights(self.box, file=self.path))
         self.assertEqual(weights(self.box, [self.a, self.b]), saved)
 
+    def test_new_skin_cluster_nodes_are_made_in_the_meshs_namespace(self):
+        set_mesh_id(self.box, FIXTURE_ID)
+        before = cmds.namespaceInfo(currentNamespace=True, absoluteName=True)
+        cluster = cmds.loadRigSkinWeights(self.box, file=FIXTURE_PATH)
+        prefix = config.SKELETON_NAMESPACE + ":"
+        poses = cmds.listConnections(cluster, type="dagPose") or []
+        nodes = [cluster] + poses + cmds.listHistory(self.box, pruneDagObjects=True)
+        self.assertTrue(poses)
+        for node in nodes:
+            self.assertTrue(node.startswith(prefix), "%s is not in %s" % (node, config.SKELETON_NAMESPACE))
+        self.assertEqual(cmds.namespaceInfo(currentNamespace=True, absoluteName=True), before)
+        cmds.undo()
+        self.assertEqual(cmds.namespaceInfo(currentNamespace=True, absoluteName=True), before)
+
     def test_hand_written_file_loads(self):
         set_mesh_id(self.box, FIXTURE_ID)
         cluster = cmds.loadRigSkinWeights(self.box, file=FIXTURE_PATH)

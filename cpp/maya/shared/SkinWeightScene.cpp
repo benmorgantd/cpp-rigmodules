@@ -418,6 +418,7 @@ MStatus SkinWeightLoad::prepare(const MDagPath& mesh, const SkinWeights& weights
 	}
 
 	const MString meshNamespace = DagUtils::getAbsoluteNamespace(mesh.node());
+	fMeshNamespace = StringUtils::trim(meshNamespace.asChar(), ':').c_str();
 	MarkedJointSet joints;
 	ValidationReport jointReport;
 	JointMarkupScene::collectNamespaceJoints(meshNamespace, joints, jointReport);
@@ -551,7 +552,15 @@ MStatus SkinWeightLoad::apply()
 	fSettingsMod.reset();
 	fOldWeights.clear();
 	fOldBlendWeights.clear();
-	MStatus status = fInfluenceMod.doIt();
+	MStatus status;
+	{
+		// The skinCluster command makes its cluster, set, groupId, groupParts and tweak in the current namespace, so
+		// make it the mesh's: otherwise they land in the root namespace beside the rig's. The scope restores the
+		// namespace that was current.
+		ScopedRigNamespace scopedNamespace(fMeshNamespace);
+		CHECK_MSTATUS_AND_RETURN_IT(scopedNamespace.status());
+		status = fInfluenceMod.doIt();
+	}
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
 	status = findSkinCluster(fSkinCluster);
