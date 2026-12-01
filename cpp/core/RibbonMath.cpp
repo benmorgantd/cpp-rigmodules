@@ -444,9 +444,10 @@ namespace RibbonMath
 			return leaving[k] + (arriving[k + 1] - leaving[k]) * s;
 		}
 
-		// Start and end as given, the interior controls on the base curve at their parameters. With an fk chain, the chain is composed
-		// first, the base curve goes through it, and every ik control (the ends too) floats on that curve.
-		void evaluateControlsInternal(const Setup& setup, const Params& params, const Input& input, const EndTwists& twists, Output& output, Base& base)
+		// Step one of the controls: start and end as given, and the base curve through them. With an fk chain, the chain is composed
+		// first, the base curve goes through it, and the end ik controls float on that curve. An end's frame carries no twist ramp, so
+		// it does not depend on the end twists: they can be computed from it afterwards (the end follow reads the end's world).
+		void evaluateEndControls(const Setup& setup, const Params& params, const Input& input, Output& output, Base& base)
 		{
 			const int last = setup.controlCount - 1;
 			if (setup.fkCount > 0)
@@ -465,12 +466,11 @@ namespace RibbonMath
 				}
 				makeFkBase(setup, params, output.fkWorld, base);
 				fkRollDeltas(setup, base, output.fkWorld, base.fkRollOut, base.fkRollIn);
-				for (int j = 0; j <= last; ++j)
+				for (const int j : { 0, last })
 				{
-					// The ends' own twist is in their local matrix, so their frame carries none.
-					const double ramp = j == 0 || j == last ? 0.0 : setup.chainSign * twists.at(setup.knotU[j]);
-						// Every ik control also turns with the fk chain's roll at its parameter, by its share of it (twistRamp, 1 is 1:1).
-						const double angle = ramp + setup.fkRollShare[j] * fkRollAt(setup, base.fkRollOut, base.fkRollIn, setup.knotU[j], false);
+					// The ends' own twist is in their local matrix, so their frame carries none. Every ik control also turns with the fk
+					// chain's roll at its parameter, by its share of it (twistRamp, 1 is 1:1).
+					const double angle = setup.fkRollShare[j] * fkRollAt(setup, base.fkRollOut, base.fkRollIn, setup.knotU[j], false);
 					output.controlOPM[j] = multiply(setup.ikOffset[j], frameMatrix(base.spline, base.table, setup.knotU[j], angle));
 					output.controlWorld[j] = multiply(input.local[j], output.controlOPM[j]);
 				}
@@ -481,9 +481,20 @@ namespace RibbonMath
 			output.controlWorld[0] = multiply(input.local[0], input.startOPM);
 			output.controlWorld[last] = multiply(input.local[last], input.endOPM);
 			makeBase(setup, params, output.controlWorld[0], output.controlWorld[last], base);
+		}
+
+		// Step two: the interior controls on the base curve at their parameters, turned by the end twists' ramp.
+		void evaluateInteriorControls(const Setup& setup, const Input& input, const EndTwists& twists, Output& output, const Base& base)
+		{
+			const int last = setup.controlCount - 1;
 			for (int j = 1; j < last; ++j)
 			{
-				output.controlOPM[j] = multiply(setup.ikOffset[j], frameMatrix(base.spline, base.table, setup.knotU[j], setup.chainSign * twists.at(setup.knotU[j])));
+				double angle = setup.chainSign * twists.at(setup.knotU[j]);
+				if (setup.fkCount > 0)
+				{
+					angle += setup.fkRollShare[j] * fkRollAt(setup, base.fkRollOut, base.fkRollIn, setup.knotU[j], false);
+				}
+				output.controlOPM[j] = multiply(setup.ikOffset[j], frameMatrix(base.spline, base.table, setup.knotU[j], angle));
 				output.controlWorld[j] = multiply(input.local[j], output.controlOPM[j]);
 			}
 		}
@@ -633,7 +644,7 @@ namespace RibbonMath
 			if (setup.fkCount > 0)
 			{
 				// The fk chain's roll about the curve is twist the skin must follow, an anchored Ribbon's anchors and a fkStyle ribbon's fk controls
-				// alike: it eases between them like the ends' ramp. The ik controls' own frames already carry it (evaluateControlsInternal),
+				// alike: it eases between them like the ends' ramp. The ik controls' own frames already carry it (evaluateInteriorControls),
 				// but the detail curve starts from the rest up, so without this the bind joints stay untwisted while the ik controls turn.
 				// fkRoll is already about the forward tangent, so chainSign is not applied again. The share is the ik control's, so the
 				// bind joints turn with the control however much of the roll the template lets through.
@@ -1035,9 +1046,10 @@ namespace RibbonMath
 
 	void evaluate(const Setup& setup, const Params& params, const Input& input, Output& output)
 	{
-		const EndTwists twists = endTwists(params, input, setup.controlCount);
 		Base base;
-		evaluateControlsInternal(setup, params, input, twists, output, base);
+		evaluateEndControls(setup, params, input, output, base);
+		const EndTwists twists = endTwists(params, input, setup.controlCount);
+		evaluateInteriorControls(setup, input, twists, output, base);
 
 		Detail detail;
 		makeDetail(setup, params, input, twists, output, base, detail);
