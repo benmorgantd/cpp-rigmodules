@@ -6,6 +6,7 @@
 #include "core/TemplateMirror.h"
 #include "maya/ModuleRegistry.h"
 #include "maya/shared/MarkerScene.h"
+#include "maya/shared/RibbonSolve.h"
 #include "maya/shared/TwoBoneIkSolve.h"
 
 #include <algorithm>
@@ -385,7 +386,17 @@ MPlug RigModuleNodeBase::getSocketMatrixPlug(const MObject& oModule, unsigned in
 	const bool onHandleArray = fnModule.hasAttribute(RigAttr::HandleSocketMatrix) && TwoBoneIkSolve::isHandleSocket(socketIndex);
 	// A ReverseFoot's ankle socket, which feeds a TwoBoneIk's ikTarget, is on an array of its own for the same reason.
 	const bool onAnkleArray = fnModule.hasAttribute(RigAttr::AnkleSocketMatrix) && socketIndex == ReverseFootSlot::AnkleSocket;
-	const char* socketArray = onAnkleArray ? RigAttr::AnkleSocketMatrix : onHandleArray ? RigAttr::HandleSocketMatrix : RigAttr::OutputSocketMatrix;
+	// An fkStyle Ribbon keeps the sockets its endFollow cannot move (the ends and the fk chain) on their own array, so a head on its end is no loop.
+	// The slot counts are the build's, set before any child plug is connected.
+	bool onBlindArray = false;
+	if (fnModule.hasAttribute(RigAttr::BlindSocketMatrix))
+	{
+		const MPlug pFkCount = fnModule.findPlug(RigAttr::FkControlCount, false);
+		const MPlug pControlCount = fnModule.findPlug(RigAttr::IkControlCount, false);
+		const MPlug pControlInput = fnModule.findPlug(RigAttr::ControlInputData, false);
+		onBlindArray = RibbonSolve::isBlindSlot(socketIndex, static_cast<unsigned int>(pControlCount.asInt()), pControlInput.numElements(), static_cast<unsigned int>(pFkCount.asInt()));
+	}
+	const char* socketArray = onAnkleArray ? RigAttr::AnkleSocketMatrix : onHandleArray ? RigAttr::HandleSocketMatrix : onBlindArray ? RigAttr::BlindSocketMatrix : RigAttr::OutputSocketMatrix;
 	MPlug pSockets = fnModule.findPlug(socketArray, false, &status);
 	MPlug pSocket;
 	if (status)

@@ -541,3 +541,51 @@ class RibbonBindSockets(RigTestCase):
         self._assert_follows("tailFK_01_M_CTRL")
         parents = cmds.listRelatives(rig_name("extra_00_M_CTRL"), parent=True, fullPath=True) or []
         self.assertEqual([p.split("|")[-1].lstrip(":") for p in parents], [rig_name("tailFK_01_M_CTRL").lstrip(":")])
+
+
+class RibbonEndFollow(RigTestCase):
+    """The fkStyle neck takes the twist of the head, an FkChain that hangs from its end (design/ribbon-end-follow.md). The skeleton is
+    five joints along +X at 0, 2, 4, 6 and 8, so the ik controls sit at 0, 4 and 8, and the head's joint at (4, 0, 0). Only the twist about
+    the end's X is followed, so a head turned 60 degrees about X gives the end 60 and the middle control, half way, 30."""
+
+    MIDDLE = "tailIK_01_M_CTRL"
+    HEAD = "extra_00_M_CTRL"
+
+    def _build(self):
+        self.build(fixtures.load_template("ribbon_fk_end_follow"), self.make_skeleton("ribbon_bind_child"), label="ribbon_fk_end_follow")
+
+    def _sources(self, plug):
+        return [p.split(":")[-1] for p in cmds.listConnections(rig_name(plug), source=True, destination=False, plugs=True) or []]
+
+    def test_the_head_hangs_from_the_ends_blind_socket_and_feeds_the_follow(self):
+        """The head's start plug reads the neck's end from the blind array and the neck's follow reads the head, so Maya sees no loop."""
+        self._build()
+        self.assertTrue(cmds.getAttr(rig_name("tail_01_M_MOD.endFollowConnected")))
+        self.assertEqual(self._sources("extra_01_M_MOD.childPlugs[0].childPlugParentMatrix"), ["tail_01_M_MOD.blindSocketMatrix[2]"])
+        self.assertEqual(self._sources("tail_01_M_MOD.endFollowMatrix"), ["extra_01_M_MOD.outputSocketMatrix[0]"])
+
+    def test_a_head_at_rest_leaves_the_neck_at_rest(self):
+        self._build()
+        self.assertWorldRotation(rig_name(self.MIDDLE), [0, 0, 0], 1e-4)
+        self.assertWorldRotation(rig_name(LAST), [0, 0, 0], 1e-4)
+
+    def test_a_twisted_head_twists_the_middle_control_by_half_and_leaves_the_end_control_alone(self):
+        """The end control keeps its own twist (the head holds the twist, so the control is not turned): it is the ribbon between the
+        ends that takes the head's twist, 0 at the start and the full 60 at the end, so 30 at the middle."""
+        self._build()
+        set_attr(self.HEAD, "rotateX", 60.0)
+        rotation = cmds.xform(rig_name(self.MIDDLE), query=True, worldSpace=True, rotation=True)
+        self.assertAlmostEqual(abs(rotation[0]), 30.0, delta=0.01)
+        self.assertWorldRotation(rig_name(LAST), [0, 0, 0], 1e-4)
+
+    def test_the_blind_sockets_equal_the_output_sockets(self):
+        """The end socket (slot 2, the one the head hangs from) is written twice: on outputSocketMatrix, and on the array a child hangs
+        from. Same values, posed. Only a connected element is written, so this checks the one the head connects."""
+        self._build()
+        set_attr(self.HEAD, "rotateX", 60.0)
+        set_attr("tailFK_00_M_CTRL", "rotateZ", 20.0)
+        module = rig_name("tail_01_M_MOD")
+        blind = cmds.getAttr("%s.blindSocketMatrix[2]" % module)
+        output = cmds.getAttr("%s.outputSocketMatrix[2]" % module)
+        for a, b in zip(blind, output):
+            self.assertAlmostEqual(a, b, places=6)

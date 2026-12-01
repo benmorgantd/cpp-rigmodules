@@ -1,0 +1,16 @@
+{
+  "description": "endFollow is an fkStyle plug: a plain ribbon has its own end plug, so naming endFollow on it is an error",
+  "base": "ribbon_fk_end_follow",
+  "skeleton": "ribbon_bind_child",
+  "edits": [
+    {
+      "set": "/rigModules/0/moduleArgs/fkStyle",
+      "value": false
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "endFollow"
+    }
+  ]
+}

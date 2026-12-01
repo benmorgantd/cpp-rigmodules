@@ -1,0 +1,12 @@
+{
+  "description": "A child that hangs from an fk socket and feeds the end follow is not a cycle: the fk sockets are blind to the follow",
+  "base": "ribbon_fk_end_follow",
+  "skeleton": "ribbon_bind_child",
+  "edits": [
+    {
+      "set": "/rigModules/1/parentStructure/start",
+      "value": "tail_01_M_MOD.fk_1"
+    }
+  ],
+  "expectErrors": []
+}

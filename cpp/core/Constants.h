@@ -405,6 +405,14 @@ namespace RigAttr
 	inline constexpr const char* IkTargetRestMatrix{ "ikTargetRestMatrix" };
 	inline constexpr const char* HandleSocketMatrix{ "handleSocketMatrix" };
 
+	// An fkStyle Ribbon's optional endFollow input (design/ribbon-end-follow.md): whether it is wired, the world matrix it follows and its rest,
+	// and the output array that holds the sockets the follow cannot move (the ends and the fk chain) apart from OutputSocketMatrix, so a head
+	// that hangs from the neck's end and feeds the follow makes no loop.
+	inline constexpr const char* EndFollowConnected{ "endFollowConnected" };
+	inline constexpr const char* EndFollowMatrix{ "endFollowMatrix" };
+	inline constexpr const char* EndFollowRestMatrix{ "endFollowRestMatrix" };
+	inline constexpr const char* BlindSocketMatrix{ "blindSocketMatrix" };
+
 	// ReverseFoot. The ankle socket is on its own output array, apart from OutputSocketMatrix, and the ankle child plug on inputs of
 	// its own, apart from ChildPlugs, so the foot's two stages are on separate attributes and Maya sees no loop (design/reverse-foot.md
 	// section 6, the same reason as TwoBoneIk's ikTarget above).
@@ -553,6 +561,8 @@ namespace PlugAndSocketNames
 	inline constexpr const char* Settings{ "settings" };
 	// TwoBoneIk's optional child plug: the world matrix the end joint should reach, left unparented for the IK handle's own.
 	inline constexpr const char* IkTarget{ "ikTarget" };
+	// An fkStyle Ribbon's optional child plug: a world matrix whose twist about the end joins the end's twist (the head's, on a neck).
+	inline constexpr const char* EndFollow{ "endFollow" };
 	// ReverseFoot: the child plug that takes the ankle as it is (the TwoBoneIk's end socket), and the socket that carries the IK ankle
 	// target into the TwoBoneIk's ikTarget. Both are named "ankle", and plugs and sockets are separate lists.
 	inline constexpr const char* Ankle{ "ankle" };

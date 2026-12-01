@@ -162,6 +162,11 @@ namespace RibbonMath
 	// False, with a reason, when the rest is unusable.
 	bool buildAnchoredSetup(const Mat4* anchorRest, int anchorCount, const double* controlU, int controlCount, const Mat4* bindRest, int bindCount, Setup& outSetup, Mat4* outControlRest, const char*& outReason);
 
+	// Only what the end follow cannot move: the fk chain (output.fkOPM, fkWorld) and the two end ik controls (controlOPM and controlWorld at 0 and
+	// controlCount - 1). The same values evaluate() gives for them, without the interior controls, the detail curve or the follow. The
+	// blind socket array is written from this.
+	void evaluateEnds(const Setup& setup, const Params& params, const Input& input, Output& output);
+
 	// The whole evaluation.
 	void evaluate(const Setup& setup, const Params& params, const Input& input, Output& output);
 

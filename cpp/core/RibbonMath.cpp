@@ -1058,6 +1058,12 @@ namespace RibbonMath
 		return buildSetupImpl(outControlRest, controlCount, bindRest, bindCount, anchorRest, anchorCount, controlU, true, outSetup, outReason);
 	}
 
+	void evaluateEnds(const Setup& setup, const Params& params, const Input& input, Output& output)
+	{
+		Base base;
+		evaluateEndControls(setup, params, input, output, base);
+	}
+
 	void evaluate(const Setup& setup, const Params& params, const Input& input, Output& output)
 	{
 		Base base;
