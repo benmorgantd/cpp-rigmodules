@@ -707,3 +707,70 @@ SmoothedWeights bakeDeltaMushWeights(
 	}
 	return result;
 }
+
+bool bakeDeltaMushSkinWeights(
+	const SkinWeights& start,
+	const Skeleton& skeleton,
+	const std::vector<double>& restPositions,
+	const MeshAdjacency& adjacency,
+	const DeltaMushBakeSettings& settings,
+	SkinWeights& baked
+)
+{
+	const std::size_t vertexCount = start.weights.size();
+	const std::size_t influenceCount = start.influences.size();
+	if (vertexCount == 0 || influenceCount == 0 || start.vertexCount != vertexCount
+		|| adjacency.vertexCount() != vertexCount || restPositions.size() < 3 * vertexCount)
+	{
+		return false;
+	}
+	std::vector<int> influenceJoints(influenceCount);
+	for (std::size_t i = 0; i < influenceCount; ++i)
+	{
+		influenceJoints[i] = findSkeletonJoint(skeleton, start.influences[i]);
+		if (influenceJoints[i] < 0)
+		{
+			return false;
+		}
+	}
+
+	const WeightFetch fetch = [&start, influenceCount](const std::vector<unsigned int>& vertices, std::vector<double>& out)
+	{
+		out.assign(vertices.size() * influenceCount, 0.0);
+		for (std::size_t k = 0; k < vertices.size(); ++k)
+		{
+			for (const auto& entry : start.weights[vertices[k]])
+			{
+				out[k * influenceCount + entry.first] = entry.second;
+			}
+		}
+	};
+	const DeltaMushBakeSkin skin{ &restPositions, &adjacency, &skeleton, &influenceJoints };
+	const SmoothedWeights solved = bakeDeltaMushWeights(vertexCount, influenceCount, settings, skin, fetch);
+
+	baked = start;
+	const std::size_t width = solved.influences.size();
+	std::vector<bool> solvedInfluence(influenceCount, false);
+	for (const unsigned int i : solved.influences)
+	{
+		solvedInfluence[i] = true;
+	}
+	for (std::size_t r = 0; r < solved.vertices.size(); ++r)
+	{
+		auto& entries = baked.weights[solved.vertices[r]];
+		const auto isSolved = [&solvedInfluence](const std::pair<unsigned int, double>& entry)
+		{
+			return solvedInfluence[entry.first];
+		};
+		entries.erase(std::remove_if(entries.begin(), entries.end(), isSolved), entries.end());
+		for (std::size_t k = 0; k < width; ++k)
+		{
+			if (solved.newRows[r * width + k] > 0.0)
+			{
+				entries.emplace_back(solved.influences[k], solved.newRows[r * width + k]);
+			}
+		}
+		std::sort(entries.begin(), entries.end());
+	}
+	return true;
+}

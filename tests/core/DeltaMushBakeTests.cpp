@@ -270,6 +270,56 @@ CORE_TEST(deltaMushBakeSolvesHardSplitAndReducesBendStretchError)
 	CHECK(baked[16 * 2 + 1] > 0.5 && baked[16 * 2 + 1] < 0.95);
 }
 
+CORE_TEST(deltaMushBakeFromWeightsFileMatchesTheTableSolve)
+{
+	const CylinderFixture f = makeTwoJointCylinder(true);
+	SkinWeights start;
+	start.vertexCount = static_cast<unsigned int>(f.vertexCount);
+	start.influences = { { "Center", "a" }, { "Center", "b" } };
+	start.weights.resize(f.vertexCount);
+	for (std::size_t v = 0; v < f.vertexCount; ++v)
+	{
+		for (unsigned int i = 0; i < 2; ++i)
+		{
+			if (f.weights[v * 2 + i] != 0.0)
+			{
+				start.weights[v].emplace_back(i, f.weights[v * 2 + i]);
+			}
+		}
+	}
+
+	SkinWeights baked;
+	CHECK(bakeDeltaMushSkinWeights(start, f.skeleton, f.restPositions, f.adjacency, DeltaMushBakeSettings{}, baked));
+
+	DeltaMushBakeSkin skin{ &f.restPositions, &f.adjacency, &f.skeleton, &f.influenceJoints };
+	const SmoothedWeights solved = bakeDeltaMushWeights(
+		f.vertexCount, f.influenceCount, DeltaMushBakeSettings{}, skin, fetchFromTable(f.weights, f.influenceCount)
+	);
+	const std::vector<double> expected = applyResult(f.weights, f.influenceCount, solved);
+	CHECK(baked.weights.size() == f.vertexCount);
+	for (std::size_t v = 0; v < f.vertexCount; ++v)
+	{
+		double rowSum = 0.0;
+		for (const auto& entry : baked.weights[v])
+		{
+			CHECK(entry.second > 0.0);
+			CHECK_CLOSE(entry.second, expected[v * 2 + entry.first], kTolerance);
+			rowSum += entry.second;
+		}
+		CHECK_CLOSE(rowSum, 1.0, kTolerance);
+	}
+
+	// An influence that is not a joint of the skeleton, or a table of the wrong size, is refused and leaves `baked` alone.
+	SkinWeights unchanged = baked;
+	SkinWeights stranger = start;
+	stranger.influences[1] = { "Center", "nowhere" };
+	CHECK(!bakeDeltaMushSkinWeights(stranger, f.skeleton, f.restPositions, f.adjacency, DeltaMushBakeSettings{}, unchanged));
+	CHECK(unchanged.weights == baked.weights);
+	SkinWeights shortTable = start;
+	shortTable.weights.pop_back();
+	CHECK(!bakeDeltaMushSkinWeights(shortTable, f.skeleton, f.restPositions, f.adjacency, DeltaMushBakeSettings{}, unchanged));
+}
+
 CORE_TEST(deltaMushBakeRespectsLockedInfluencesAndMaxInfluences)
 {
 	CylinderFixture f = makeTwoJointCylinder(true);

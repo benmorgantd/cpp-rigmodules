@@ -6,6 +6,7 @@
 // multi-pose simplex-constrained least-squares problem per vertex.
 
 #include "SkeletonFile.h"
+#include "SkinWeightFile.h"
 #include "SkinWeightSmooth.h"
 
 #include <cstddef>
@@ -38,4 +39,17 @@ SmoothedWeights bakeDeltaMushWeights(
 	const DeltaMushBakeSettings& settings,
 	const DeltaMushBakeSkin& skin,
 	const WeightFetch& fetch
+);
+
+// The same bake with no scene: the weights file, the skeleton and the mesh's rest points and adjacency in, a weights
+// file out. This is the entry for a script or a batch run. `start` must have one entry per vertex of the mesh and its
+// influences must be marked joints of the skeleton, otherwise false is returned and `baked` is left alone. `baked` is
+// `start` with the solved rows, so its header, influence list and skeleton are the starting file's.
+bool bakeDeltaMushSkinWeights(
+	const SkinWeights& start,
+	const Skeleton& skeleton,
+	const std::vector<double>& restPositions,
+	const MeshAdjacency& adjacency,
+	const DeltaMushBakeSettings& settings,
+	SkinWeights& baked
 );
