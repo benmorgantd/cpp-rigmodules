@@ -67,7 +67,7 @@ ROM_AXES = ("rotateX", "rotateY", "rotateZ")
 # 7 Center + 2 x 48 side constraints = 103 (the 48 include the 3 arm ribbons' Swing starts and Twist ends and the split limbs' 4 x 2 spaces).
 #
 # Every module type and constraint type the plugin has appears here many times. A new module or constraint
-# type adds a block of instances to this rig in the same change (CLAUDE.md, "Gate for new modules").
+# type adds a block of instances to this rig in the same change (cpp/CLAUDE.md, "Gate for new modules").
 
 def _chain(base, side, count, at, offset, step, parent, constraint):
     """at: (base, joint index) the chain's first joint is placed relative to, None for the root chain.

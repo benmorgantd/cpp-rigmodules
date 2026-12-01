@@ -147,7 +147,7 @@ Details, `moduleArgs` and behaviour are in [docs/modules.md](docs/modules.md).
 | [design/two-bone-ik.md](design/two-bone-ik.md) | The two-bone IK limb as built (D52): the signed-off decisions and the maintenance surface. The full design is in design/archive/ |
 | [design/mayadev-ui.md](design/mayadev-ui.md) | Proposal for mayadev's user interfaces: thin Qt views over headless view-models, a startup registration pass between layers, questions through a `Prompter`, layer tests |
 
-[docs/README.md](docs/README.md) explains how the documentation is organized and kept current.
+[docs/README.md](docs/README.md) lists every page and what it covers. How the docs are kept current is in [docs/CLAUDE.md](docs/CLAUDE.md).
 
 ## Tests
 

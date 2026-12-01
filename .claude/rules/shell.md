@@ -13,7 +13,7 @@ Mined from 163 sessions (about 6,500 Bash and PowerShell calls, 2026-11-07 to 20
 
 ## PowerShell
 
-- **Use absolute paths.** The working directory persists between calls, so a relative path breaks after an earlier `Set-Location`: `MSB1009 Project file does not exist` (4 times), and `tests\tests\run_tests.py` (a doubled folder). The build command in `CLAUDE.md` is relative to the repo root: prefix it with `Set-Location <repo root>;` or use full paths.
+- **Use absolute paths.** The working directory persists between calls, so a relative path breaks after an earlier `Set-Location`: `MSB1009 Project file does not exist` (4 times), and `tests\tests\run_tests.py` (a doubled folder). The build command in `.claude/agents/maya-runner.md` is relative to the repo root: prefix it with `Set-Location <repo root>;` or use full paths.
 - **No `2>&1` on a native exe** (mayapy, MSBuild). It wraps each stderr line in `NativeCommandError` plus an `At line:1 char:...` trace and sets a failing exit code (42 noisy results of 539 uses). To run mayapy and trim its output, use the Bash tool: `"/c/Program Files/Autodesk/Maya2026/bin/mayapy.exe" script.py 2>&1 | tail -40`.
 - **Call an exe from a quoted path with `&`** (`& "C:\...\MSBuild.exe" ...`). Without it PowerShell reports `Unexpected token` through `Invoke-Expression`.
 - **Cmdlet traps seen:** `Select-String -NotMatch` (there is no `-NotMatchPattern`); `-replace` takes exactly two operands, so a pattern with a comma needs the pair in parentheses.
@@ -39,4 +39,4 @@ Filter these out of mayapy results (`grep -v -e internalTimeUnitStringToDisplayF
 
 ## Enforcement
 
-`.claude/hooks/check_shell.py`, registered in `.claude/settings.json`, blocks a Bash call with a heredoc over 7,000 characters, a Python heredoc that converts `\n` to `\r\n` or has an invalid escape, `sed -i` on a CRLF file, and `2>&1` on mayapy or MSBuild in PowerShell. The message names the fix. Run `python .claude/hooks/check_shell.py` with hook JSON on stdin to test a change to it.
+`.claude/hooks/check_shell.py`, registered in `.claude/settings.json`, blocks a Bash call with a heredoc over 7,000 characters, a Python heredoc that converts `\n` to `\r\n` or has an invalid escape, `sed -i` on a CRLF file, `2>&1` on mayapy or MSBuild in PowerShell, `grep -r` or `grep -R` in Bash (it walks the old worktree copies under `.claude/worktrees`, which the Grep tool skips), and MSBuild or `RigTests` outside a subagent (the hook input has `agent_id` only inside one; `MAIN_BUILD_OK=1` in the command lets a run the author asked for through). The message names the fix. Run `python .claude/hooks/check_shell.py` with hook JSON on stdin to test a change to it.

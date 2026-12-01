@@ -1,6 +1,6 @@
 ---
 name: api-surface-diff
-description: Diffs the public names of a RigModules change (controls, control channels, child plugs, sockets, module attributes, template keys, moduleArgs, command flags and return shapes, golden snapshot keys) between two refs or the working tree, and states the impact on saved poses, animation, shape files and exports for each. Read-only. Use before declaring a change done, or before a commit that touches names.
+description: Diffs the public names of a RigModules change (controls, control channels, child plugs, sockets, module attributes, template keys, moduleArgs, command flags and return shapes, golden snapshot keys) between two refs or the working tree, and states the impact on saved poses, animation, shape files and exports for each. Read-only. Use once per branch, before a push or a merge into main, or when asked about a rename.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 ---
