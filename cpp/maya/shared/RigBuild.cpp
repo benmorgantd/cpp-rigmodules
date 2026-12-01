@@ -550,6 +550,46 @@ namespace
 			CHECK_MSTATUS_AND_RETURN_IT(status);
 			status = dagMod.connect(pSource, pFollower);
 			CHECK_MSTATUS_AND_RETURN_IT(status);
+
+			// The follower also reads its limb's reach, to lift the heel when the hips rise past it: the limb's lengths, soft and stretch,
+			// and where its start sits: the start joint's rest and the socket the limb's start plug hangs from (the hips), taken from the
+			// limb's own plug. Not the start control's world and not the start socket: the controls' offsets and the sockets are outputs
+			// the foot's own result reaches (a pole that follows the foot, the end socket), so reading them is a cycle. A driver with none
+			// of these gives no lift.
+			for (const char* name : { RigAttr::LimbLengths, RigAttr::Soft, RigAttr::Stretch })
+			{
+				MStatus driverStatus;
+				MStatus followerStatus;
+				const MPlug pDriverReach = MFnDependencyNode(pDriver->moduleNode).findPlug(name, false, &driverStatus);
+				const MPlug pFollowerReach = MFnDependencyNode(built.moduleNode).findPlug(name, false, &followerStatus);
+				if (driverStatus == MStatus::kSuccess && followerStatus == MStatus::kSuccess)
+				{
+					status = dagMod.connect(pDriverReach, pFollowerReach);
+					CHECK_MSTATUS_AND_RETURN_IT(status);
+				}
+			}
+			const auto startSocket = pDriver->parentSockets.find(PlugAndSocketNames::Start);
+			const auto startPlug = pDriver->childPlugs.find(PlugAndSocketNames::Start);
+			if (startSocket != pDriver->parentSockets.end() && startPlug != pDriver->childPlugs.end())
+			{
+				const MFnDependencyNode fnDriver(pDriver->moduleNode);
+				const MFnDependencyNode fnFollower(built.moduleNode);
+				MPlug pStartPlug = fnDriver.findPlug(RigAttr::ChildPlugs, false, &status);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				pStartPlug = pStartPlug.elementByLogicalIndex(startPlug->second.plugIndex, &status);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				MObject oParentAttr = fnDriver.attribute(RigAttr::ChildPlugParentMatrix, &status);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				MObject oParentRestAttr = fnDriver.attribute(RigAttr::ChildPlugParentRestMatrix, &status);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				status = dagMod.connect(pStartPlug.child(oParentAttr), fnFollower.findPlug(RigAttr::LimbHipParent, false));
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				status = dagMod.connect(pStartPlug.child(oParentRestAttr), fnFollower.findPlug(RigAttr::LimbHipParentRest, false));
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				MPlug pHipRest = fnFollower.findPlug(RigAttr::LimbHipRest, false, &status);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				DagUtils::setMatrixPlug(pHipRest, startSocket->second.mRestWorld, dagMod);
+			}
 		}
 		return MStatus::kSuccess;
 	}

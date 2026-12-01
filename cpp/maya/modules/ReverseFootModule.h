@@ -57,12 +57,23 @@ public:
 	static MObject aAnklePlugConnected;
 	static MObject aIkFkDriver;         // the module id the blend follows
 	static MObject aIkFkBlend;          // 0 is FK and 1 is IK. Connected from the driver's ikFkBlend in pass 2, never keyed
+	// What the foot reads of its limb to lift the heel when the hips rise past the leg's reach (FootSolve::autoRoll). Set and connected in pass 2:
+	// the hip's rest world (stored), the socket the limb's start plug hangs from (its world and rest, connected from the limb's own plug), and the
+	// limb's lengths, soft and stretch. Unconnected (lengths 0) means no lift.
+	static MObject aLimbHipRest;
+	static MObject aLimbHipParent;
+	static MObject aLimbHipParentRest;
+	static MObject aLimbLengths;
+	static MObject aLimbSoft;
+	static MObject aLimbStretch;
 	static MObject aFkVisible;          // 1 below blend 1: the toe FK control is visible
 	static MObject aIkVisible;          // 1 above blend 0: the foot control is visible
 	// The match outputs, pulled only by setRigIkFkBlend (never in playback), as the Limb's are: the toe FK control's local that puts the FK toe
 	// on the toe as it is (element ReverseFootSlot::ToeFk), the toeTap that puts the IK toe there with the other channels kept, and a JSON
 	// list of what the IK side can't hold.
 	static MObject aFkMatchLocal;
+	// Adds the heel lift for a leg whose reach the ankle target is past to channels.footRoll (see the definition).
+	static void addAutoRoll(MDataBlock& data, std::span<const FootSolve::Pivot> chain, const FootSolve::Frame& frame, const MMatrix& mHandleDelta, FootSolve::Channels& channels);
 	static MObject aIkMatchToeTap;
 	static MObject aMatchWarnings;
 

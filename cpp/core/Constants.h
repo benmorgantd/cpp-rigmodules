@@ -437,6 +437,11 @@ namespace RigAttr
 	inline constexpr const char* RestBendNormal{ "restBendNormal" };
 	inline constexpr const char* RestPlaneAngle{ "restPlaneAngle" };
 	inline constexpr const char* LimbLengths{ "limbLengths" };
+	// Where the foot measures its limb's reach from: the limb's start joint at rest, carried by the motion of the socket the limb's start plug
+	// hangs from (the hips). The foot reads the hips' socket itself and not the start control, so it never depends on the limb's control outputs.
+	inline constexpr const char* LimbHipRest{ "limbHipRest" };
+	inline constexpr const char* LimbHipParent{ "limbHipParent" };
+	inline constexpr const char* LimbHipParentRest{ "limbHipParentRest" };
 
 	// Aim rest data, stored at build.
 	inline constexpr const char* AimRestOffset{ "aimRestOffset" };

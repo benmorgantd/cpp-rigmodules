@@ -516,19 +516,65 @@ class ReverseFootToes(RigTestCase):
             parents = cmds.listRelatives(rig_name(control), parent=True) or []
             self.assertEqual([p.split(":")[-1] for p in parents], [parent], control)
 
-    def test_a_leg_that_cannot_reach_keeps_the_bone_length_and_aims_at_the_pivot(self):
+    def test_a_leg_that_cannot_reach_carries_the_foot_with_the_hand_and_keeps_the_bone_length(self):
         """The handle goes 10 up (its local X is the world's Y) with the foot at rest: the toe pivot would be at (4, 13.3, 1.8), far beyond the
-        arm's reach of 8. The hand stops short, and the toe stays one bone length from it, on the line to where the pivot would be."""
+        arm's reach of 8. The hand stops short and the whole foot hangs from it: the toe stays one bone length from the hand (the bones only
+        turn), and it is nowhere near where the pivot would have been."""
         self._build()
         cmds.setAttr(rig_name(HANDLE + ".translateX"), 10)
         hand = self.world(HAND)
-        wanted = (4.0, 13.3, 1.8)
-        toward = [w - h for w, h in zip(wanted, hand)]
-        length = math.sqrt(sum(v * v for v in toward))
-        self.assertGreater(length, 3 * BONE, "the pivot is far from the hand: the limb can't reach")
-        self.assertWorld(TOE, [h + v * BONE / length for h, v in zip(hand, toward)])
         toe = self.world(TOE)
         self.assertAlmostEqual(math.sqrt(sum((t - h) ** 2 for t, h in zip(toe, hand))), BONE, places=4)
+        wanted = (4.0, 13.3, 1.8)
+        self.assertGreater(math.sqrt(sum((w - t) ** 2 for w, t in zip(wanted, toe))), 3 * BONE, "the pivot is far from the hand: the limb can't reach")
+
+    def test_the_foot_reads_its_limbs_reach_through_connections_and_no_cycle(self):
+        """Pass 2 connects the limb's lengths, soft and stretch and its start control's world to the foot, so the heel lift can read them."""
+        self._build()
+        foot = rig_name(FOOT_MODULE)
+        limb = rig_name(LIMB).lstrip(":")   # listConnections names a plug without the leading colon rig_name gives
+        for attribute in ("limbLengths", "soft", "stretch"):
+            self.assertEqual(cmds.listConnections(foot + "." + attribute, source=True, destination=False, plugs=True),
+                             [limb + "." + attribute], attribute)
+        # The hip comes from the socket the limb's start plug hangs from, and not from the limb's controls or sockets, which the foot's own
+        # result reaches (a cycle on a leg whose pole follows the foot).
+        for attribute, limb_attribute in (("limbHipParent", "childPlugParentMatrix"), ("limbHipParentRest", "childPlugParentRest")):
+            from_foot = cmds.listConnections(foot + "." + attribute, source=True, destination=False, plugs=True) or []
+            self.assertEqual(from_foot, [limb + ".childPlugs[0]." + limb_attribute], attribute)
+
+    def test_raising_the_hip_past_the_reach_lifts_the_heel_and_keeps_the_toe_planted(self):
+        """The limb's start rises until the ankle target is out of reach, with the foot control where it was. The fixture has no hips to raise,
+        so the test cuts the foot's two hip connections and sets the hips' motion on the foot itself: the parent socket moved up, its rest
+        at the origin. The limb's reach is 8 (lengths 4 and 4) and the ankle target is at (4, 4, 0), so a rise of 3 changes nothing and a rise
+        of 11 puts the hip 8.06 away: the foot rolls about the toe pivot (below the break) instead of sliding up unturned. With the same rise
+        and the lift switched off (stretch 1) the hand ends lower, and the toe stays at its rest height with the lift on. The numbers are a
+        regression pin from a probe of the built rig, not an independent calculation."""
+        self._build()
+        foot = rig_name(FOOT_MODULE)
+        identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        cmds.disconnectAttr(cmds.listConnections(foot + ".limbHipParent", source=True, destination=False, plugs=True)[0], foot + ".limbHipParent")
+        cmds.disconnectAttr(cmds.listConnections(foot + ".limbHipParentRest", source=True, destination=False, plugs=True)[0], foot + ".limbHipParentRest")
+        cmds.setAttr(foot + ".limbHipParentRest", identity, type="matrix")
+
+        def raise_hip(height):
+            cmds.setAttr(foot + ".limbHipParent", identity[:12] + [0, height, 0, 1], type="matrix")
+
+        raise_hip(0.0)
+        rest_toe = self.world(TOE)
+        rest_hand = self.world(HAND)
+        raise_hip(3.0)
+        self.assertAlmostEqual(self.world(HAND)[1], rest_hand[1], places=4, msg="within reach the foot does not roll")
+
+        # The stretch attribute is connected from the limb, so the lift is switched off by cutting that too.
+        raise_hip(11.0)
+        lifted_toe = self.world(TOE)
+        lifted_hand = self.world(HAND)
+        cmds.disconnectAttr(cmds.listConnections(foot + ".stretch", source=True, destination=False, plugs=True)[0], foot + ".stretch")
+        cmds.setAttr(foot + ".stretch", 1.0)
+        plain_hand = self.world(HAND)
+        self.assertAlmostEqual(lifted_toe[1], rest_toe[1], delta=0.05, msg="the toe stays on the ground as the heel lifts")
+        self.assertGreater(lifted_hand[1], plain_hand[1] + 0.01, "the heel lifted, so the hand ends higher than without the lift")
+        self.assertAlmostEqual(math.dist(lifted_hand, lifted_toe), BONE, places=3)
 
     def test_the_blend_hides_the_controls_it_makes_useless(self):
         self._build()

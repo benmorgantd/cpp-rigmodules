@@ -292,4 +292,132 @@ namespace FootSolve
 		}
 		return decomposeRotation(tap, frame).pitch;
 	}
+
+	// The smallest extra roll in [0, maxExtra] for which distanceAt(extra) is within reach, or the roll of the closest approach when none is.
+	// distanceAt dips once over the range.
+	template <typename DistanceAt>
+	static double searchRoll(const DistanceAt& distanceAt, double reach, double maxExtra)
+	{
+		// A relative tolerance, so a footRoll that already carries the ankle to the reach (the inverse writes one) adds nothing.
+		constexpr double kReachTolerance{ 1.0e-6 };
+		const double start = distanceAt(0.0);
+		if (start <= reach * (1.0 + kReachTolerance))
+		{
+			return 0.0;
+		}
+		// Walk the roll up in steps until the ankle is within reach, keeping the closest angle as the answer when it never is. The distance
+		// need not fall all the way (the ankle swings forward past a point), so a bisection from the far end alone could pick the wrong side.
+		constexpr double kStep{ 2.0 };
+		double best = 0.0;
+		double bestDistance = start;
+		double previous = 0.0;
+		for (double angle = kStep; angle <= maxExtra + 1.0e-9; angle += kStep)
+		{
+			const double distance = distanceAt(angle);
+			if (distance <= reach)
+			{
+				double low = previous;
+				double high = angle;
+				for (int i = 0; i < 16; ++i)
+				{
+					const double middle = 0.5 * (low + high);
+					(distanceAt(middle) <= reach ? high : low) = middle;
+				}
+				return high;
+			}
+			if (distance < bestDistance)
+			{
+				bestDistance = distance;
+				best = angle;
+			}
+			previous = angle;
+		}
+		// Nothing reaches. The closest angle is only known to a step, and a roll that moves in steps pops the foot as the handle moves, so
+		// narrow it by golden section inside the steps either side of it (the distance about it is a single dip).
+		constexpr double kGolden{ 0.6180339887498949 };
+		double low = std::max(best - kStep, 0.0);
+		double high = std::min(best + kStep, maxExtra);
+		double inner1 = high - kGolden * (high - low);
+		double inner2 = low + kGolden * (high - low);
+		double d1 = distanceAt(inner1);
+		double d2 = distanceAt(inner2);
+		for (int i = 0; i < 30; ++i)
+		{
+			if (d1 <= d2)
+			{
+				high = inner2;
+				inner2 = inner1;
+				d2 = d1;
+				inner1 = high - kGolden * (high - low);
+				d1 = distanceAt(inner1);
+			}
+			else
+			{
+				low = inner1;
+				inner1 = inner2;
+				d1 = d2;
+				inner2 = low + kGolden * (high - low);
+				d2 = distanceAt(inner2);
+			}
+		}
+		return 0.5 * (low + high);
+	}
+
+	AutoRoll autoRoll(std::span<const Pivot> chain, const Frame& frame, const Channels& channels, const Vec3& ankleRestPosition, const Mat4& handleDelta, const Vec3& hip, double reach)
+	{
+		constexpr double kBallOnlyBreak{ 1.0e6 };   // a break no roll reaches: the whole roll turns about the ball
+		AutoRoll result;
+		result.breakAngle = channels.breakAngle;
+		if (reach <= VectorMath::kTiny)
+		{
+			return result;
+		}
+		const auto distanceOf = [&](const Channels& turned)
+		{
+			const Vec3 ankle = transformPoint(handleDelta, transformPoint(ankleMotion(chain, frame, turned), ankleRestPosition));
+			return VectorMath::length(VectorMath::sub(ankle, hip));
+		};
+		// A relative tolerance, so a footRoll that already carries the ankle to the reach (the inverse writes one) adds nothing.
+		constexpr double kReachTolerance{ 1.0e-6 };
+		if (distanceOf(channels) <= reach * (1.0 + kReachTolerance))
+		{
+			return result;
+		}
+		Channels base = channels;
+		double used = 0.0;
+		// First the heel lifts about the ball, the toe planted, for as long as that brings the ankle closer. The ball regime runs on past the
+		// break angle for that (the break is the animator's, the reach is the leg's), up to the roll where the ankle is closest to the hip.
+		if (channels.footRoll < channels.breakAngle)
+		{
+			Channels ballOnly = channels;
+			ballOnly.breakAngle = kBallOnlyBreak;
+			const auto distanceAt = [&](double extra)
+			{
+				Channels turned = ballOnly;
+				turned.footRoll += extra;
+				return distanceOf(turned);
+			};
+			used = searchRoll(distanceAt, reach, kMaxAutoRoll);
+			base.footRoll += used;
+			base.breakAngle = std::max(channels.breakAngle, base.footRoll);
+			result.extraRoll = used;
+			result.breakAngle = base.breakAngle;
+			if (distanceOf(base) <= reach * (1.0 + kReachTolerance))
+			{
+				return result;
+			}
+			// The ball can't lift the heel further: the ball itself lifts and the toe tip stays planted, so the toe tip regime starts here.
+			base.breakAngle = base.footRoll;
+			result.breakAngle = base.breakAngle;
+		}
+		// Then the toe tip takes over, the ball lifting about it, up to the roll where the ankle is closest.
+		const auto distanceAt = [&](double extra)
+		{
+			Channels turned = base;
+			turned.footRoll += extra;
+			return distanceOf(turned);
+		};
+		result.extraRoll = used + searchRoll(distanceAt, reach, std::max(kMaxAutoRoll - used, 0.0));
+		return result;
+	}
 }

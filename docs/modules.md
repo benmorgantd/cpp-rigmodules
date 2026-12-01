@@ -507,6 +507,8 @@ The Limb takes the foot's `ankle` socket in its own `parentStructure`: `"ikTarge
 
 **The peel.** `footRoll` rolls forward when it is positive and lifts the toes about the heel when it is negative. It is split over three pivots: the heel takes the negative part, the ball of the foot (the toe pivot) takes the positive part up to `breakAngle` (30 degrees), and the toe tip takes what is over it. The raise channels are added to their pivot's angle after the split, so `ballRaise` moves the foot and never starts the toe tip.
 
+**Heel lift when the hips rise.** When the ankle target is past the leg's soft threshold (`(start + mid lengths) * (1 - soft)` from the hip), the foot adds the smallest extra `footRoll` that brings it back in, up to 90 degrees: the heel lifts about the ball with the toe planted for as long as that brings the ankle closer (past `breakAngle` if needed), then the ball lifts with the toe tip planted, as a single-chain IK foot does. Past that the whole foot hangs from the ankle and the toe never moves relative to it. It is always on, fades out as the leg's `stretch` goes to 1, and is not a channel, so a pose that already reaches adds nothing and the inverse needs no change.
+
 **Channels** on the foot control, all angles in degrees, with the mirror mode a mirrored pose uses:
 
 | Channel | Rest | Mirror | Acts on |

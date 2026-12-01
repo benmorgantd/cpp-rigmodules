@@ -42,6 +42,12 @@ MObject ReverseFootModuleNode::aAnklePlugRestMatrix;
 MObject ReverseFootModuleNode::aAnklePlugConnected;
 MObject ReverseFootModuleNode::aIkFkDriver;
 MObject ReverseFootModuleNode::aIkFkBlend;
+MObject ReverseFootModuleNode::aLimbHipRest;
+MObject ReverseFootModuleNode::aLimbHipParent;
+MObject ReverseFootModuleNode::aLimbHipParentRest;
+MObject ReverseFootModuleNode::aLimbLengths;
+MObject ReverseFootModuleNode::aLimbSoft;
+MObject ReverseFootModuleNode::aLimbStretch;
 MObject ReverseFootModuleNode::aFkVisible;
 MObject ReverseFootModuleNode::aIkVisible;
 MObject ReverseFootModuleNode::aFkMatchLocal;
@@ -174,6 +180,32 @@ MStatus ReverseFootModuleNode::initialize()
 	CHECK_MSTATUS_AND_RETURN_IT(nAttr.setChannelBox(false));
 	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aIkFkBlend));
 
+	// The limb's reach, for the heel lift: connected from the limb in pass 2 and never set by hand. Lengths of 0 mean nothing is connected.
+	for (MObject* pAttr : { &aLimbHipRest, &aLimbHipParent, &aLimbHipParentRest })
+	{
+		const char* name = pAttr == &aLimbHipRest ? RigAttr::LimbHipRest : pAttr == &aLimbHipParent ? RigAttr::LimbHipParent : RigAttr::LimbHipParentRest;
+		*pAttr = mAttr.create(name, name, MFnMatrixAttribute::kDouble, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		CHECK_MSTATUS_AND_RETURN_IT(mAttr.setStorable(true));
+		CHECK_MSTATUS_AND_RETURN_IT(addAttribute(*pAttr));
+	}
+	aLimbLengths = nAttr.create(RigAttr::LimbLengths, RigAttr::LimbLengths, MFnNumericData::k2Double, 0.0, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(nAttr.setStorable(true));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aLimbLengths));
+	for (MObject* pAttr : { &aLimbSoft, &aLimbStretch })
+	{
+		const char* name = pAttr == &aLimbSoft ? RigAttr::Soft : RigAttr::Stretch;
+		*pAttr = nAttr.create(name, name, MFnNumericData::kDouble, 0.0, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		CHECK_MSTATUS_AND_RETURN_IT(nAttr.setMin(0.0));
+		CHECK_MSTATUS_AND_RETURN_IT(nAttr.setMax(1.0));
+		CHECK_MSTATUS_AND_RETURN_IT(nAttr.setStorable(true));
+		CHECK_MSTATUS_AND_RETURN_IT(nAttr.setKeyable(false));
+		CHECK_MSTATUS_AND_RETURN_IT(nAttr.setChannelBox(false));
+		CHECK_MSTATUS_AND_RETURN_IT(addAttribute(*pAttr));
+	}
+
 	// The outputs that drive the controls' visibility, a function of the blend alone.
 	for (MObject* pAttr : { &aFkVisible, &aIkVisible })
 	{
@@ -220,7 +252,7 @@ MStatus ReverseFootModuleNode::initialize()
 		attributeAffects(oInput, aControlOPM);
 	}
 	std::vector<MObject> oAnkleInputs(aChannels.begin(), aChannels.end());
-	oAnkleInputs.insert(oAnkleInputs.end(), { aChildPlugParentMatrix, aChildPlugParentRestMatrix, aPivotRoles, aPivotPositions, aAnkleRestWorld });
+	oAnkleInputs.insert(oAnkleInputs.end(), { aChildPlugParentMatrix, aChildPlugParentRestMatrix, aPivotRoles, aPivotPositions, aAnkleRestWorld, aLimbHipRest, aLimbHipParent, aLimbHipParentRest, aLimbLengths, aLimbSoft, aLimbStretch });
 	for (const MObject& oInput : oAnkleInputs)
 	{
 		attributeAffects(oInput, aAnkleSocketMatrix);
@@ -307,6 +339,29 @@ FootSolve::Channels ReverseFootModuleNode::readChannels(MDataBlock& data)
 	return channels;
 }
 
+// When the hips rise past the leg's reach (its soft threshold) the ankle target is out of reach and the foot would slide up unturned. The
+// extra footRoll that brings the target back in lifts the heel about the ball with the toe planted, then peels over the toe tip, as a
+// single-chain IK foot does. A stretching limb reaches, so the lift fades out as stretch goes to 1. Both the ankle socket and the toe read it,
+// so they agree. Nothing connected (lengths of 0) adds nothing.
+void ReverseFootModuleNode::addAutoRoll(MDataBlock& data, std::span<const FootSolve::Pivot> chain, const FootSolve::Frame& frame, const MMatrix& mHandleDelta, FootSolve::Channels& channels)
+{
+	const double2& lengths = data.inputValue(aLimbLengths).asDouble2();
+	const double fullReach = lengths[0] + lengths[1];
+	const double weight = 1.0 - std::clamp(data.inputValue(aLimbStretch).asDouble(), 0.0, 1.0);
+	if (fullReach <= VectorMath::kTiny || weight <= 0.0)
+	{
+		return;
+	}
+	const double soft = std::clamp(data.inputValue(aLimbSoft).asDouble(), 0.0, 1.0);
+	const MMatrix mHip = data.inputValue(aLimbHipRest).asMatrix()
+		* MathUtils::computeDeltaFromRest(data.inputValue(aLimbHipParentRest).asMatrix(), data.inputValue(aLimbHipParent).asMatrix());
+	const MMatrix mAnkleRest = data.inputValue(aAnkleRestWorld).asMatrix();
+	const FootSolve::AutoRoll turn = FootSolve::autoRoll(chain, frame, channels, { mAnkleRest(3, 0), mAnkleRest(3, 1), mAnkleRest(3, 2) }, MathUtils::toMat4(mHandleDelta),
+		{ mHip(3, 0), mHip(3, 1), mHip(3, 2) }, fullReach * (1.0 - soft));
+	channels.footRoll += turn.extraRoll * weight;
+	channels.breakAngle = channels.breakAngle + (turn.breakAngle - channels.breakAngle) * weight;
+}
+
 // Where the controls sit. The foot control is its rest carried by the handle's motion (the ik plug), the toe FK control its rest carried by
 // the actual ankle's motion (the ankle plug), each with its own local on top. Reads the controls, the ik plug and the ankle plug only.
 MStatus ReverseFootModuleNode::computeControl(const MPlug& plug, MDataBlock& data)
@@ -359,15 +414,16 @@ MStatus ReverseFootModuleNode::computeAnkle(const MPlug& plug, MDataBlock& data)
 		return MStatus::kSuccess;
 	}
 
-	const FootSolve::Channels channels = readChannels(data);
+	FootSolve::Channels channels = readChannels(data);
 	const std::span<const FootSolve::Pivot> chain(pivots.data(), pivotCount);
 	const FootSolve::Frame frame = FootSolve::footFrame(chain);
-	const MMatrix mFoot = MathUtils::toMMatrix(FootSolve::ankleMotion(chain, frame, channels));
 
 	// The foot hangs from the handle: its pivots turn the ankle first, and the handle's motion carries the result.
 	MArrayDataHandle hChildPlugs = data.inputArrayValue(aChildPlugs, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	const MMatrix mHandleDelta = readChildPlugParentDelta(hChildPlugs, ReverseFootSlot::IkPlug);
+	addAutoRoll(data, chain, frame, mHandleDelta, channels);
+	const MMatrix mFoot = MathUtils::toMMatrix(FootSolve::ankleMotion(chain, frame, channels));
 	const MMatrix mAnkleWorld = data.inputValue(aAnkleRestWorld).asMatrix() * mFoot * mHandleDelta;
 
 	MArrayDataHandle hAnkle = data.outputArrayValue(aAnkleSocketMatrix, &status);
@@ -381,10 +437,10 @@ MStatus ReverseFootModuleNode::computeAnkle(const MPlug& plug, MDataBlock& data)
 // Stage 2: the toe and toe tip joints, their sockets and the pivot sockets (design/reverse-foot.md section 7). Reads the ankle plug, the ik
 // plug, the channels, the pivots, the toe FK control and the blend. Two toes are made and blended by ikFkBlend with MathUtils::blendMatrices,
 // the function TwoBoneIk blends its joints with:
-//  IK: the toe's rest carried by the toe pivot's motion (the pivots before it, then toeTap) and the handle's motion, and then pulled toward
-//      the ankle as it really is, so it keeps the ankle-to-toe distance of the rest. A limb that reaches puts the actual ankle exactly where the
-//      foot wanted it, the toe is exactly where the motion put it and the pull changes nothing. A limb that can't reach keeps the bone length
-//      and aims at where the toe pivot is.
+//  IK: the toe's rest carried by the toe pivot's motion (the pivots before it, then toeTap) and the handle's motion, and then carried by the
+//      distance the actual ankle is from where the foot wanted it. A limb that reaches puts the ankle exactly there and the carry is nothing. A limb
+//      that can't reach (the foot is off the ground, past what the auto roll can lift) takes the whole foot with the ankle, so the bones turn
+//      with the foot and never change length or move relative to each other.
 //  FK: the toe's rest carried by the actual ankle's motion since rest, with the toe FK control's local on top.
 // The toe tip rides the blended toe rigidly.
 MStatus ReverseFootModuleNode::solveToe(MDataBlock& data, ToeSolve& outSolve, bool& outIsBuilt)
@@ -422,6 +478,7 @@ MStatus ReverseFootModuleNode::solveToe(MDataBlock& data, ToeSolve& outSolve, bo
 	MArrayDataHandle hChildPlugs = data.inputArrayValue(aChildPlugs, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	outSolve.mHandleDelta = readChildPlugParentDelta(hChildPlugs, ReverseFootSlot::IkPlug);
+	addAutoRoll(data, chain, outSolve.frame, outSolve.mHandleDelta, outSolve.channels);
 	outSolve.mAnkleRest = data.inputValue(aAnkleRestWorld).asMatrix();
 	outSolve.mAnkleDelta = data.inputValue(aAnklePlugConnected).asBool()
 		? MathUtils::computeDeltaFromRest(data.inputValue(aAnklePlugRestMatrix).asMatrix(), data.inputValue(aAnklePlugMatrix).asMatrix())
@@ -435,17 +492,11 @@ MStatus ReverseFootModuleNode::solveToe(MDataBlock& data, ToeSolve& outSolve, bo
 		? FootSolve::toeMotion(chain, static_cast<std::size_t>(toeIndex), outSolve.frame, outSolve.channels)
 		: FootSolve::ankleMotion(chain, outSolve.frame, outSolve.channels));
 	MMatrix mIkToe = mToeRest * mToeMotion * outSolve.mHandleDelta;
-	const MVector vRestBone(mToeRest(3, 0) - mAnkleRest(3, 0), mToeRest(3, 1) - mAnkleRest(3, 1), mToeRest(3, 2) - mAnkleRest(3, 2));
 	const MMatrix mActualAnkle = mAnkleRest * outSolve.mAnkleDelta;
-	const MVector vActualAnkle(mActualAnkle(3, 0), mActualAnkle(3, 1), mActualAnkle(3, 2));
-	const MVector vToAim = MVector(mIkToe(3, 0), mIkToe(3, 1), mIkToe(3, 2)) - vActualAnkle;
-	if (vToAim.length() > VectorMath::kTiny)
-	{
-		const MVector vPulled = vActualAnkle + vToAim.normal() * vRestBone.length();
-		mIkToe(3, 0) = vPulled.x;
-		mIkToe(3, 1) = vPulled.y;
-		mIkToe(3, 2) = vPulled.z;
-	}
+	const MMatrix mWantedAnkle = mAnkleRest * MathUtils::toMMatrix(FootSolve::ankleMotion(chain, outSolve.frame, outSolve.channels)) * outSolve.mHandleDelta;
+	mIkToe(3, 0) += mActualAnkle(3, 0) - mWantedAnkle(3, 0);
+	mIkToe(3, 1) += mActualAnkle(3, 1) - mWantedAnkle(3, 1);
+	mIkToe(3, 2) += mActualAnkle(3, 2) - mWantedAnkle(3, 2);
 
 	// FK, then the blend.
 	const MMatrix mFkToe = solveControlStep(mToeFkLocal, mToeRest, outSolve.mAnkleDelta).mWorld;
@@ -535,7 +586,7 @@ MStatus ReverseFootModuleNode::computeMatch(const MPlug& plug, MDataBlock& data)
 		matched.toeTap = FootSolve::solveToeTap(chain, toePivot, solve.frame, solve.channels, MathUtils::toMat4(mToeMotion));
 		toeTapRadians = VectorMath::toRadians(matched.toeTap);
 
-		// The IK toe those channels make, against the toe, in rotation only: the IK toe's position is pulled to the bone's length.
+		// The IK toe those channels make, against the toe, in rotation only: the IK toe's position is carried by the ankle's shortfall.
 		MMatrix mIkToe = solve.mToeRest * MathUtils::toMMatrix(FootSolve::toeMotion(chain, toePivot, solve.frame, matched)) * mHandleDelta;
 		MMatrix mToe = solve.mToe;
 		for (unsigned int column = 0; column < 3; ++column)

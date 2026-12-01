@@ -154,4 +154,22 @@ namespace FootSolve
 	// toeTap from the toe bone's world motion since rest with the handle's motion taken out: the pitch left once the ball swivel and the
 	// pivots before the toe pivot are undone. toeIndex is the Toe pivot's index (findPivot). Only rotations are read.
 	double solveToeTap(std::span<const Pivot> chain, std::size_t toeIndex, const Frame& frame, const Channels& channels, const Mat4& toeMotionSinceRest);
+
+	// The most extra footRoll autoRoll will add, in degrees.
+	inline constexpr double kMaxAutoRoll{ 90.0 };
+
+	// What autoRoll adds: the extra footRoll (degrees, 0 or more) and the break angle to use with it (the channels' own or later).
+	struct AutoRoll
+	{
+		double extraRoll{ 0.0 };
+		double breakAngle{ 0.0 };
+	};
+
+	// The extra footRoll that keeps the ankle within `reach` of the hip: the smallest one that does, or the one that gets closest when none
+	// does. The ankle is where the channels put it, ankleRestPosition carried by the foot and then by `handleDelta`. A leg whose hip has
+	// risen past its reach lifts the heel about the ball, the toe planted, for as long as that brings the ankle closer (the ball regime runs
+	// past the break angle for it, so the result's breakAngle can be larger). Then the ball lifts about the toe tip, the tip planted, until
+	// that is as close as it gets. Past that the whole foot is off the ground and the caller carries it with the ankle. extraRoll is 0
+	// and breakAngle the channels' own when the ankle is already within reach or reach is not positive.
+	AutoRoll autoRoll(std::span<const Pivot> chain, const Frame& frame, const Channels& channels, const Vec3& ankleRestPosition, const Mat4& handleDelta, const Vec3& hip, double reach);
 }

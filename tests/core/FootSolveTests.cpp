@@ -440,6 +440,106 @@ CORE_TEST(footToeIsCarriedByThePivotsBeforeIt)
 	checkPoint(FootSolve::transformPoint(FootSolve::toeMotion(chain, toe, frame, channels), { 0.0, 0.0, 14.0 }), 0.0, -0.092266, 13.310886);
 }
 
+CORE_TEST(footAutoRollAddsNothingWithinReach)
+{
+	// The hip is 12 above the ankle at rest. A reach of 12 or more needs no roll, and neither does a footRoll that already
+	// brings the ankle in (the inverse writes one), so the roll is idempotent.
+	const std::vector<Pivot> chain = leftFoot();
+	const Frame frame = FootSolve::footFrame(chain);
+	const Vec3 hip{ 0.0, 20.0, -6.0 };
+	CHECK_CLOSE(FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), hip, 12.0).extraRoll, 0.0, 1.0e-12);
+	CHECK_CLOSE(FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), hip, 30.0).extraRoll, 0.0, 1.0e-12);
+	Channels rolled;
+	rolled.footRoll = 20.0;
+	CHECK_CLOSE(FootSolve::autoRoll(chain, frame, rolled, kAnkle, Mat4(), hip, 8.0).extraRoll, 0.0, 1.0e-12);
+	CHECK_CLOSE(FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), hip, 0.0).extraRoll, 0.0, 1.0e-12);
+}
+
+CORE_TEST(footAutoRollLiftsTheHeelUntilTheAnkleIsInReach)
+{
+	// A reach of 8 puts the ankle 4 short. Worked by hand about the ball (z = 10): a roll of 18 leaves the ankle at (0, 12.5528, -2.7448),
+	// 8.128 from the hip, and a roll of 20 at (0, 12.989863, -2.298921), 7.93 from it, so the answer is between the two. Both are in the
+	// ball regime (below the break angle of 30), so the toe stays planted.
+	const std::vector<Pivot> chain = leftFoot();
+	const Frame frame = FootSolve::footFrame(chain);
+	const Vec3 hip{ 0.0, 20.0, -6.0 };
+	const double extra = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), hip, 8.0).extraRoll;
+	CHECK(extra > 18.0 && extra < 20.0);
+	Channels turned;
+	turned.footRoll = extra;
+	CHECK_CLOSE(VectorMath::length(VectorMath::sub(ankleAt(turned), hip)), 8.0, 1.0e-4);
+}
+
+CORE_TEST(footAutoRollStopsAtTheClosestApproachWhenReachIsOutOfRange)
+{
+	// A reach nothing can meet (3, with the closest the ankle gets about 7.9): the roll is the angle of the closest approach, which is
+	// nearer than the rest and at most the cap.
+	const std::vector<Pivot> chain = leftFoot();
+	const Frame frame = FootSolve::footFrame(chain);
+	const Vec3 hip{ 0.0, 20.0, -6.0 };
+	const FootSolve::AutoRoll turn = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), hip, 3.0);
+	const double extra = turn.extraRoll;
+	Channels turned;
+	turned.footRoll = extra;
+	turned.breakAngle = turn.breakAngle;
+	CHECK(extra > 0.0 && extra <= FootSolve::kMaxAutoRoll);
+	CHECK(VectorMath::length(VectorMath::sub(ankleAt(turned), hip)) < 12.0);
+}
+
+CORE_TEST(footAutoRollLiftsTheHeelAboutTheBallPastTheBreakBeforeTheBallLeavesTheGround)
+{
+	// A hip too high for the ball regime's first 30 degrees: the heel keeps lifting about the ball, the break angle moving up with it,
+	// until the ball can't bring the ankle closer. Up to there the ball stays on the ground; the roll beyond it lifts the ball about the
+	// toe tip, which stays planted.
+	const std::vector<Pivot> chain = leftFoot();
+	const Frame frame = FootSolve::footFrame(chain);
+	const std::size_t toe = static_cast<std::size_t>(FootSolve::findPivot(chain, Role::Toe));
+	const std::size_t tip = static_cast<std::size_t>(FootSolve::findPivot(chain, Role::ToeTip));
+	const FootSolve::AutoRoll turn = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), { 0.0, 40.0, -6.0 }, 8.0);
+	CHECK(turn.breakAngle > 31.0);
+	CHECK(turn.extraRoll >= turn.breakAngle - 1.0e-6);
+	Channels atBreak;
+	atBreak.footRoll = turn.breakAngle;
+	atBreak.breakAngle = turn.breakAngle;
+	checkPoint(FootSolve::transformPoint(FootSolve::foldChain(chain, toe, frame, atBreak), chain[toe].position), 0.0, 0.0, 10.0);
+	Channels all;
+	all.footRoll = turn.extraRoll;
+	all.breakAngle = turn.breakAngle;
+	checkPoint(FootSolve::transformPoint(FootSolve::foldChain(chain, tip + 1, frame, all), chain[tip].position), 0.0, 0.0, 18.0);
+}
+
+CORE_TEST(footAutoRollChangesSmoothlyAsTheHandleMovesForward)
+{
+	// A handle walked forward (+Z) past the leg's reach, the hip staying put: the roll must grow without a jump, in the ball regime, at the
+	// break and in the toe tip regime, and when the reach can no longer be met (the closest approach). A jump would tear the toe.
+	const std::vector<Pivot> chain = leftFoot();
+	const Frame frame = FootSolve::footFrame(chain);
+	const Vec3 hip{ 0.0, 20.0, -6.0 };
+	// The first step starts from the roll the unmoved handle already needs (reach 11 against a rest distance of 12). Each 0.1 step of the
+	// handle then moves the roll by under 2.5 degrees, and by under 0.5 almost everywhere. The steps grow smoothly to about 2 (at z = 4.9)
+	// where the reach is only just met, because the distance is flat near its closest approach and the smallest angle that reaches changes
+	// quickly there, then fall away. The test holds the roll to that smooth shape: a roll found only to the search's 2 degree step
+	// would move in jumps.
+	double previous = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), hip, 11.0).extraRoll;
+	for (int i = 1; i <= 300; ++i)
+	{
+		Mat4 handle;
+		handle.m[3][2] = 0.1 * i;
+		const double roll = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, handle, hip, 11.0).extraRoll;
+		CHECK(std::abs(roll - previous) < 2.5);
+		previous = roll;
+	}
+}
+
+CORE_TEST(footAutoRollNeverExceedsTheCap)
+{
+	// A hip nowhere near reachable: the roll stops at the angle that gets closest, never past the cap.
+	const std::vector<Pivot> chain = leftFoot();
+	const Frame frame = FootSolve::footFrame(chain);
+	const double extra = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), { 0.0, 200.0, -6.0 }, 1.0).extraRoll;
+	CHECK(extra >= 0.0 && extra <= FootSolve::kMaxAutoRoll);
+}
+
 CORE_TEST(footFindPivot)
 {
 	const std::vector<Pivot> chain = leftFoot();
