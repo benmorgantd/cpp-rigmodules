@@ -57,7 +57,7 @@ The author wants a brush like a delta mush, painted: pose the rig, and paint wei
 - **Names and format:** additive: two operation names and the `smoothness` flag. Saved weights are unchanged.
 - **Maintenance surface added:** one core file pair, a base class and one class in `SkinWeightScene`, an operation class, `keepLargestWeights` shared.
 
-### D82. `bakeDeltaMushToSkinCluster`: bake Delta Mush volume preservation into classic linear skin weights
+### D83. `bakeDeltaMushToSkinCluster`: bake Delta Mush volume preservation into classic linear skin weights
 
 **Status:** Decided. Built 2026-12-01 on branch `delta-mush-bake` (not yet merged); measured against Maya's deltaMush in `test_bake_delta_mush`.
 

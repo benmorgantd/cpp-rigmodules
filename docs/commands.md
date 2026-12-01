@@ -937,7 +937,7 @@ Objects: meshes with a skinCluster (every vertex), or vertex, edge or face compo
 
 ## bakeDeltaMushToSkinCluster
 
-Bakes the nonlinear volume-preserving behavior of Delta Mush into a classic linear `skinCluster` without animating or keyframing scene nodes (D82). Generates synthetic joint poses from the rig's skeleton, evaluates Delta Mush target positions across those poses, and solves simplex-constrained linear blend weights written in one call per mesh.
+Bakes the nonlinear volume-preserving behavior of Delta Mush into a classic linear `skinCluster` without animating or keyframing scene nodes (D83). Generates synthetic joint poses from the rig's skeleton, evaluates Delta Mush target positions across those poses, and solves simplex-constrained linear blend weights written in one call per mesh.
 
 ```python
 cmds.bakeDeltaMushToSkinCluster("hero_body:body_geo")
