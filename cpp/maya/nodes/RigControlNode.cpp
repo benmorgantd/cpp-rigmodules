@@ -8,6 +8,7 @@
 #include <string>
 
 #include <maya/MDagModifier.h>
+#include <maya/MDagPath.h>
 #include <maya/MFnCompoundAttribute.h>
 #include <maya/MFnDependencyNode.h>
 #include <maya/MFnEnumAttribute.h>
@@ -117,8 +118,24 @@ bool RigControlNode::isBounded() const
 	return true;
 }
 
-// Exact: every library point through shapeTransform. Rebuilt only after a shape change.
 MBoundingBox RigControlNode::boundingBox() const
+{
+	MBoundingBox bounds = objectBoundingBox();
+	MDagPath dagPath;
+	if (MDagPath::getAPathTo(thisMObject(), dagPath) == MStatus::kSuccess)
+	{
+		MStatus status;
+		const MMatrix mWorld = dagPath.inclusiveMatrix(&status);
+		if (status == MStatus::kSuccess)
+		{
+			bounds.transformUsing(mWorld);
+		}
+	}
+	return bounds;
+}
+
+// Exact: every library point through shapeTransform. Rebuilt only after a shape change.
+MBoundingBox RigControlNode::objectBoundingBox() const
 {
 	MProfilingScope profile(ProfilerUtils::category(), MProfiler::kColorG_L2, ProfileBoundingBox);
 
@@ -277,7 +294,8 @@ MBoundingBox RigControlDrawOverride::boundingBox(const MDagPath& objPath, const 
 {
 	MProfilingScope profile(ProfilerUtils::category(), MProfiler::kColorG_L1, ProfileDrawOverrideBoundingBox);
 	const RigControlNode* pControl = dynamic_cast<const RigControlNode*>(MFnDependencyNode(objPath.node()).userNode());
-	return pControl ? pControl->boundingBox() : MBoundingBox(MPoint(-1.0, -1.0, -1.0), MPoint(1.0, 1.0, 1.0));
+	// Object space: Maya applies the path's matrix to a draw override's box itself.
+	return pControl ? pControl->objectBoundingBox() : MBoundingBox(MPoint(-1.0, -1.0, -1.0), MPoint(1.0, 1.0, 1.0));
 }
 
 // Reads plugs only when this data is older than the node's draw generation. New data (a new panel, instance or

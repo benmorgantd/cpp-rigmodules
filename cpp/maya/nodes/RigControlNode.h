@@ -71,10 +71,15 @@ public:
 	// Parallel evaluation does not call setDependentsDirty, so a shown plug driven by a module's blend is caught here.
 	MStatus postEvaluation(const MDGContext& context, const MEvaluationNode& evaluationNode, PostEvaluationType evalType) override;
 
-	// The shape's extent in object space, so framing and culling see the shapeTransform scale and offset.
-	// Cached until shapeType or shapeTransform changes.
+	// The shape's extent in WORLD space, which is what framing and the world bounding box queries read. Maya does not apply
+	// the path's matrix to a transform node's own box, so without this a control frames at its rest position (inheritsTransform
+	// is off and the module moves it through offsetParentMatrix).
 	bool isBounded() const override;
 	MBoundingBox boundingBox() const override;
+
+	// The shape's extent in object space, so culling sees the shapeTransform scale and offset. Cached until shapeType or
+	// shapeTransform changes.
+	MBoundingBox objectBoundingBox() const;
 
 	static MTypeId id;
 	static MString drawDbClassification;
