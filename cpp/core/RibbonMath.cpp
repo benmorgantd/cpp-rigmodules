@@ -217,10 +217,24 @@ namespace RibbonMath
 		// The start's frame is its parent's, so its twist is its own control's alone. The end also follows the twist of its plug's
 		// motion relative to the start's, so the end plug's parent can twist the ribbon. The secondary angle picks the turn of
 		// the sum.
-		EndTwists endTwists(const Params& params, const Input& input, int controlCount)
+		EndTwists endTwists(const Params& params, const Input& input, int controlCount, double followTwist)
 		{
 			return { pickTwistBranch(extractTwist(input.local[0]), params.startTwist),
-				pickTwistBranch(extractTwist(input.local[controlCount - 1]) + extractTwist(input.endDelta), params.endTwist) };
+				pickTwistBranch(extractTwist(input.local[controlCount - 1]) + extractTwist(input.endDelta) + followTwist, params.endTwist) };
+		}
+
+		// The follow's twist about the end control's X: where the follow sits relative to the end now, against at rest, as a rotation
+		// in the end's axes. A follow that rides the end gives the rest relative, so 0, and a follow rotated about the end's axis by T
+		// gives T. The end's world is read from the end control, so it already has its own twist in it.
+		double followTwist(const Input& input, const Mat4& endWorld, const Mat4& endRestWorld)
+		{
+			if (!input.hasFollow)
+			{
+				return 0.0;
+			}
+			const Mat4 relativeNow = multiply(input.followWorld, inverseRigid(endWorld));
+			const Mat4 relativeRest = multiply(input.followRestWorld, inverseRigid(endRestWorld));
+			return extractTwist(multiply(inverseRigid(relativeRest), relativeNow));
 		}
 
 		// ---- the base curve: start and end only ----
@@ -444,9 +458,10 @@ namespace RibbonMath
 			return leaving[k] + (arriving[k + 1] - leaving[k]) * s;
 		}
 
-		// Start and end as given, the interior controls on the base curve at their parameters. With an fk chain, the chain is composed
-		// first, the base curve goes through it, and every ik control (the ends too) floats on that curve.
-		void evaluateControlsInternal(const Setup& setup, const Params& params, const Input& input, const EndTwists& twists, Output& output, Base& base)
+		// Step one of the controls: start and end as given, and the base curve through them. With an fk chain, the chain is composed
+		// first, the base curve goes through it, and the end ik controls float on that curve. An end's frame carries no twist ramp, so
+		// it does not depend on the end twists: they can be computed from it afterwards (the end follow reads the end's world).
+		void evaluateEndControls(const Setup& setup, const Params& params, const Input& input, Output& output, Base& base)
 		{
 			const int last = setup.controlCount - 1;
 			if (setup.fkCount > 0)
@@ -465,12 +480,11 @@ namespace RibbonMath
 				}
 				makeFkBase(setup, params, output.fkWorld, base);
 				fkRollDeltas(setup, base, output.fkWorld, base.fkRollOut, base.fkRollIn);
-				for (int j = 0; j <= last; ++j)
+				for (const int j : { 0, last })
 				{
-					// The ends' own twist is in their local matrix, so their frame carries none.
-					const double ramp = j == 0 || j == last ? 0.0 : setup.chainSign * twists.at(setup.knotU[j]);
-						// Every ik control also turns with the fk chain's roll at its parameter, by its share of it (twistRamp, 1 is 1:1).
-						const double angle = ramp + setup.fkRollShare[j] * fkRollAt(setup, base.fkRollOut, base.fkRollIn, setup.knotU[j], false);
+					// The ends' own twist is in their local matrix, so their frame carries none. Every ik control also turns with the fk
+					// chain's roll at its parameter, by its share of it (twistRamp, 1 is 1:1).
+					const double angle = setup.fkRollShare[j] * fkRollAt(setup, base.fkRollOut, base.fkRollIn, setup.knotU[j], false);
 					output.controlOPM[j] = multiply(setup.ikOffset[j], frameMatrix(base.spline, base.table, setup.knotU[j], angle));
 					output.controlWorld[j] = multiply(input.local[j], output.controlOPM[j]);
 				}
@@ -481,9 +495,20 @@ namespace RibbonMath
 			output.controlWorld[0] = multiply(input.local[0], input.startOPM);
 			output.controlWorld[last] = multiply(input.local[last], input.endOPM);
 			makeBase(setup, params, output.controlWorld[0], output.controlWorld[last], base);
+		}
+
+		// Step two: the interior controls on the base curve at their parameters, turned by the end twists' ramp.
+		void evaluateInteriorControls(const Setup& setup, const Input& input, const EndTwists& twists, Output& output, const Base& base)
+		{
+			const int last = setup.controlCount - 1;
 			for (int j = 1; j < last; ++j)
 			{
-				output.controlOPM[j] = multiply(setup.ikOffset[j], frameMatrix(base.spline, base.table, setup.knotU[j], setup.chainSign * twists.at(setup.knotU[j])));
+				double angle = setup.chainSign * twists.at(setup.knotU[j]);
+				if (setup.fkCount > 0)
+				{
+					angle += setup.fkRollShare[j] * fkRollAt(setup, base.fkRollOut, base.fkRollIn, setup.knotU[j], false);
+				}
+				output.controlOPM[j] = multiply(setup.ikOffset[j], frameMatrix(base.spline, base.table, setup.knotU[j], angle));
 				output.controlWorld[j] = multiply(input.local[j], output.controlOPM[j]);
 			}
 		}
@@ -633,7 +658,7 @@ namespace RibbonMath
 			if (setup.fkCount > 0)
 			{
 				// The fk chain's roll about the curve is twist the skin must follow, an anchored Ribbon's anchors and a fkStyle ribbon's fk controls
-				// alike: it eases between them like the ends' ramp. The ik controls' own frames already carry it (evaluateControlsInternal),
+				// alike: it eases between them like the ends' ramp. The ik controls' own frames already carry it (evaluateInteriorControls),
 				// but the detail curve starts from the rest up, so without this the bind joints stay untwisted while the ik controls turn.
 				// fkRoll is already about the forward tangent, so chainSign is not applied again. The share is the ik control's, so the
 				// bind joints turn with the control however much of the roll the template lets through.
@@ -1020,11 +1045,19 @@ namespace RibbonMath
 		return buildSetupImpl(outControlRest, controlCount, bindRest, bindCount, anchorRest, anchorCount, controlU, true, outSetup, outReason);
 	}
 
+	void evaluateEnds(const Setup& setup, const Params& params, const Input& input, Output& output)
+	{
+		Base base;
+		evaluateEndControls(setup, params, input, output, base);
+	}
+
 	void evaluate(const Setup& setup, const Params& params, const Input& input, Output& output)
 	{
-		const EndTwists twists = endTwists(params, input, setup.controlCount);
 		Base base;
-		evaluateControlsInternal(setup, params, input, twists, output, base);
+		evaluateEndControls(setup, params, input, output, base);
+		const int last = setup.controlCount - 1;
+		const EndTwists twists = endTwists(params, input, setup.controlCount, followTwist(input, output.controlWorld[last], input.endOPM));
+		evaluateInteriorControls(setup, input, twists, output, base);
 
 		Detail detail;
 		makeDetail(setup, params, input, twists, output, base, detail);

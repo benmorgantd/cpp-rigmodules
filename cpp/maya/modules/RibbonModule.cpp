@@ -53,6 +53,10 @@ MObject RibbonModuleNode::aFkRollShare;
 MObject RibbonModuleNode::aAnchorRest;
 MObject RibbonModuleNode::aStartAnchorRotation;
 MObject RibbonModuleNode::aEndAnchorRotation;
+MObject RibbonModuleNode::aEndFollowConnected;
+MObject RibbonModuleNode::aEndFollowMatrix;
+MObject RibbonModuleNode::aEndFollowRestMatrix;
+MObject RibbonModuleNode::aBlindSocketMatrix;
 
 namespace
 {
@@ -78,6 +82,20 @@ namespace
 		args.erase("controls");
 	}
 
+	// The pass 2 callback's half for the endFollow plug. It has no control to reparent, so it is a matrix connection only: the followed
+	// socket's world and its rest, and the flag the solve reads.
+	MStatus connectEndFollow(const RigModuleDagReparentArgs& args)
+	{
+		MStatus status;
+		const MPlug pSocket = RibbonModuleNode::getSocketMatrixPlug(args.oParentTargetModuleNode, args.parentSocket.outputIndex, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		MPlug pRest(args.oChildModuleNode, RibbonModuleNode::aEndFollowRestMatrix);
+		DagUtils::setMatrixPlug(pRest, args.parentSocket.mRestWorld, args.dagMod);
+		status = args.dagMod.connect(pSocket, MPlug(args.oChildModuleNode, RibbonModuleNode::aEndFollowMatrix));
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		return args.dagMod.newPlugValueBool(MPlug(args.oChildModuleNode, RibbonModuleNode::aEndFollowConnected), true);
+	}
+
 	// Socket names of ik control k, the way FkChain names its own: index_k, plus start and end on the ends.
 	ModuleInterface makeRibbonInterface(unsigned int controlCount, unsigned int bindCount, unsigned int fkCount)
 	{
@@ -94,6 +112,22 @@ namespace
 		{
 			const std::vector<std::string> names = FkChainModuleNode::socketNamesAt(k, controlCount);
 			moduleInterface.sockets.insert(moduleInterface.sockets.end(), names.begin(), names.end());
+		}
+		if (hasFkChain)
+		{
+			// The optional endFollow plug: no control, not constrainable. The sockets it cannot reach are the two ends and the fk chain
+			// (blindSockets), which compute() keeps to through computeBlindSockets, so a head that hangs from the end and feeds the follow is not a loop.
+			ModulePlugInfo endFollow{ PlugAndSocketNames::EndFollow, false, false, "", "", true, {} };
+			for (const unsigned int slot : { 0u, controlCount - 1 })
+			{
+				const std::vector<std::string> names = FkChainModuleNode::socketNamesAt(slot, controlCount);
+				endFollow.blindSockets.insert(endFollow.blindSockets.end(), names.begin(), names.end());
+			}
+			for (unsigned int k = 0; k < fkCount; ++k)
+			{
+				endFollow.blindSockets.push_back(std::string(PlugAndSocketNames::Fk) + std::to_string(k));
+			}
+			moduleInterface.childPlugs.push_back(endFollow);
 		}
 		// Every bind joint and every fk control is a socket too, so each is a constraint driver and a child plug's parent.
 		for (unsigned int i = 0; i < bindCount; ++i)
@@ -187,6 +221,27 @@ MStatus RibbonModuleNode::initialize()
 		CHECK_MSTATUS_AND_RETURN_IT(addAttribute(*pAttr));
 	}
 
+	// The end follow (design/ribbon-end-follow.md): whether it is wired, the matrix and its rest, and the output array of the sockets it cannot move.
+	aEndFollowConnected = nAttr.create(RigAttr::EndFollowConnected, RigAttr::EndFollowConnected, MFnNumericData::kBoolean, false, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(nAttr.setStorable(true));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aEndFollowConnected));
+	aEndFollowMatrix = mAttr.create(RigAttr::EndFollowMatrix, RigAttr::EndFollowMatrix, MFnMatrixAttribute::kDouble, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aEndFollowMatrix));
+	aEndFollowRestMatrix = mAttr.create(RigAttr::EndFollowRestMatrix, RigAttr::EndFollowRestMatrix, MFnMatrixAttribute::kDouble, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(mAttr.setStorable(true));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aEndFollowRestMatrix));
+	aBlindSocketMatrix = mAttr.create(RigAttr::BlindSocketMatrix, RigAttr::BlindSocketMatrix, MFnMatrixAttribute::kDouble, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(mAttr.setArray(true));
+	CHECK_MSTATUS_AND_RETURN_IT(mAttr.setUsesArrayDataBuilder(true));
+	CHECK_MSTATUS_AND_RETURN_IT(mAttr.setWritable(false));
+	CHECK_MSTATUS_AND_RETURN_IT(mAttr.setStorable(false));
+	CHECK_MSTATUS_AND_RETURN_IT(mAttr.setWorldSpace(true));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aBlindSocketMatrix));
+
 	// AFFECTS RELATIONSHIPS
 	declareStandardAffects();
 	std::vector<MObject> settings(aChannels.begin(), aChannels.end());
@@ -197,14 +252,102 @@ MStatus RibbonModuleNode::initialize()
 		attributeAffects(oInput, aControlOPM);
 		attributeAffects(oInput, aJointOPM);
 		attributeAffects(oInput, aOutputSocketMatrix);
+		attributeAffects(oInput, aBlindSocketMatrix);
+	}
+	// Everything but the follow also moves the blind sockets: the controls and the plugs they hang from. The follow moves the others only.
+	for (const MObject& oInput : { aControlMatrix, aControlRestWorld, aChildPlugParentMatrix, aChildPlugParentRestMatrix })
+	{
+		attributeAffects(oInput, aBlindSocketMatrix);
+	}
+	for (const MObject& oInput : { aEndFollowConnected, aEndFollowMatrix, aEndFollowRestMatrix })
+	{
+		attributeAffects(oInput, aControlOPM);
+		attributeAffects(oInput, aJointOPM);
+		attributeAffects(oInput, aOutputSocketMatrix);
 	}
 
+	return MStatus::kSuccess;
+}
+
+MStatus RibbonModuleNode::readPlainInputs(MDataBlock& data, MArrayDataHandle& hControlInputData, PlainInputs& inputs, bool& outBuilt)
+{
+	outBuilt = false;
+	inputs.controlCount = data.inputValue(aIkControlCount).asInt();
+	inputs.fkCount = data.inputValue(aFkControlCount).asInt();
+	inputs.slotCount = hControlInputData.elementCount();
+	const int bindCount = static_cast<int>(inputs.slotCount) - inputs.controlCount - inputs.fkCount;
+	if (inputs.controlCount < 2 || bindCount < 1 || inputs.fkCount < 0 || inputs.fkCount == 1 || inputs.fkCount > RibbonMath::MaxControls || inputs.slotCount > MaxSlots)
+	{
+		// Not built yet: the build sets the count after it creates the controls.
+		return MStatus::kSuccess;
+	}
+
+	// Everything the evaluation reads, as plain values: the stored rest, the channels, the controls' locals.
+	RibbonSolve::readSetup(data, restAttrs(), inputs.controlCount, bindCount, inputs.fkCount, inputs.setup);
+	RibbonSolve::readChannels(data, aChannels.data(), channelSpecs().data(), RibbonChannel::Count, inputs.channelValues);
+	const MStatus status = readControlInputs(hControlInputData, 0, inputs.slotCount, inputs.mLocal, inputs.mRest);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	if (inputs.fkCount > 0)
+	{
+		// The fk chain's rests are the controls' own, and its parameters their chord shares, so neither is stored. Its rest roll needs
+		// the rest curve built, so that is stored (fkRollRest).
+		for (int k = 0; k < inputs.fkCount; ++k)
+		{
+			inputs.setup.fkRest[k] = MathUtils::toMat4(inputs.mRest[inputs.controlCount + bindCount + k]);
+		}
+		if (!RibbonMath::fkKnots(inputs.setup.fkRest, inputs.fkCount, inputs.setup.fkKnotU))
+		{
+			return MStatus::kSuccess;
+		}
+	}
+	outBuilt = true;
+	return MStatus::kSuccess;
+}
+
+// The sockets the end follow cannot move. The start's parent carries the whole ribbon, and the end rides the fk chain, so the follow is
+// not read here: that is what keeps a head on the neck's end from being a loop.
+MStatus RibbonModuleNode::computeBlindSockets(const MPlug& plug, MDataBlock& data)
+{
+	MStatus status;
+	MArrayDataHandle hControlInputData = data.inputArrayValue(aControlInputData, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	MArrayDataHandle hChildPlugs = data.inputArrayValue(aChildPlugs, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	PlainInputs inputs;
+	bool built = false;
+	status = readPlainInputs(data, hControlInputData, inputs, built);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	if (!built || inputs.fkCount == 0)
+	{
+		data.setClean(plug);
+		return MStatus::kSuccess;
+	}
+
+	RibbonSolve::Result solve;
+	RibbonSolve::evaluateEnds(inputs.setup, paramsFromChannels(inputs.channelValues), inputs.mRest, inputs.mLocal, readChildPlugParentDelta(hChildPlugs, 0), solve);
+
+	MArrayDataHandle hSocket = data.outputArrayValue(aBlindSocketMatrix, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	for (unsigned int slot = 0; slot < inputs.slotCount; ++slot)
+	{
+		if (RibbonSolve::isBlindSlot(slot, static_cast<unsigned int>(inputs.controlCount), inputs.slotCount, static_cast<unsigned int>(inputs.fkCount)))
+		{
+			writeOutputMatrix(hSocket, slot, solve.mWorld[slot]);
+		}
+	}
+	commitOutput(data, plug.node(), aBlindSocketMatrix, hSocket);
+	data.setClean(plug);
 	return MStatus::kSuccess;
 }
 
 MStatus RibbonModuleNode::compute(const MPlug& plug, MDataBlock& data)
 {
 	const MObject oOutputAttr = plug.attribute();
+	if (oOutputAttr == aBlindSocketMatrix)
+	{
+		return computeBlindSockets(plug, data);
+	}
 	if (oOutputAttr != aControlOPM && oOutputAttr != aJointOPM && oOutputAttr != aOutputSocketMatrix)
 	{
 		return MStatus::kUnknownParameter;
@@ -222,49 +365,34 @@ MStatus RibbonModuleNode::compute(const MPlug& plug, MDataBlock& data)
 	MArrayDataHandle hChildPlugs = data.inputArrayValue(aChildPlugs, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
-	const int controlCount = data.inputValue(aIkControlCount).asInt();
-	const int fkCount = data.inputValue(aFkControlCount).asInt();
-	const unsigned int slotCount = hControlInputData.elementCount();
-	const int bindCount = static_cast<int>(slotCount) - controlCount - fkCount;
-	if (controlCount < 2 || bindCount < 1 || fkCount < 0 || fkCount == 1 || fkCount > RibbonMath::MaxControls || slotCount > MaxSlots)
+	PlainInputs inputs;
+	bool built = false;
+	status = readPlainInputs(data, hControlInputData, inputs, built);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	if (!built)
 	{
-		// Not built yet: the build sets the count after it creates the controls.
 		data.setClean(plug);
 		return MStatus::kSuccess;
 	}
+	const int controlCount = inputs.controlCount;
+	const int fkCount = inputs.fkCount;
+	const unsigned int slotCount = inputs.slotCount;
 
-	// Everything the evaluation reads, as plain values: the stored rest, the channels, the controls' locals.
-	RibbonMath::Setup setup;
-	RibbonSolve::readSetup(data, restAttrs(), controlCount, bindCount, fkCount, setup);
-
-	double channelValues[RibbonChannel::Count];
-	RibbonSolve::readChannels(data, aChannels.data(), channelSpecs().data(), RibbonChannel::Count, channelValues);
-
-	MMatrix mLocal[MaxSlots];
-	MMatrix mRest[MaxSlots];
-	status = readControlInputs(hControlInputData, 0, slotCount, mLocal, mRest);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	if (fkCount > 0)
+	// The end follow, when the template wired it (fkStyle only). Read here and not in computeBlindSockets, so the blind sockets never pull it.
+	RibbonSolve::EndFollow follow;
+	const bool hasFollow = fkCount > 0 && data.inputValue(aEndFollowConnected).asBool();
+	if (hasFollow)
 	{
-		// The fk chain's rests are the controls' own, and its parameters their chord shares, so neither is stored. Its rest roll needs
-		// the rest curve built, so that is stored (fkRollRest).
-		for (int k = 0; k < fkCount; ++k)
-		{
-			setup.fkRest[k] = MathUtils::toMat4(mRest[controlCount + bindCount + k]);
-		}
-		if (!RibbonMath::fkKnots(setup.fkRest, fkCount, setup.fkKnotU))
-		{
-			data.setClean(plug);
-			return MStatus::kSuccess;
-		}
+		follow.mWorld = data.inputValue(aEndFollowMatrix).asMatrix();
+		follow.mRestWorld = data.inputValue(aEndFollowRestMatrix).asMatrix();
 	}
 
 	RibbonSolve::Result solve;
 	RibbonSolve::evaluate(
-		setup, paramsFromChannels(channelValues), mRest, mLocal,
+		inputs.setup, paramsFromChannels(inputs.channelValues), inputs.mRest, inputs.mLocal,
 		readChildPlugParentDelta(hChildPlugs, 0),
 		fkCount > 0 ? MMatrix::identity : readChildPlugParentDelta(hChildPlugs, controlCount - 1),
-		solve);
+		solve, nullptr, hasFollow ? &follow : nullptr);
 
 	SolvedOutputs outputs = openSolvedOutputs(data, aJointOPM, status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -483,11 +611,28 @@ ModuleInverseResult RibbonModuleNode::inverse(const ModuleInverseContext& contex
 		}
 	}
 
+	// The end follow (fkStyle). The last bind joint and the follow's joint carry the same twist, and the joints can't say which control
+	// held it, so the follow's source holds it: the end control keeps its fallback twist (swing and position stay as the joint gave
+	// them) and the forward solve takes the rest from the follow's joint. What the last bind joint still differs by lands in its
+	// tweaker below, so a clip whose two twists disagree is reproduced, with the disagreement in the tweaker.
+	RibbonSolve::EndFollow follow;
+	const bool hasFollow = setup.fkCount > 0 && input.endFollowJointWorld.has_value();
+	if (hasFollow)
+	{
+		follow.mWorld = *input.endFollowJointWorld;
+		follow.mRestWorld = input.endFollowRestWorld;
+		const int last = controlCount - 1;
+		const double heldTwist = RibbonMath::extractTwist(MathUtils::toMat4(mLocal[last]));
+		const double fallbackTwist = RibbonMath::extractTwist(MathUtils::toMat4(input.fallbackLocal[last]));
+		mLocal[last] = MathUtils::rotationAboutX(fallbackTwist - heldTwist) * mLocal[last];
+	}
+	const RibbonSolve::EndFollow* const pFollow = hasFollow ? &follow : nullptr;
+
 	// 2. The interior controls have no joint, so they keep the fallback (the sidecar's value, else the rest) and the tweakers
 	// below carry what is left.
 	// 3. The tweakers are the residual: each bind joint against the frame the detail curve gives it, which the controls
 	// above fixed. A bind joint that is present comes back exactly whatever the interior controls hold.
-	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve);
+	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, pFollow);
 	bool hasEveryBindJoint = true;
 	for (int slot = controlCount; slot < controlCount + bindCount; ++slot)
 	{
@@ -509,7 +654,7 @@ ModuleInverseResult RibbonModuleNode::inverse(const ModuleInverseContext& contex
 			result.controlLocal[slot] = mLocal[slot];
 		}
 	}
-	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve);
+	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, pFollow);
 	for (unsigned int slot = 0; slot < slotCount; ++slot)
 	{
 		result.socketWorld[slot] = solve.mWorld[slot];
@@ -742,6 +887,15 @@ RigModuleBuildResult RibbonModuleNode::createModule(
 		}
 	}
 
+	// The endFollow child plug of an fkStyle ribbon: no control, joint or socket, and optional, so a template that leaves it out is unchanged.
+	if (hasFkChain)
+	{
+		RigModuleChildPlugInfo endFollowPlug;
+		endFollowPlug.plugIndex = RibbonSolve::EndFollowPlug;
+		endFollowPlug.optional = true;
+		result.childPlugs[PlugAndSocketNames::EndFollow] = endFollowPlug;
+	}
+
 	// 3. The rest data the evaluation reads.
 	RibbonSolve::writeRestData(oModule, restAttrs(), setup, dagMod);
 	dagMod.newPlugValueInt(MPlug(oModule, RibbonModuleNode::aFkControlCount), static_cast<int>(fkControls.size()));
@@ -791,7 +945,14 @@ RigModuleBuildResult RibbonModuleNode::createModule(
 		RigModuleNodeBase::connectModuleToRigRoot(oRigRoot, dagMod, oModule, aRigRoot);
 	}
 
-	result.dagParentCallback = RibbonModuleNode::reparentChildPlugToSocket;
+	result.dagParentCallback = [](const RigModuleDagReparentArgs& args)
+	{
+		if (args.childPlug.plugIndex == RibbonSolve::EndFollowPlug)
+		{
+			return connectEndFollow(args);
+		}
+		return RibbonModuleNode::reparentChildPlugToSocket(args);
+	};
 	result.status = MS::kSuccess;
 	return result;
 }

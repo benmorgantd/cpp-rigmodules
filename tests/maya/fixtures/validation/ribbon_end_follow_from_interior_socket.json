@@ -1,0 +1,16 @@
+{
+  "description": "A child that hangs from a socket the end follow moves (index_1) and feeds the follow is a cycle",
+  "base": "ribbon_fk_end_follow",
+  "skeleton": "ribbon_bind_child",
+  "edits": [
+    {
+      "set": "/rigModules/1/parentStructure/start",
+      "value": "tail_01_M_MOD.index_1"
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "cycle"
+    }
+  ]
+}
