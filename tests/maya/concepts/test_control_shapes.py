@@ -178,6 +178,25 @@ class Bounds(RigTestCase):
 
     def test_world_bounds_follow_a_moved_parent(self):
         parent = cmds.createNode("transform", name="parentGrp")
+        control = cmds.parent(make_control("Box"), parent)[0]
+        cmds.setAttr(parent + ".translate", 3, 0, 7)
+        self.assertWorldBounds(control, [2, -1, 6, 4, 1, 8])
+
+    def test_world_bounds_follow_rotation(self):
+        control = make_control("Box")
+        cmds.setAttr(control + ".translateX", 10)
+        cmds.setAttr(control + ".rotateZ", 45)
+        half = 2 ** 0.5
+        self.assertWorldBounds(control, [10 - half, -half, -1, 10 + half, half, 1])
+
+    def test_world_bounds_follow_offset_parent_matrix(self):
+        control = make_control("Box")
+        cmds.setAttr(control + ".inheritsTransform", False)
+        cmds.setAttr(control + ".offsetParentMatrix", [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 10, 0, 1], type="matrix")
+        self.assertWorldBounds(control, [4, 9, -1, 6, 11, 1])
+
+    def test_world_bounds_follow_a_moved_parent(self):
+        parent = cmds.createNode("transform", name="parentGrp")
         control = make_control("Box")
         control = cmds.parent(control, parent)[0]
         self.assertWorldBounds(control, [-1, -1, -1, 1, 1, 1])
