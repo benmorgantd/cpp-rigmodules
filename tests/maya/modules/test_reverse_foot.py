@@ -529,7 +529,7 @@ class ReverseFootToes(RigTestCase):
         self.assertGreater(math.sqrt(sum((w - t) ** 2 for w, t in zip(wanted, toe))), 3 * BONE, "the pivot is far from the hand: the limb can't reach")
 
     def test_the_foot_reads_its_limbs_reach_through_connections_and_no_cycle(self):
-        """Pass 2 connects the limb's lengths, soft and stretch and its start control's world to the foot, so the heel lift can read them."""
+        """Pass 2 connects the limb's lengths, soft and stretch and the parent matrices of its start plug to the foot, so the heel lift can read them."""
         self._build()
         foot = rig_name(FOOT_MODULE)
         limb = rig_name(LIMB).lstrip(":")   # listConnections names a plug without the leading colon rig_name gives

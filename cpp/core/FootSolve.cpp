@@ -293,15 +293,20 @@ namespace FootSolve
 		return decomposeRotation(tap, frame).pitch;
 	}
 
+	// Within reach, with a relative tolerance, so a footRoll that already carries the ankle to the reach (the inverse writes one) adds nothing.
+	static bool withinReach(double distance, double reach)
+	{
+		constexpr double kReachTolerance{ 1.0e-6 };
+		return distance <= reach * (1.0 + kReachTolerance);
+	}
+
 	// The smallest extra roll in [0, maxExtra] for which distanceAt(extra) is within reach, or the roll of the closest approach when none is.
 	// distanceAt dips once over the range.
 	template <typename DistanceAt>
 	static double searchRoll(const DistanceAt& distanceAt, double reach, double maxExtra)
 	{
-		// A relative tolerance, so a footRoll that already carries the ankle to the reach (the inverse writes one) adds nothing.
-		constexpr double kReachTolerance{ 1.0e-6 };
 		const double start = distanceAt(0.0);
-		if (start <= reach * (1.0 + kReachTolerance))
+		if (withinReach(start, reach))
 		{
 			return 0.0;
 		}
@@ -377,9 +382,7 @@ namespace FootSolve
 			const Vec3 ankle = transformPoint(handleDelta, transformPoint(ankleMotion(chain, frame, turned), ankleRestPosition));
 			return VectorMath::length(VectorMath::sub(ankle, hip));
 		};
-		// A relative tolerance, so a footRoll that already carries the ankle to the reach (the inverse writes one) adds nothing.
-		constexpr double kReachTolerance{ 1.0e-6 };
-		if (distanceOf(channels) <= reach * (1.0 + kReachTolerance))
+		if (withinReach(distanceOf(channels), reach))
 		{
 			return result;
 		}
@@ -402,7 +405,7 @@ namespace FootSolve
 			base.breakAngle = std::max(channels.breakAngle, base.footRoll);
 			result.extraRoll = used;
 			result.breakAngle = base.breakAngle;
-			if (distanceOf(base) <= reach * (1.0 + kReachTolerance))
+			if (withinReach(distanceOf(base), reach))
 			{
 				return result;
 			}

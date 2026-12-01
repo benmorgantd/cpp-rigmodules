@@ -531,9 +531,11 @@ These names are public: saved poses and animation key on them.
 
 **The toe.** The foot drives the toe and the toe tip joints, from the actual ankle (the `ankle` plug) and `ikFkBlend`:
 
-- **IK** (blend 1): the toe is where the toe pivot's motion puts it (the pivots before it and `ballSwivel`, then `toeTap`, carried by the handle's motion), then **pulled toward the ankle as it really is** so the ankle-to-toe distance stays what it was at rest. A leg that reaches puts the ankle where the foot wanted it, so the pull changes nothing. A leg that cannot reach keeps the bone length and still aims at where the pivot would be.
+- **IK** (blend 1): the toe is where the toe pivot's motion puts it (the pivots before it and `ballSwivel`, then `toeTap`, carried by the handle's motion), then **carried by how far the ankle as it really is falls short of where the foot wanted it**. A leg that reaches puts the ankle there, so the carry is nothing. A leg that cannot reach (after the heel lift above has done what it can) takes the whole foot with the ankle: the toe keeps its offset from the ankle and its bone length, and the bones only turn.
 - **FK** (blend 0): the toe rides the actual ankle's motion since rest, with the toe FK control on top. The foot's channels do nothing.
 - Between 0 and 1 the two blend with the same function TwoBoneIk blends its joints with. The toe tip rides the blended toe rigidly.
+
+**The heel lift's inputs** are the limb's too: pass 2 also connects the driver's `limbLengths`, `soft` and `stretch` to the foot's inputs of the same names, and connects the parent matrices of the driver's `start` plug (`limbHipParent`, `limbHipParentRest`) and sets the start joint's rest (`limbHipRest`), which give the hip. None is keyable. A foot with no driver, or a driver without them, has lengths of 0 and no lift.
 
 **The blend** is the limb's: build pass 2 connects the driver module's `ikFkBlend` to the foot's own `ikFkBlend` input, which is not keyable, not in the channel box and cannot be set while it is connected, so an animator reaches it only through the limb's settings control, and [`setRigIkFkBlend`](commands.md#setrigikfkblend) moves both. The blend also drives visibility: the toe FK control is hidden at blend 1, and the foot control at blend 0, where none of its channels moves anything (the Limb ignores `ikTarget` in FK and the toe is the FK toe).
 

@@ -562,8 +562,10 @@ namespace
 				MStatus followerStatus;
 				const MPlug pDriverReach = MFnDependencyNode(pDriver->moduleNode).findPlug(name, false, &driverStatus);
 				const MPlug pFollowerReach = MFnDependencyNode(built.moduleNode).findPlug(name, false, &followerStatus);
-				if (driverStatus == MStatus::kSuccess && followerStatus == MStatus::kSuccess)
+				if (driverStatus == MStatus::kSuccess)
 				{
+					// The foot always has these, so a miss on its side is a bug.
+					CHECK_MSTATUS_AND_RETURN_IT(followerStatus);
 					status = dagMod.connect(pDriverReach, pFollowerReach);
 					CHECK_MSTATUS_AND_RETURN_IT(status);
 				}
@@ -582,9 +584,13 @@ namespace
 				CHECK_MSTATUS_AND_RETURN_IT(status);
 				MObject oParentRestAttr = fnDriver.attribute(RigAttr::ChildPlugParentRestMatrix, &status);
 				CHECK_MSTATUS_AND_RETURN_IT(status);
-				status = dagMod.connect(pStartPlug.child(oParentAttr), fnFollower.findPlug(RigAttr::LimbHipParent, false));
+				const MPlug pHipParent = fnFollower.findPlug(RigAttr::LimbHipParent, false, &status);
 				CHECK_MSTATUS_AND_RETURN_IT(status);
-				status = dagMod.connect(pStartPlug.child(oParentRestAttr), fnFollower.findPlug(RigAttr::LimbHipParentRest, false));
+				const MPlug pHipParentRest = fnFollower.findPlug(RigAttr::LimbHipParentRest, false, &status);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				status = dagMod.connect(pStartPlug.child(oParentAttr), pHipParent);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				status = dagMod.connect(pStartPlug.child(oParentRestAttr), pHipParentRest);
 				CHECK_MSTATUS_AND_RETURN_IT(status);
 				MPlug pHipRest = fnFollower.findPlug(RigAttr::LimbHipRest, false, &status);
 				CHECK_MSTATUS_AND_RETURN_IT(status);
