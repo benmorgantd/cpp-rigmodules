@@ -124,6 +124,10 @@ public:
 	static MObject aEndFollowConnected;
 	static MObject aEndFollowMatrix;
 	static MObject aEndFollowRestMatrix;
+	// The first ik control's own parent (fkStyle only, design/ribbon-ik-start.md): found by connection like the end follow.
+	static MObject aIkStartConnected;
+	static MObject aIkStartMatrix;
+	static MObject aIkStartRestMatrix;
 	// The sockets the follow cannot move (the two ends and the fk chain), by slot, apart from aOutputSocketMatrix. getSocketMatrixPlug finds them here.
 	static MObject aBlindSocketMatrix;
 

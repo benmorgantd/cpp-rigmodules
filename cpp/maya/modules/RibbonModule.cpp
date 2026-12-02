@@ -56,6 +56,9 @@ MObject RibbonModuleNode::aEndAnchorRotation;
 MObject RibbonModuleNode::aEndFollowConnected;
 MObject RibbonModuleNode::aEndFollowMatrix;
 MObject RibbonModuleNode::aEndFollowRestMatrix;
+MObject RibbonModuleNode::aIkStartConnected;
+MObject RibbonModuleNode::aIkStartMatrix;
+MObject RibbonModuleNode::aIkStartRestMatrix;
 MObject RibbonModuleNode::aBlindSocketMatrix;
 
 namespace
@@ -82,18 +85,30 @@ namespace
 		args.erase("controls");
 	}
 
-	// The pass 2 callback's half for the endFollow plug. It has no control to reparent, so it is a matrix connection only: the followed
-	// socket's world and its rest, and the flag the solve reads.
-	MStatus connectEndFollow(const RigModuleDagReparentArgs& args)
+	// The pass 2 callback's half for a plug with no control (endFollow, ikStart). It has nothing to reparent, so it is a matrix connection
+	// only: the followed socket's world and its rest, and the flag the solve reads.
+	MStatus connectFollowedSocket(const RigModuleDagReparentArgs& args, const MObject& oConnected, const MObject& oMatrix, const MObject& oRestMatrix)
 	{
 		MStatus status;
 		const MPlug pSocket = RibbonModuleNode::getSocketMatrixPlug(args.oParentTargetModuleNode, args.parentSocket.outputIndex, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
-		MPlug pRest(args.oChildModuleNode, RibbonModuleNode::aEndFollowRestMatrix);
+		MPlug pRest(args.oChildModuleNode, oRestMatrix);
 		DagUtils::setMatrixPlug(pRest, args.parentSocket.mRestWorld, args.dagMod);
-		status = args.dagMod.connect(pSocket, MPlug(args.oChildModuleNode, RibbonModuleNode::aEndFollowMatrix));
+		status = args.dagMod.connect(pSocket, MPlug(args.oChildModuleNode, oMatrix));
 		CHECK_MSTATUS_AND_RETURN_IT(status);
-		return args.dagMod.newPlugValueBool(MPlug(args.oChildModuleNode, RibbonModuleNode::aEndFollowConnected), true);
+		return args.dagMod.newPlugValueBool(MPlug(args.oChildModuleNode, oConnected), true);
+	}
+
+	// The ikStart input, when the template wired it: its socket's world now and at rest. False when it is not wired.
+	bool readIkStart(MDataBlock& data, RibbonSolve::IkStart& outIkStart)
+	{
+		if (!data.inputValue(RibbonModuleNode::aIkStartConnected).asBool())
+		{
+			return false;
+		}
+		outIkStart.mWorld = data.inputValue(RibbonModuleNode::aIkStartMatrix).asMatrix();
+		outIkStart.mRestWorld = data.inputValue(RibbonModuleNode::aIkStartRestMatrix).asMatrix();
+		return true;
 	}
 
 	// Socket names of ik control k, the way FkChain names its own: index_k, plus start and end on the ends.
@@ -128,6 +143,8 @@ namespace
 				endFollow.blindSockets.push_back(std::string(PlugAndSocketNames::Fk) + std::to_string(k));
 			}
 			moduleInterface.childPlugs.push_back(endFollow);
+			// The optional ikStart plug: no control, not constrainable, no blind sockets. Its source is above the ribbon, so a loop through it is a template error.
+			moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::IkStart, false, false, "", "", true, {} });
 		}
 		// Every bind joint and every fk control is a socket too, so each is a constraint driver and a child plug's parent.
 		for (unsigned int i = 0; i < bindCount; ++i)
@@ -233,6 +250,18 @@ MStatus RibbonModuleNode::initialize()
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	CHECK_MSTATUS_AND_RETURN_IT(mAttr.setStorable(true));
 	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aEndFollowRestMatrix));
+	// The ikStart input (design/ribbon-ik-start.md): the same three, for the first ik control's own parent.
+	aIkStartConnected = nAttr.create(RigAttr::IkStartConnected, RigAttr::IkStartConnected, MFnNumericData::kBoolean, false, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(nAttr.setStorable(true));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aIkStartConnected));
+	aIkStartMatrix = mAttr.create(RigAttr::IkStartMatrix, RigAttr::IkStartMatrix, MFnMatrixAttribute::kDouble, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aIkStartMatrix));
+	aIkStartRestMatrix = mAttr.create(RigAttr::IkStartRestMatrix, RigAttr::IkStartRestMatrix, MFnMatrixAttribute::kDouble, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(mAttr.setStorable(true));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aIkStartRestMatrix));
 	aBlindSocketMatrix = mAttr.create(RigAttr::BlindSocketMatrix, RigAttr::BlindSocketMatrix, MFnMatrixAttribute::kDouble, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	CHECK_MSTATUS_AND_RETURN_IT(mAttr.setArray(true));
@@ -264,6 +293,14 @@ MStatus RibbonModuleNode::initialize()
 		attributeAffects(oInput, aControlOPM);
 		attributeAffects(oInput, aJointOPM);
 		attributeAffects(oInput, aOutputSocketMatrix);
+	}
+	// The ikStart moves the first ik control, which is on the blind array, so it moves that array too.
+	for (const MObject& oInput : { aIkStartConnected, aIkStartMatrix, aIkStartRestMatrix })
+	{
+		attributeAffects(oInput, aControlOPM);
+		attributeAffects(oInput, aJointOPM);
+		attributeAffects(oInput, aOutputSocketMatrix);
+		attributeAffects(oInput, aBlindSocketMatrix);
 	}
 
 	return MStatus::kSuccess;
@@ -324,8 +361,13 @@ MStatus RibbonModuleNode::computeBlindSockets(const MPlug& plug, MDataBlock& dat
 		return MStatus::kSuccess;
 	}
 
+	// The first ik control is on this array, so it carries its own parent's motion too. The end follow is still not read.
+	RibbonSolve::IkStart ikStart;
+	const bool hasIkStart = readIkStart(data, ikStart);
+
 	RibbonSolve::Result solve;
-	RibbonSolve::evaluateEnds(inputs.setup, paramsFromChannels(inputs.channelValues), inputs.mRest, inputs.mLocal, readChildPlugParentDelta(hChildPlugs, 0), solve);
+	RibbonSolve::evaluateEnds(inputs.setup, paramsFromChannels(inputs.channelValues), inputs.mRest, inputs.mLocal, readChildPlugParentDelta(hChildPlugs, 0), solve,
+		hasIkStart ? &ikStart : nullptr);
 
 	MArrayDataHandle hSocket = data.outputArrayValue(aBlindSocketMatrix, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -386,13 +428,15 @@ MStatus RibbonModuleNode::compute(const MPlug& plug, MDataBlock& data)
 		follow.mWorld = data.inputValue(aEndFollowMatrix).asMatrix();
 		follow.mRestWorld = data.inputValue(aEndFollowRestMatrix).asMatrix();
 	}
+	RibbonSolve::IkStart ikStart;
+	const bool hasIkStart = fkCount > 0 && readIkStart(data, ikStart);
 
 	RibbonSolve::Result solve;
 	RibbonSolve::evaluate(
 		inputs.setup, paramsFromChannels(inputs.channelValues), inputs.mRest, inputs.mLocal,
 		readChildPlugParentDelta(hChildPlugs, 0),
 		fkCount > 0 ? MMatrix::identity : readChildPlugParentDelta(hChildPlugs, controlCount - 1),
-		solve, nullptr, hasFollow ? &follow : nullptr);
+		solve, nullptr, hasFollow ? &follow : nullptr, hasIkStart ? &ikStart : nullptr);
 
 	SolvedOutputs outputs = openSolvedOutputs(data, aJointOPM, status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -576,6 +620,17 @@ ModuleInverseResult RibbonModuleNode::inverse(const ModuleInverseContext& contex
 			solved[j] = true;
 		}
 	}
+	// The ikStart (fkStyle): the first ik control's own parent, from its source's joint. Every solve below passes it, so the control's local is
+	// solved against the offset parent matrix the forward solve will give it.
+	RibbonSolve::IkStart ikStart;
+	const bool hasIkStart = setup.fkCount > 0 && input.ikStartJointWorld.has_value();
+	if (hasIkStart)
+	{
+		ikStart.mWorld = *input.ikStartJointWorld;
+		ikStart.mRestWorld = input.ikStartRestWorld;
+	}
+	const RibbonSolve::IkStart* const pIkStart = hasIkStart ? &ikStart : nullptr;
+
 	RibbonSolve::Result solve;
 	constexpr int MaxEndRefinePasses = 24;
 	constexpr double EndRefineTolerance = 1e-9;
@@ -585,7 +640,7 @@ ModuleInverseResult RibbonModuleNode::inverse(const ModuleInverseContext& contex
 		const MMatrix mKeepLast = mLocal[lastBind];
 		mLocal[firstBind] = MMatrix::identity;
 		mLocal[lastBind] = MMatrix::identity;
-		RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve);
+		RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, nullptr, pIkStart);
 		mLocal[firstBind] = mKeepFirst;
 		mLocal[lastBind] = mKeepLast;
 		bool settled = true;
@@ -632,7 +687,7 @@ ModuleInverseResult RibbonModuleNode::inverse(const ModuleInverseContext& contex
 	// below carry what is left.
 	// 3. The tweakers are the residual: each bind joint against the frame the detail curve gives it, which the controls
 	// above fixed. A bind joint that is present comes back exactly whatever the interior controls hold.
-	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, pFollow);
+	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, pFollow, pIkStart);
 	bool hasEveryBindJoint = true;
 	for (int slot = controlCount; slot < controlCount + bindCount; ++slot)
 	{
@@ -654,7 +709,7 @@ ModuleInverseResult RibbonModuleNode::inverse(const ModuleInverseContext& contex
 			result.controlLocal[slot] = mLocal[slot];
 		}
 	}
-	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, pFollow);
+	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, pFollow, pIkStart);
 	for (unsigned int slot = 0; slot < slotCount; ++slot)
 	{
 		result.socketWorld[slot] = solve.mWorld[slot];
@@ -894,6 +949,10 @@ RigModuleBuildResult RibbonModuleNode::createModule(
 		endFollowPlug.plugIndex = RibbonSolve::EndFollowPlug;
 		endFollowPlug.optional = true;
 		result.childPlugs[PlugAndSocketNames::EndFollow] = endFollowPlug;
+		RigModuleChildPlugInfo ikStartPlug;
+		ikStartPlug.plugIndex = RibbonSolve::IkStartPlug;
+		ikStartPlug.optional = true;
+		result.childPlugs[PlugAndSocketNames::IkStart] = ikStartPlug;
 	}
 
 	// 3. The rest data the evaluation reads.
@@ -949,7 +1008,11 @@ RigModuleBuildResult RibbonModuleNode::createModule(
 	{
 		if (args.childPlug.plugIndex == RibbonSolve::EndFollowPlug)
 		{
-			return connectEndFollow(args);
+			return connectFollowedSocket(args, RibbonModuleNode::aEndFollowConnected, RibbonModuleNode::aEndFollowMatrix, RibbonModuleNode::aEndFollowRestMatrix);
+		}
+		if (args.childPlug.plugIndex == RibbonSolve::IkStartPlug)
+		{
+			return connectFollowedSocket(args, RibbonModuleNode::aIkStartConnected, RibbonModuleNode::aIkStartMatrix, RibbonModuleNode::aIkStartRestMatrix);
 		}
 		return RibbonModuleNode::reparentChildPlugToSocket(args);
 	};

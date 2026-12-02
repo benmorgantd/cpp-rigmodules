@@ -642,6 +642,17 @@ class RibbonDocExamples(RigTestCase):
         self.assertAlmostEqual(abs(cmds.xform(rig_name("tailIK_01_M_CTRL"), query=True, worldSpace=True, rotation=True)[0]), 30.0, delta=0.01)
         self.assertWorldRotation(rig_name("tailIK_02_M_CTRL"), [0, 0, 0], 1e-4)
 
+    def test_modules_doc_ik_start_example_is_the_tested_fixture_and_lifts_the_first_ik_control(self):
+        """The 'ikStart' snippet is the ribbon_fk_ik_start fixture. Lifting the module above the ribbon 1 along Y lifts the first ik
+        control by 1 and leaves the end control alone."""
+        snippet = json.loads(doc_code_block(MODULES_DOC, "**`ikStart`: the first ik control follows its own parent.**", "json"))
+        self.assertEqual(snippet["rigModules"], fixtures.load_template("ribbon_fk_ik_start")["rigModules"])
+        self.build({"rigVersion": 1, "rigTemplateName": "Doc", "rigAuthor": "you", "rigModules": snippet["rigModules"]},
+                   self.make_skeleton("ribbon_bind_child"))
+        cmds.setAttr("rig:extra_00_M_CTRL.translateY", 1)
+        self.assertWorldTranslation(rig_name("tailIK_00_M_CTRL"), [0, 1, 0])
+        self.assertWorldTranslation(rig_name("tailIK_02_M_CTRL"), [8, 0, 0])
+
     def test_modules_doc_twist_ramp_example_gives_the_numbers_it_quotes(self):
         """The 'twistRamp' snippet's ramp on a three-control fk ribbon: a 30 degree roll of the first fk control rolls the ik controls
         0, 10.5 and 30 degrees, and the fk control itself the whole 30."""

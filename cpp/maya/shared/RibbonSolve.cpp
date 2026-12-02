@@ -25,7 +25,8 @@ namespace
 		const MMatrix& mStartDelta,
 		const MMatrix& mEndDelta,
 		const MMatrix* pAnchorWorld,
-		const RibbonSolve::EndFollow* pFollow)
+		const RibbonSolve::EndFollow* pFollow,
+		const RibbonSolve::IkStart* pIkStart)
 	{
 		const int controlCount = setup.controlCount;
 		RibbonMath::Input input;
@@ -60,6 +61,13 @@ namespace
 			input.followWorld = MathUtils::toMat4(pFollow->mWorld * mStartDelta.inverse());
 			input.followRestWorld = MathUtils::toMat4(pFollow->mRestWorld);
 		}
+		if (pIkStart != nullptr)
+		{
+			// The source's motion since rest, taken out of the start's motion (the solve's last step puts the start's back), so the first ik
+			// control ends on its own parent's motion instead. The identity when the source is the start's own parent.
+			input.hasIkStart = true;
+			input.ikStartMotion = MathUtils::toMat4(pIkStart->mRestWorld.inverse() * pIkStart->mWorld * mStartDelta.inverse());
+		}
 		return input;
 	}
 }
@@ -75,9 +83,10 @@ void RibbonSolve::evaluateEnds(
 	const MMatrix* mRest,
 	const MMatrix* mLocal,
 	const MMatrix& mStartDelta,
-	Result& outSolve)
+	Result& outSolve,
+	const IkStart* pIkStart)
 {
-	const RibbonMath::Input input = makeInput(setup, mRest, mLocal, mStartDelta, MMatrix::identity, nullptr, nullptr);
+	const RibbonMath::Input input = makeInput(setup, mRest, mLocal, mStartDelta, MMatrix::identity, nullptr, nullptr, pIkStart);
 	RibbonMath::Output output;
 	RibbonMath::evaluateEnds(setup, params, input, output);
 
@@ -105,11 +114,12 @@ void RibbonSolve::evaluate(
 	const MMatrix& mEndDelta,
 	Result& outSolve,
 	const MMatrix* pAnchorWorld,
-	const EndFollow* pFollow)
+	const EndFollow* pFollow,
+	const IkStart* pIkStart)
 {
 	const int controlCount = setup.controlCount;
 	const int fkFirst = controlCount + setup.bindCount;
-	const RibbonMath::Input input = makeInput(setup, mRest, mLocal, mStartDelta, mEndDelta, pAnchorWorld, pFollow);
+	const RibbonMath::Input input = makeInput(setup, mRest, mLocal, mStartDelta, mEndDelta, pAnchorWorld, pFollow, pIkStart);
 
 	RibbonMath::Output output;
 	RibbonMath::evaluate(setup, params, input, output);

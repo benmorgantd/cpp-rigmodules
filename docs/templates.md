@@ -104,6 +104,7 @@ The same keys as `parentStructure`, each a child plug, and the same `module.sock
 
 - A plug with no `matrixParentStructure` entry follows its DAG parent, so most templates need only `parentStructure`.
 - A neck's head reads the neck's end while the neck reads the head's twist: `"parentStructure": { "head.start": "neck.end" }` with `"matrixParentStructure": { "neck.endFollow": "head.start" }` ([Ribbon](modules.md#ribbon)). The head can hang from `neck.end` or an fk socket, not from an interior socket or a bind socket.
+- A spine's first ik control can follow the pelvis while the rest follows `start`: `"matrixParentStructure": { "ikStart": "pelvis_00_M_MOD.end" }` ([Ribbon](modules.md#ribbon)). The socket must be above the ribbon, and `fkStyle` is required.
 - The build does not compare the two. A rigger who names a control that hides in IK as the matrix parent gets a rig that is wrong in IK.
 - A loop of matrix parents is an error, and so is a loop of DAG parents (Maya refuses it at the reparent).
 - Mirroring swaps sides in both keys, as it does for `parentStructure`.

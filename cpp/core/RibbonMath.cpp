@@ -486,6 +486,10 @@ namespace RibbonMath
 					// chain's roll at its parameter, by its share of it (twistRamp, 1 is 1:1).
 					const double angle = setup.fkRollShare[j] * fkRollAt(setup, base.fkRollOut, base.fkRollIn, setup.knotU[j], false);
 					output.controlOPM[j] = multiply(setup.ikOffset[j], frameMatrix(base.spline, base.table, setup.knotU[j], angle));
+					if (j == 0 && input.hasIkStart)
+					{
+						output.controlOPM[j] = multiply(output.controlOPM[j], input.ikStartMotion);
+					}
 					output.controlWorld[j] = multiply(input.local[j], output.controlOPM[j]);
 				}
 				return;

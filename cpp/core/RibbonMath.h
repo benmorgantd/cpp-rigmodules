@@ -120,6 +120,11 @@ namespace RibbonMath
 		bool hasFollow{ false };
 		Mat4 followWorld;
 		Mat4 followRestWorld;
+		// The first ik control's own parent (fkStyle only, design/ribbon-ik-start.md): the world motion, in the space the start's parent
+		// carries the ribbon out of, that replaces the start's motion on that control alone. Multiplied onto its offset parent matrix, so
+		// the detail curve bends there and the fk chain and the other ik controls keep following the start. Off by default.
+		bool hasIkStart{ false };
+		Mat4 ikStartMotion;
 	};
 
 	struct Output

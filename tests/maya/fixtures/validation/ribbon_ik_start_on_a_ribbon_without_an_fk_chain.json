@@ -1,0 +1,16 @@
+{
+  "description": "ikStart is an fkStyle plug: a plain ribbon's first ik control is its start plug, so naming ikStart on it is an error",
+  "base": "ribbon_fk_ik_start",
+  "skeleton": "ribbon_bind_child",
+  "edits": [
+    {
+      "set": "/rigModules/0/moduleArgs/fkStyle",
+      "value": false
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "ikStart"
+    }
+  ]
+}
