@@ -36,7 +36,7 @@ So the head can hang from the existing `neck.end` (or `neck.index_<last>`): the 
 An `fkStyle` Ribbon gains an optional, control-less child plug, **`endFollow`**, whose input is a world matrix, normally the head's own socket. The ribbon adds the head's twist about the neck's axis to the end's total twist:
 
 ```
-endTwist = pickTwistBranch( extractTwist(local_end) + extractTwist(followMotion), params.endTwist )
+endTwist = pickTwistBranch( extractTwist(local_end) + extractTwist(followMotion), params.endTwist )   (superseded by D89: the offset is added instead)
 ```
 
 `followMotion` is the plug's world relative to the end control's world (`end`), against the same pair at rest, conjugated by the end's rest rotation as `RibbonSolve.cpp:54` already does for `endDelta`. It is measured against `end`, not taken as the plug's own delta: the head rides `end`, so its raw motion already contains the end control's twist, and counting it again would double that twist. The ramp stays linear and starts at the start control's twist, so the head's twist is 0 at the base and full at the end, on top of the fk roll (`fkRollShare`, D75), which is added per ik control as before (`RibbonMath.cpp:473`). `twistRamp` still shapes the fk roll, not the follow.
@@ -90,7 +90,7 @@ The input has no control, so there is no DAG parent. `matrixParentStructure` giv
 - **Mirror (D28):** `matrixParentStructure` ids swap sides like `parentStructure`. A test confirms it.
 - **Perf:** one `extractTwist`, one relative frame and a second small compute per fk ribbon. `bench` on a perf rig with a neck, reported against D36.
 - **Limits for the docs:**
-  - Past 180 degrees the follow wraps, and the existing `endTwist` secondary picks the turn (the same limit as `ribbon-twist-follow.md` section 5). A head turning 100 degrees each way is well inside it.
+  - (Superseded by D89: `endTwist` adds the turn as an offset.) Past 180 degrees the follow wraps, and the existing `endTwist` secondary picks the turn (the same limit as `ribbon-twist-follow.md` section 5). A head turning 100 degrees each way is well inside it.
   - The follow is the head's twist about the neck's own X axis relative to `end`. A head tilting sideways does not twist the neck.
   - The head can't be a space of a socket that depends on `endFollow` (`index_1`, a `bind_<n>`): the validator says so. Its spaces are the body's (chest, world) and `neck.end`.
 

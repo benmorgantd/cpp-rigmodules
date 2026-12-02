@@ -72,6 +72,8 @@ The ribbon can be all self-contained, or its start and end controls can be **dri
 
 ### 4.1 Twist, stateless (decided)
 
+> Amended by D89 (2026-12-01): `startTwist` and `endTwist` are additive offsets, the branch picker is gone. The branch-picking text below is history.
+
 No keyed twist channel, no node state, no `m_acc*` members: the output is a pure function of the inputs, so scrubbing, baking, evaluation order and parallel evaluation cannot change it.
 
 The start and end angle come from the **swing-twist split** of each end control against its rest (X axis), wrapped to [-pi, pi]. To reach past 180 degrees, the first control carries a **secondary twist** per end, an angle channel, and the total uses the **branch-picking form** (author, round two):
