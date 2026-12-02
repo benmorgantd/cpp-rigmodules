@@ -34,6 +34,8 @@ Design pages are history with dates, not user documentation. What a feature does
 | [`ribbon.md`](ribbon.md) | D56 | Built. `fkStyle` was added in D59 (2026-11-18). Open items are in its section 15 |
 | [`derived-controls.md`](derived-controls.md) | D57 | Built (phases 0 to 5, 2026-11-18). The solomon asset's own files are the author's to change |
 | [`ribbon-twist-follow.md`](ribbon-twist-follow.md) | D56 | Proposed, not signed off |
+| [`control-constraints.md`](control-constraints.md) | D27, D31, D63 | Proposed 2026-12-01, not signed off. Constraints on any control |
+| [`control-constraints-implementation.md`](control-constraints-implementation.md) | D27, D31, D63 | Investigation 2026-12-02: driver weights, post-build drivers, tools, phases. Not signed off |
 | [`ribbon-end-follow.md`](ribbon-end-follow.md) | D82 | Signed off 2026-12-01, steps 1 to 5 of 6 built (the follow, the input and blind array, the inverse, docs); step 6 (the perf rig and one `bench`) not. Open questions: `followRamp`, the names, a mirror test |
 | [`ribbon-ik-start.md`](ribbon-ik-start.md) | D86 | Signed off and built 2026-12-01 (steps 1 to 6 of section 8); the source's twist runs along the ribbon (D86 amendment) |
 | [`ribbon-stretch.md`](ribbon-stretch.md) | D88 | Signed off 2026-12-01, steps 1 and 2 built, the end-socket follow built, the perf rig keys it (the bench was run once on a loaded machine and is not a clean result). A `ribbonStretch` channel (0 to 1, default 1) that keeps the bind joints at their rest arc spacing |
