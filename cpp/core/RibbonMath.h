@@ -41,8 +41,8 @@ namespace RibbonMath
 	// controls and these values reproduces the rest pose.
 	struct Params
 	{
-		double startTwist{ 0.0 };           // secondary twist angle of the start and end controls: picks the branch (4.1). The ends'
-		                                    // total twist ramps linearly along the whole ribbon, and every control adds its own on top
+		double startTwist{ 0.0 };           // additive twist at the start and end: added to the ends' own twist, and the total ramps
+		                                    // linearly along the whole ribbon, and every control adds its own on top
 		double endTwist{ 0.0 };
 		double sineAmplitude{ 0.0 };        // a fraction of the rest length
 		double sineFrequency{ 1.0 };        // cycles along the whole ribbon
@@ -179,7 +179,4 @@ namespace RibbonMath
 	double extractTwist(const Mat4& local);
 	// angle wrapped to [-pi, pi).
 	double wrapAngle(double angle);
-	// The total twist of an end control (4.1): the secondary picks which turn of the extracted angle the result lands on.
-	// With the secondary at 0 it is the plain wrapped angle.
-	double pickTwistBranch(double extracted, double secondary);
 }

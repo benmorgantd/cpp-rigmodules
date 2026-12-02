@@ -69,7 +69,7 @@ One line per decision, in number order. Read the entry itself before changing an
 | D53 | Module source files and classes end in `Module`: `FkChainModule` | Decided | [modules](decisions/modules.md) |
 | D54 | An asset holds skeletons, rigs and looks; a look replaces the variant | Decided | [assets](decisions/assets.md) |
 | D55 | An attachment follows another rig through `parent:` ids, with no attach node | Decided | [assets](decisions/assets.md) |
-| D56 | Ribbon module: a virtual ribbon with ik controls, tweakers and stateless twist | Leaning | [modules](decisions/modules.md) |
+| D56 | Ribbon module: a virtual ribbon with ik controls, tweakers and stateless twist (amended 2026-12-01: D89 replaces the branch-picking twist) | Leaning | [modules](decisions/modules.md) |
 | D57 | Control placement is derived from the bind joints, with no control joints in the skeleton | Decided | [modules](decisions/modules.md) |
 | D58 | One naming convention for joints, controls, modules and constraints: `<camelCaseName>_##_<L|R|M>_<JNT|CTRL|MOD|CON>` | Decided (meshes added by D69) | [assets](decisions/assets.md) |
 | D59 | TwoBoneIk and Ribbon template keys for defaults, orientation and an FK layer | Decided | [modules](decisions/modules.md) |
@@ -100,6 +100,7 @@ One line per decision, in number order. Read the entry itself before changing an
 | D85 | The ReverseFoot's 11 channels are hosted on its TwoBoneIk's IK handle through its existing `ik` plug (as the Ribbon's `settings` plug hosts its channels), and the foot has no control of its own: the foot control, its `foot` socket, `controlName` and `ikVisible` are gone. Amends D74. Saved poses on the old foot control do not load. Design: `reverse-foot.md` | Decided (author, 2026-12-01) | [modules](decisions/modules.md) |
 | D86 | An `fkStyle` Ribbon's first ik control can follow its own matrix parent through an optional control-less `ikStart` input (set through `matrixParentStructure`), so a pelvis wiggles the lower ribbon without turning the torso from the bottom up. The fk chain, base curve and the other ik controls keep following `start`. Extends D59, follows D82. No control, channel or socket renamed. Design: `ribbon-ik-start.md` (amended 2026-12-01: the source's twist runs along the ribbon) | Decided (author, 2026-12-01) | [modules](decisions/modules.md) |
 | D87 | SingleJoint: a module whose last control drives one joint, with optional `leadControls` above it (default none), so a COG sits above the pelvis control and the spine and legs hang from the pelvis alone. Sockets are FkChain's names. `solveChain` takes a `firstJointSlot` for joint-less leads. Rejected: `leadControls` on FkChain | Decided (author, 2026-12-01) | [modules](decisions/modules.md) |
+| D89 | Ribbon `startTwist` and `endTwist` are additive angle offsets, blended linearly from the start to the end and not wrapped, replacing the branch picker that did nothing below 180. Amends D56, D82, D86. Rejected: keeping the picker as a second channel | Decided (author, 2026-12-01), built, not run in Maya | [modules](decisions/modules.md) |
 
 ---
 

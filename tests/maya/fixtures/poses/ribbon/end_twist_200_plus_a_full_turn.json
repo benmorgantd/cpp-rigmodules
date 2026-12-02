@@ -1,10 +1,10 @@
 {
-  "description": "The end control turns 200 about X, which the swing-twist split reads as -160. With the secondary twist at 200 the branch picker returns 200 + wrap(-160 - 200) = 200 + wrap(-360) = 200, so the ramp is 0 to 200 along the ribbon: 100 at u = 0.5, 150 at u = 0.75 and 200 at the end (the same rotation as -160).",
+  "description": "The end control turns 200 about X, which the swing-twist split reads as -160. The endTwist offset of 360 is added to that, so the end's total is -160 + 360 = 200 and the ramp is 0 to 200 along the ribbon: 100 at u = 0.5, 150 at u = 0.75 and 200 at the end (the same rotation as -160). The offset is not wrapped, so this is how a roll past 180 is made.",
   "skeleton": "ribbon_basic",
   "template": "ribbon_basic",
   "set": {
     "tailIK_02_M_CTRL.rotateX": 200,
-    "tailIK_00_M_CTRL.endTwist": 200
+    "tailIK_00_M_CTRL.endTwist": 360
   },
   "expect": {
     "tail3_00_M_JNT": {

@@ -350,8 +350,8 @@ The source must be above the ribbon: a module that hangs from it is a cycle and 
 - An **interior ik control** floats on the curve between the ends and holds an offset from it. At rest it is where it was built. Moving it bends the curve through the new position, and only the segments around it change.
 - A **tweaker** sits on the finished curve at its bind joint's place and holds the animator's last offset. It is hidden, and still keyable. What a tweaker is given reaches that one joint and no other.
 - The ribbon is solved at rest and carried by the start's parent, so moving the parent moves the whole ribbon without changing its shape. The `end` child plug carries the end control with its own parent: drive it from another module's socket (a chest for a spine) and the ribbon runs between the two.
-- **The end follows its parent's twist.** When the `end` plug's parent turns about the ribbon's X relative to the `start` plug's parent, the end's twist includes that turn, and the ramp carries it along the ribbon: 0 at the start, the full turn at the end. The turn is the swing-twist split of the end plug's motion relative to the start's, about the end control's rest X, wrapped to a half turn on either side, and `endTwist` picks the branch of the sum as it does for the control's own roll. Parents that move together add nothing. An arm is two ribbons: the upper one's `start` on the clavicle or chest, its `end` on the elbow socket; the forearm's `start` on the elbow socket and `end` on the wrist. The shoulder's twist then eases in along the upper arm and the two ribbons meet at the elbow. A parent twisting past 180 degrees flips the sign like any other twist unless `endTwist` is keyed to the turn.
-- **Twist** is stateless. Each end's roll is read from its own rotation about X, wrapped to half a turn either side. The two ends' rolls ramp evenly along the whole ribbon (by the parameter `u`, 0 at the start to 1 at the end), and every interior control carries that ramp in its own frame, so a roll on the start reaches the far end of the chain and not only the next control. An interior control's own roll about X adds to the ramp at its place, and the joints between controls follow the controls' totals evenly. To roll past 180 degrees, key `startTwist` or `endTwist` near the total you want: the result lands on the turn of the rotation closest to it. With the channel at 0 the roll is the plain wrapped angle. Nothing is remembered between frames, so scrubbing and baking agree.
+- **The end follows its parent's twist.** When the `end` plug's parent turns about the ribbon's X relative to the `start` plug's parent, the end's twist includes that turn, and the ramp carries it along the ribbon: 0 at the start, the full turn at the end. The turn is the swing-twist split of the end plug's motion relative to the start's, about the end control's rest X, wrapped to a half turn on either side, and `endTwist` is added to the sum as it is to the control's own roll. Parents that move together add nothing. An arm is two ribbons: the upper one's `start` on the clavicle or chest, its `end` on the elbow socket; the forearm's `start` on the elbow socket and `end` on the wrist. The shoulder's twist then eases in along the upper arm and the two ribbons meet at the elbow. A parent twisting past 180 degrees flips the sign like any other twist unless `endTwist` adds the missing turn.
+- **Twist** is stateless. Each end's roll is read from its own rotation about X, wrapped to half a turn either side. The two ends' rolls ramp evenly along the whole ribbon (by the parameter `u`, 0 at the start to 1 at the end), and every interior control carries that ramp in its own frame, so a roll on the start reaches the far end of the chain and not only the next control. An interior control's own roll about X adds to the ramp at its place, and the joints between controls follow the controls' totals evenly. `startTwist` and `endTwist` add an angle to the start's and the end's total, so the added twist blends evenly from the start to the end along the ribbon. They are not wrapped, so an offset past 180 degrees turns the ribbon that far, and an offset of 360 adds a full turn to a roll that wrapped. Nothing is remembered between frames, so scrubbing and baking agree.
 - **Scale** interpolates smoothly between the controls' scales. `volumePreserve` scales the cross-section by the length ratio to the power of -0.5, with the ratio clamped between 0.25 and 4, weighted along the ribbon by `scaleStart`, `scaleMid` and `scaleEnd`.
 - A bind joint's place along the ribbon is its **parameter**: its share of the rest distance along the polyline through the ik controls' rest places. It is not an arc length, so a very uneven stretch spaces joints by that share and not by distance.
 
@@ -359,7 +359,7 @@ The source must be above the ribbon: a module that hangs from it is a cycle and 
 
 | Channel | Default | Range | What it does | Mirror |
 |---|---|---|---|---|
-| `startTwist`, `endTwist` | 0 | angle | The secondary twist angle that picks the turn for a roll past 180 degrees | negate |
+| `startTwist`, `endTwist` | 0 | angle | An angle added to the start's or end's twist, blended evenly along the ribbon and not wrapped | negate |
 | `sineAmplitude` | 0 | -5 to 5 | A sine wave along the ribbon, as a fraction of the rest length | copy |
 | `sineFrequency` | 1 | 0 to 20 | Cycles along the whole ribbon | copy |
 | `sinePhase` | 0 | -20 to 20 | Cycles | copy |
@@ -445,7 +445,7 @@ Without the `Swing` constraint a start parented on the shoulder carries its twis
 }
 ```
 
-The twist is the hand's whole twist about the bone since rest, the shoulder's and elbow's included, so a twist higher up the arm turns the whole forearm ribbon and nothing eases. Beyond a half turn the twist wraps like `Swing`'s, and the `endTwist` channel picks the turn.
+The twist is the hand's whole twist about the bone since rest, the shoulder's and elbow's included, so a twist higher up the arm turns the whole forearm ribbon and nothing eases. Beyond a half turn the twist wraps like `Swing`'s, and the `endTwist` channel adds the missing turn.
 
 **Restoring from joints** ([commands.md](commands.md#how-the-joints-become-control-values)): the start and end controls come from the first and last bind joints, whose frames they share, and each tweaker from its bind joint, so every bind joint present comes back exactly. An interior ik control has no joint, so it keeps the value from the sidecar, or rest, and the tweakers carry the difference. The channels above come from the sidecar, and otherwise stay as they are in the scene: a `sineAmplitude` the restore doesn't know about puts the interior controls in the wrong place.
 
@@ -458,7 +458,7 @@ from maya import cmds
 
 cmds.setAttr("rig:tailIK_01_M_CTRL.translateY", 2)    # the middle of the tail rises, and the joints bend around it
 cmds.setAttr("rig:tailIK_02_M_CTRL.rotateX", 200)     # the end rolls 200 degrees about its own X, and the roll ramps along the ribbon, so the middle control's frame turns 100
-cmds.setAttr("rig:tailIK_00_M_CTRL.endTwist", 200)    # and the ribbon follows it past 180
+cmds.setAttr("rig:tailIK_00_M_CTRL.endTwist", 360)    # the roll read as -160, and 360 more makes it 200, so the ribbon follows it past 180
 cmds.setAttr("rig:tailIK_00_M_CTRL.volumePreserve", 1)  # squash and stretch fatten and thin the joints
 ```
 

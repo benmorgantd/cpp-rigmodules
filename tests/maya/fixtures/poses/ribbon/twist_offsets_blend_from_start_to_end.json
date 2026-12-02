@@ -1,0 +1,16 @@
+{
+  "description": "startTwist 40 and endTwist 100 are offsets added to the ends' own twists (0 here), and the total blends linearly from the start's to the end's along the ribbon: 40 + 60 u. The joints at u = 0, 0.25, 0.5, 0.75 and 1 turn 40, 55, 70, 85 and 100. Nothing moves: the curve is the same line.",
+  "skeleton": "ribbon_basic",
+  "template": "ribbon_basic",
+  "set": {
+    "tailIK_00_M_CTRL.startTwist": 40,
+    "tailIK_00_M_CTRL.endTwist": 100
+  },
+  "expect": {
+    "tail1_00_M_JNT": {"translate": [0, 0, 0], "rotate": [40, 0, 0]},
+    "tail2_00_M_JNT": {"translate": [2, 0, 0], "rotate": [55, 0, 0]},
+    "tail3_00_M_JNT": {"translate": [4, 0, 0], "rotate": [70, 0, 0]},
+    "tail4_00_M_JNT": {"translate": [6, 0, 0], "rotate": [85, 0, 0]},
+    "tail5_00_M_JNT": {"translate": [8, 0, 0], "rotate": [100, 0, 0]}
+  }
+}

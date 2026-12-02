@@ -229,11 +229,12 @@ namespace RibbonMath
 
 		// The start's frame is its parent's, so its twist is its own control's alone, plus the ik start's motion when there is one.
 		// The end also follows the twist of its plug's motion relative to the start's, so the end plug's parent can twist the
-		// ribbon. The secondary angle picks the turn of the sum.
+		// ribbon. The animator's startTwist and endTwist are added to those totals, so the offset fades linearly from the start's
+		// value to the end's along the ribbon and is not wrapped: an offset past a half turn turns the ribbon that far.
 		EndTwists endTwists(const Params& params, const Input& input, int controlCount, double startMotionTwist, double followTwist)
 		{
-			return { pickTwistBranch(extractTwist(input.local[0]) + startMotionTwist, params.startTwist),
-				pickTwistBranch(extractTwist(input.local[controlCount - 1]) + extractTwist(input.endDelta) + followTwist, params.endTwist) };
+			return { extractTwist(input.local[0]) + startMotionTwist + params.startTwist,
+				extractTwist(input.local[controlCount - 1]) + extractTwist(input.endDelta) + followTwist + params.endTwist };
 		}
 
 		// The follow's twist about the end control's X: where the follow sits relative to the end now, against at rest, as a rotation
@@ -733,11 +734,6 @@ namespace RibbonMath
 	double wrapAngle(double angle)
 	{
 		return angle - 2.0 * kPi * std::floor((angle + kPi) / (2.0 * kPi));
-	}
-
-	double pickTwistBranch(double extracted, double secondary)
-	{
-		return secondary + wrapAngle(extracted - secondary);
 	}
 
 	double extractTwist(const Mat4& local)

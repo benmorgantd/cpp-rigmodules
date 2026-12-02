@@ -176,7 +176,7 @@ class RibbonBehaviour(RigTestCase):
     def test_evaluation_is_a_pure_function_of_the_inputs(self):
         """No state survives an evaluation (4.1): going to a pose, then another, then back, gives the same matrices."""
         self.build_standard("ribbon_basic", "ribbon_basic")
-        pose_a = {LAST + ".rotateX": 200, FIRST + ".endTwist": 200, INTERIOR + ".translateY": 1.5, FIRST + ".bendRoundness": 0.4}
+        pose_a = {LAST + ".rotateX": 200, FIRST + ".endTwist": 360, INTERIOR + ".translateY": 1.5, FIRST + ".bendRoundness": 0.4}
         pose_b = {LAST + ".rotateX": -170, FIRST + ".endTwist": -20, INTERIOR + ".translateY": -1.0, FIRST + ".bendRoundness": 1.0,
                   FIRST + ".sineAmplitude": 0.1}
         for plug, value in pose_a.items():

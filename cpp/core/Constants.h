@@ -356,7 +356,7 @@ namespace RigAttr
 
 	// Ribbon channels, all on the first control. Each is the attribute on that control and the input of the same
 	// name on the module. Public API: saved poses and animation key on them.
-	inline constexpr const char* StartTwist{ "startTwist" };                   // the secondary twist angles that pick a branch past 180 degrees
+	inline constexpr const char* StartTwist{ "startTwist" };                   // the additive twist at the ribbon's start and end, ramped along it
 	inline constexpr const char* EndTwist{ "endTwist" };
 	inline constexpr const char* SineAmplitude{ "sineAmplitude" };
 	inline constexpr const char* SineFrequency{ "sineFrequency" };

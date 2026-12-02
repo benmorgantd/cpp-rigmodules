@@ -606,7 +606,7 @@ class RibbonDocExamples(RigTestCase):
         self.build_entry()
         cmds.setAttr("rig:tailIK_01_M_CTRL.translateY", 2)
         cmds.setAttr("rig:tailIK_02_M_CTRL.rotateX", 200)
-        cmds.setAttr("rig:tailIK_00_M_CTRL.endTwist", 200)
+        cmds.setAttr("rig:tailIK_00_M_CTRL.endTwist", 360)
         cmds.setAttr("rig:tailIK_00_M_CTRL.volumePreserve", 1)
         # The end's 200 degree roll ramps along the ribbon, so the middle control's frame is rolled 100 degrees and its 2 units
         # of local Y point (0, cos 100, sin 100) * 2. The ends don't move.

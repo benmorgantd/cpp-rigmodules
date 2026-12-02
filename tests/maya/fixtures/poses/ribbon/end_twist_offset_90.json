@@ -1,0 +1,15 @@
+{
+  "description": "The endTwist channel is an offset added to the end's own twist, which is 0 here, so the ramp runs 0 to 90 along the ribbon: the joints at u = 0, 0.25, 0.5, 0.75 and 1 turn 0, 22.5, 45, 67.5 and 90. Nothing moves: the curve is the same line.",
+  "skeleton": "ribbon_basic",
+  "template": "ribbon_basic",
+  "set": {
+    "tailIK_00_M_CTRL.endTwist": 90
+  },
+  "expect": {
+    "tail1_00_M_JNT": {"translate": [0, 0, 0], "rotate": [0, 0, 0]},
+    "tail2_00_M_JNT": {"translate": [2, 0, 0], "rotate": [22.5, 0, 0]},
+    "tail3_00_M_JNT": {"translate": [4, 0, 0], "rotate": [45, 0, 0]},
+    "tail4_00_M_JNT": {"translate": [6, 0, 0], "rotate": [67.5, 0, 0]},
+    "tail5_00_M_JNT": {"translate": [8, 0, 0], "rotate": [90, 0, 0]}
+  }
+}
