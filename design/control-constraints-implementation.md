@@ -132,6 +132,24 @@ Each phase is one commit with the filtered suite, after sign-off.
 
 Phases 1 and 2 deliver requirements 2 to 4 on the controls that take constraints today. Phases 3 and 4 deliver requirement 1.
 
+### 9.1 Phase 0 results (2026-12-02)
+
+Run in mayapy on a fresh Release build, on `layout_rig` with `rig:up_00_R_CTRL` and drivers `layout_00_M_MOD.end`, `fkchain_01_M_MOD.end`. Scratch only, nothing kept and no repo files changed. The probes used the existing `constraintWeight`, so they measure the blend the per-driver weights will reuse.
+
+1. **Blend near opposition.** Away from opposition the world rotation is the short-arc blend, `P + w * wrap(D - P)`, for Parent and Orient, with the position a straight-line lerp (Parent) or the parent's (Orient). It is continuous for any pair under about 170 degrees apart. At **exactly 180 degrees apart** it is not: the tie goes to one side by float noise and the control jumps by about `w * 180` (w 0.5 jumped 177.5, w 0.25 jumped 133.75 in the sweep). The risk in section 11 is real but narrow: a weight between 0 and 1 and a driver motion exactly opposite the parent's. No shortest-arc blend is continuous at the antipode, so phase 1 documents it and does not fix it. The twist case (0.2, 0.5, 1.0) turns controls about one axis and only reaches it if the twist is 180 degrees from the parent.
+2. **A keyed weight channel works.** A keyable float on the control wired to `constraintWeight` and keyed 0 to 1 over frames 1 to 11 moved the control exactly as the formula predicts (frame 6, w 0.5, +30 of +60). Parallel, serial and off evaluation agree and `cycleCheck` is clean. The multi-driver `space_<label>` channels in 4.1 can be plain keyable floats wired to `driverWeight[i]`.
+3. **A control as a driver.** The node accepts a control's `worldMatrix[0]` as `driverMatrix` and its `controlRestWorld` (read by `RigTraversal::getControlRestWorld`) as `driverRest` when wired by hand: fk3 rotZ 30 gave 30 on the constrained control, and fk1 20 plus fk3 30 gave 50. `createRigConstraint` refuses it today only because the driver id must be `module.socket` (`resolveSocket`, `Constraints.cpp:313`, via `findSocketById`, `RigModule.cpp:514`). Today's refusals are `must be 'module.socket'` for a control or joint id and `A module cannot drive its own child plug` (`Constraints.cpp:362`). **A same-module control driver is a structural DG cycle**: `target_00_R_CTRL.worldMatrix` (an aim control) as a driver of `up` made `cycleCheck` return true whether that driver was active or not. The create-time check compares module names, so phase 1 must also compare a control driver's module before it accepts control ids.
+4. **How joints are driven.** Each joint's `offsetParentMatrix` is driven by `<module>.jointOPM[i]`, written with the same world matrix as `outputSocketMatrix[i]` (`RigModule.h:580`, `:583`). A joint is a driver through its module's socket plug, with `jointRestWorld[i]` as the rest, or through its own `worldMatrix`. Controls take `controlOPM[i]` the same way. Not every control has a socket name: an FkChain's middle control has only `index_1`, and an Aim exposes `aim`, `target` and `up`. So "exposed socket" and "any control" are two lookups (4.3), and a control driver is read from its `worldMatrix` and `controlRestWorld`.
+5. **`naturalParentDelta` is not in the code.** It is this page's proposed name. The nearest pieces: `readChildPlugParentDelta` and `computeDeltaFromRest` in `solveFkChain` (`RigModule.h:551` to `:590`), the shared `solveControlStep` (`RigModule.cpp:269`), and the one per-module delta registered for matching, `spaceDelta` on TwoBoneIk (`ModuleRegistry.cpp:60`, `TwoBoneIkModule.cpp:729`, used in `ControlSpaceScene.cpp:143` to `:148` and `RigPoseScene::matchControlToNewDelta`, `RigPoseScene.cpp:676`). `solveControlStep` call sites, the phase 4 work list: AimModule.cpp (131, 192, 197), FkHierarchyModule.cpp:127, ReverseFootModule.cpp (381, 486), TwoBoneIkModule.cpp (439 to 442), TwoBoneIkSolve.cpp (123 to 138), ModuleInverse.cpp:42.
+
+What this changes in the plan:
+
+- Phase 1 gains one check: refuse a control driver whose control is on the target's own module, since a hand-wired one is a cycle the node cannot see.
+- The opposition jump is a documented limit in the docs pass (section 11), not a fix.
+- A test trap: the target's parent module is under the layout, so rotating a driver that is also an ancestor of the parent rotates both. Phase 1 tests set the parent's rotation to `P - D` to hold them apart.
+
+Not probed: pose loading on a constrained rig and the sidecar with weights. Both are phase 1 tests.
+
 ## 10. Decisions this reverses or amends
 
 No decision allows this yet. Signing it off records these:
