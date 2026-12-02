@@ -72,6 +72,9 @@ struct ModuleInverseInput
 	// Ribbon then takes no follow.
 	std::optional<MMatrix> endFollowJointWorld;
 	MMatrix endFollowRestWorld;
+	// The same for a fkStyle Ribbon's ikStart (design/ribbon-ik-start.md section 5): the joint its source socket names, and that socket's rest.
+	std::optional<MMatrix> ikStartJointWorld;
+	MMatrix ikStartRestWorld;
 };
 
 struct ModuleInverseResult

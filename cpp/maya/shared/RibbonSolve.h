@@ -51,6 +51,8 @@ namespace RibbonSolve
 	inline constexpr unsigned int MaxSlots{ RibbonMath::MaxControls + RibbonMath::MaxBindJoints };
 	// The endFollow child plug's plugIndex: it has no slot, the way TwoBoneIk's ikTarget has none, so no real slot index can clash with it.
 	inline constexpr unsigned int EndFollowPlug{ 0xFFFFFFFEu };
+	// The ikStart child plug's plugIndex, for the same reason.
+	inline constexpr unsigned int IkStartPlug{ 0xFFFFFFFDu };
 	// An anchored ribbon passes through this many frames: start, mid and end (author, 2026-11-27: three only, for now).
 	inline constexpr unsigned int AnchorCount{ 3 };
 
@@ -68,6 +70,13 @@ namespace RibbonSolve
 		MMatrix mRestWorld;
 	};
 
+	// The first ik control's own parent (an fkStyle ribbon with its ikStart plug wired): the source socket's world now and at rest.
+	struct IkStart
+	{
+		MMatrix mWorld;
+		MMatrix mRestWorld;
+	};
+
 	// mRest and mLocal are by slot; the start's parent motion carries the whole ribbon and the end's is its own. With pAnchorWorld (a
 	// an anchored ribbon's start, mid and end frames, as world matrices) the curve passes through them in world space (RibbonMath::Setup::fkAnchors):
 	// pass identity for both deltas, and nothing reads the slots past the ik controls and the bind joints.
@@ -80,7 +89,8 @@ namespace RibbonSolve
 		const MMatrix& mEndDelta,
 		Result& outSolve,
 		const MMatrix* pAnchorWorld = nullptr,
-		const EndFollow* pFollow = nullptr);
+		const EndFollow* pFollow = nullptr,
+		const IkStart* pIkStart = nullptr);
 
 	// Only the slots the end follow cannot move, into outSolve (the others are left as they were): the two end ik controls and the fk chain,
 	// with the same values evaluate() gives them. For an fkStyle ribbon's blind socket array.
@@ -90,7 +100,8 @@ namespace RibbonSolve
 		const MMatrix* mRest,
 		const MMatrix* mLocal,
 		const MMatrix& mStartDelta,
-		Result& outSolve);
+		Result& outSolve,
+		const IkStart* pIkStart = nullptr);
 
 	// Whether `slot` is one the end follow cannot move, on an fkStyle ribbon with `controlCount` ik controls, `slotCount` slots in all and
 	// `fkCount` fk controls: the two end ik controls and every fk control. The sockets of these slots are on the blind array.

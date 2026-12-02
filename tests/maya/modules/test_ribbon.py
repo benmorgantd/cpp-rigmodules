@@ -655,3 +655,86 @@ class RibbonEndFollowInverse(SolveTestCase):
             cmds.poseRigFromJointPose(rig_root(), jointPose=clip)
         self.assertTrue(warnings.contain("end follow"), warnings.messages)
         self.assertJointsAt({joint: matrix for joint, matrix in posed.items() if not joint.endswith(self.HEAD_JOINT)}, 1e-3)
+
+
+class RibbonIkStart(RigTestCase):
+    """The fkStyle ribbon's first ik control follows its own parent (design/ribbon-ik-start.md). The skeleton is the end follow's: five
+    joints along +X at 0, 2, 4, 6 and 8 and an `extra` joint at (4, 0, 0), here an FkChain above the ribbon whose `start` feeds `ikStart`.
+    Lifting the extra control 1 along Y lifts the first ik control, and the ribbon near it, by 1, and nothing else."""
+
+    SOURCE = "extra_00_M_CTRL"
+    FK_CONTROLS = ["tailFK_00_M_CTRL", "tailFK_01_M_CTRL"]
+
+    def _build(self):
+        self.build(fixtures.load_template("ribbon_fk_ik_start"), self.make_skeleton("ribbon_bind_child"), label="ribbon_fk_ik_start")
+
+    def test_the_source_socket_feeds_the_first_ik_control_and_the_flag_is_set(self):
+        self._build()
+        self.assertTrue(cmds.getAttr(rig_name("tail_01_M_MOD.ikStartConnected")))
+        sources = [p.split(":")[-1] for p in cmds.listConnections(rig_name("tail_01_M_MOD.ikStartMatrix"), source=True, destination=False, plugs=True) or []]
+        self.assertEqual(sources, ["extra_01_M_MOD.outputSocketMatrix[0]"])
+
+    def test_a_source_at_rest_leaves_the_ribbon_at_rest(self):
+        self._build()
+        self.assertWorldTranslation(rig_name(FIRST), [0, 0, 0])
+        self.assertWorldTranslation(rig_name(BIND_JOINTS[0]), [0, 0, 0])
+        self.assertWorldTranslation(rig_name(BIND_JOINTS[-1]), [8, 0, 0])
+
+    def test_a_lifted_source_lifts_the_first_ik_control_and_the_first_bind_joint(self):
+        self._build()
+        set_attr(self.SOURCE, "translateY", 1.0)
+        self.assertWorldTranslation(rig_name(FIRST), [0, 1, 0])
+        self.assertAlmostEqual(translation(BIND_JOINTS[0])[1], 1.0, delta=1e-3)
+
+    def test_a_lifted_source_leaves_the_end_the_interior_control_and_the_fk_chain_alone(self):
+        self._build()
+        set_attr(self.SOURCE, "translateY", 1.0)
+        self.assertWorldTranslation(rig_name(LAST), [8, 0, 0])
+        self.assertWorldTranslation(rig_name(INTERIOR), [4, 0, 0])
+        self.assertWorldTranslation(rig_name(BIND_JOINTS[-1]), [8, 0, 0])
+        for control in self.FK_CONTROLS:
+            self.assertAlmostEqual(translation(control)[1], 0.0, delta=1e-6)
+
+    def test_the_ribbon_bends_between_the_lifted_start_and_the_still_interior_control(self):
+        """The second bind joint (x = 2) is between the lifted start and the interior control, so it rises, by less than the start does.
+        The third sits on the interior control (x = 4), which does not move, so it stays."""
+        self._build()
+        set_attr(self.SOURCE, "translateY", 1.0)
+        height = translation(BIND_JOINTS[1])[1]
+        self.assertGreater(height, 0.01)
+        self.assertLess(height, 1.0)
+        self.assertAlmostEqual(translation(BIND_JOINTS[2])[1], 0.0, delta=1e-3)
+
+    def test_the_first_ik_controls_socket_carries_the_lift(self):
+        self._build()
+        set_attr(self.SOURCE, "translateY", 1.0)
+        matrix = cmds.getAttr(rig_name("tail_01_M_MOD") + ".outputSocketMatrix[0]")
+        self.assertAlmostEqual(matrix[13], 1.0, delta=1e-6)
+
+
+class RibbonIkStartInverse(SolveTestCase):
+    """Restoring a ribbon whose first ik control follows its own parent (design/ribbon-ik-start.md section 5): the first bind joint
+    carries the lift, the source's joint gives the parent's motion, and the first ik control comes back at its rest."""
+
+    SOURCE = "extra_00_M_CTRL"
+    SOURCE_JOINT = "extra_00_M_JNT"
+
+    def setUp(self):
+        super().setUp()
+        self.build(fixtures.load_template("ribbon_fk_ik_start"), self.make_skeleton("ribbon_bind_child"), label="ribbon_fk_ik_start")
+
+    def test_a_lifted_source_comes_back_on_the_source_and_every_joint_where_it_was(self):
+        _, posed_joints, _ = self.round_trip({self.SOURCE + ".translateY": 1.0})
+        self.assertJointsAt(posed_joints, 1e-3)
+        self.assertAlmostEqual(cmds.getAttr(rig_name(self.SOURCE) + ".translateY"), 1.0, delta=1e-4)
+        self.assertAlmostEqual(cmds.getAttr(rig_name(FIRST) + ".translateY"), 0.0, delta=1e-3)
+
+    def test_a_source_with_no_joint_gives_no_ik_start_and_a_warning(self):
+        rest = self.snapshot()
+        cmds.setAttr(rig_name(self.SOURCE) + ".translateY", 1.0)
+        posed = self.snapshot()
+        clip = self.write_clip(rest, [posed], skip=(self.SOURCE_JOINT,))
+        cmds.zeroRigControls(rig_root())
+        with CapturedWarnings() as warnings:
+            cmds.poseRigFromJointPose(rig_root(), jointPose=clip)
+        self.assertTrue(warnings.contain("ik start"), warnings.messages)

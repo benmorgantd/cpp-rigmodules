@@ -1,0 +1,13 @@
+{
+  "rigVersion": 1, "rigAuthor": "tests",
+  "rigTemplateName": "RibbonFkIkStart",
+  "rigModules": [
+    { "moduleType": "Ribbon", "moduleVersion": 2, "name": "tail_01_M_MOD", "shapeType": "Box", "side": "Center",
+      "moduleArgs": {
+        "controlName": "tail", "fkStyle": true,
+        "joints": [ ["Center", "tail1"], ["Center", "tail2"], ["Center", "tail3"], ["Center", "tail4"], ["Center", "tail5"] ] },
+      "matrixParentStructure": { "ikStart": "extra_01_M_MOD.start" } },
+    { "moduleType": "FkChain", "name": "extra_01_M_MOD", "shapeType": "Box", "side": "Center",
+      "moduleArgs": { "joints": [ ["Center", "extra"] ] } }
+  ]
+}

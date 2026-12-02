@@ -256,7 +256,7 @@ There are **no control joints**. The ik controls are placed from the bind joints
 |---|---|
 | Node type | `ribbonModule` |
 | Controls | `controlCount` **ik controls**, usage `<base>IK_<nn>` (`tailIK_00`, `tailIK_01`, ...), and one hidden **tweaker** per bind joint, usage `<base>Tweak_<nn>` with `nn` the bind joint's index from 00 (`tailTweak_00`, ...). The side is the first bind joint's. An ik control's node is named from its usage (`tailIK_00_M_CTRL`) and a tweaker's from its bind joint (`tail1_00_M_CTRL`). Usages are unique in a rig, so two ribbons with the same base and side fail the build: set `controlName` on one. Control shapes come from the module's `shapeType`. |
-| Child plugs | `start` (the start control's parent) and `end` (the end control's parent). With `fkStyle` only `start`: the end rides the fk chain, and a template that connects `end` fails the build. With `fkStyle` the optional `endFollow` has no control and is set through `matrixParentStructure` (below) |
+| Child plugs | `start` (the start control's parent) and `end` (the end control's parent). With `fkStyle` only `start`: the end rides the fk chain, and a template that connects `end` fails the build. With `fkStyle` the optional `endFollow` and `ikStart` have no control and are set through `matrixParentStructure` (below) |
 | Sockets | `index_0` to `index_<j-1>` for the ik controls (`j` is `controlCount`), with `start` the same socket as `index_0` and `end` the last. `bind_0` to `bind_<n-1>` for the bind joints (an [anchored](#the-anchored-form) ribbon's too), and with `fkStyle` `fk_0` to `fk_<k-1>` for the fk controls. A bind socket is the bind joint's world matrix and carries the tweaker's transform (D78): the tweaker is not drawn, through its `shown` attribute and not its visibility, so a child plug's control can be parented under it and stays visible. An fk socket parents under its fk control. Every socket is a valid constraint driver. With `endFollow` connected, a child can hang from `start`, `index_0`, `end`, `index_<j-1>` or any `fk_<n>`, and not from an interior `index_<n>` or a `bind_<n>`: those move with the follow, so a template that does fails with the cycle error. |
 
 **The fk chain (`fkStyle`).** `fkControlCount` more controls, usage `<base>FK_<nn>` (`tailFK_00`, ...), a real chain: each rides the one before, so turning one carries the rest, as in an [FkChain](#fkchain). The first follows the `start` plug. The ribbon's base curve passes through the chain's positions, and every ik control, the start and end too, floats on that curve and keeps its own local offset, so animators pose the shape with the ik controls on top of the chain they keep as a pose. Each ik control follows the fk chain 1:1: it takes the curve's direction and the chain's roll about it, interpolated between the fk controls at its place along the chain, so rolling an fk control rolls the ik control there, and the bind joints between the ik controls ease through those rolls, as they do for a roll on the ik controls themselves. The chain's own controls never move the ik controls' channels. The fk controls have no joints, so a restore from joints leaves them at the sidecar or rest values and the ik end controls and tweakers carry the joints exactly, as for the interior ik controls. The ik controls' rest is placed at the same spots as without `fkStyle`, so a rest rig is the same.
@@ -291,6 +291,24 @@ With three ik controls (at 0, 0.5 and 1) that is 0, 0.35 and 1 of the roll. Roll
 ```
 
 With three ik controls, turning the head 60 about X leaves the end control where it is and rolls the middle ik control 30. The follow is the head's twist only: a head tilting sideways does not twist the neck, and past a half turn it wraps like any other twist, so key `endTwist` to the turn. Naming `endFollow` on a ribbon without `fkStyle` fails the build (use `end`). A rig with no `endFollow` entry behaves as it did. It adds no control, channel or socket, and the `blindSocketMatrix` array it uses is node data, so a scene made before it exists must be rebuilt.
+
+**`ikStart`: the first ik control follows its own parent.** With `fkStyle` the whole ribbon, the first ik control too, follows the `start` plug. An optional `ikStart` input has no control and names another socket, usually the module above the ribbon, whose motion the first ik control follows instead. The fk chain, the base curve, the other ik controls and the end keep following `start`, so moving that socket bends the ribbon near its start without turning the whole ribbon from the bottom up: a pelvis that wiggles the lower spine while the chest stays. Here the module above the ribbon is an FkChain, and lifting its control 1 along Y lifts the first ik control and the first bind joint by 1 and leaves the end alone:
+
+```json
+{
+  "rigModules": [
+    { "moduleType": "Ribbon", "moduleVersion": 2, "name": "tail_01_M_MOD", "shapeType": "Box", "side": "Center",
+      "moduleArgs": {
+        "controlName": "tail", "fkStyle": true,
+        "joints": [["Center", "tail1"], ["Center", "tail2"], ["Center", "tail3"], ["Center", "tail4"], ["Center", "tail5"]] },
+      "matrixParentStructure": { "ikStart": "extra_01_M_MOD.start" } },
+    { "moduleType": "FkChain", "name": "extra_01_M_MOD", "shapeType": "Box", "side": "Center",
+      "moduleArgs": { "joints": [["Center", "extra"]] } }
+  ]
+}
+```
+
+The source must be above the ribbon: a module that hangs from it is a cycle and fails the build. When the socket is the one `start` already follows, nothing changes. A restore from joints reads the source's joint, so the first ik control comes back at its own pose and the motion stays on the source. A source with no joint in the clip gives a warning, and the first ik control then follows the start. Naming `ikStart` on a ribbon without `fkStyle` fails the build. A rig with no `ikStart` entry behaves as it did. It adds no control, channel or socket, and its three attributes are node data, so a scene made before it exists must be rebuilt.
 
 **Restoring a neck and head from joints.** The neck's last bind joint and the head joint carry the same twist, so the joints cannot say which control held it, and the head does. The neck's end control keeps its swing and position from the last bind joint but takes its twist from the sidecar, else rest. The head's control takes the twist, and the last bind joint's tweaker takes whatever is left. A clip whose neck and head twists disagree is reproduced, with the difference on that tweaker and not on a key of the end control. A head with no joint in the clip gives no follow and a warning.
 

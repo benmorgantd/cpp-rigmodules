@@ -131,6 +131,9 @@ namespace
 		// two input attributes, found from the connection, so it makes no ordering between the Ribbon and the module that feeds it.
 		SocketRef endFollowSource;
 		MMatrix endFollowRest;
+		// A Ribbon's ikStart, found the same way.
+		SocketRef ikStartSource;
+		MMatrix ikStartRest;
 	};
 
 	// A unique, stable key for a node: names can repeat across namespaces.
@@ -807,6 +810,16 @@ namespace
 					fModules[m].endFollowRest = MFnMatrixData(pFollowRest.asMObject()).matrix();
 				}
 			}
+			const MPlug pIkStart = fnModule.findPlug(RigAttr::IkStartMatrix, false, &status);
+			if (status)
+			{
+				fModules[m].ikStartSource = readSocketSource(pIkStart, moduleByKey);
+				const MPlug pIkStartRest = fnModule.findPlug(RigAttr::IkStartRestMatrix, false, &status);
+				if (status && fModules[m].ikStartSource.module >= 0)
+				{
+					fModules[m].ikStartRest = MFnMatrixData(pIkStartRest.asMObject()).matrix();
+				}
+			}
 		}
 
 		return sortModules();
@@ -877,6 +890,16 @@ namespace
 			{
 				input.endFollowJointWorld = clipWorlds[source.clipJointOfSlot[slot]];
 				input.endFollowRestWorld = module.endFollowRest;
+			}
+		}
+		if (module.ikStartSource.module >= 0)
+		{
+			const ModuleState& source = fModules[module.ikStartSource.module];
+			const unsigned int slot = module.ikStartSource.socket;
+			if (slot < source.clipJointOfSlot.size() && source.clipJointOfSlot[slot] >= 0)
+			{
+				input.ikStartJointWorld = clipWorlds[source.clipJointOfSlot[slot]];
+				input.ikStartRestWorld = module.ikStartRest;
 			}
 		}
 		return input;
@@ -1008,6 +1031,10 @@ namespace
 			if (module.endFollowSource.module >= 0 && !input.endFollowJointWorld.has_value())
 			{
 				fWarnings.insert(module.name + ": the source lacks the joint of its end follow, so the end takes no follow and its control holds the twist.");
+			}
+			if (module.ikStartSource.module >= 0 && !input.ikStartJointWorld.has_value())
+			{
+				fWarnings.insert(module.name + ": the source lacks the joint of its ik start, so the first ik control follows the start's parent.");
 			}
 			const ModuleInverseResult result = module.inverse(module.context, input);
 			for (const std::string& warning : result.warnings)
