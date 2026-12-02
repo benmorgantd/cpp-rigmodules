@@ -53,7 +53,7 @@ MStatus SingleJointModuleNode::compute(const MPlug& plug, MDataBlock& data)
 {
 	const MObject oOutputAttr = plug.attribute();
 
-	if (oOutputAttr == aControlOPM || oOutputAttr == aJointOPM || oOutputAttr == aOutputSocketMatrix)
+	if (oOutputAttr == aControlOPM || oOutputAttr == aJointOPM || oOutputAttr == aOutputSocketMatrix || isDriverCatalogOutput(oOutputAttr))
 	{
 		return computeChainOutputs(plug, data, aJointOPM);
 	}
@@ -129,6 +129,7 @@ RigModuleBuildResult SingleJointModuleNode::createModule(
 			result.parentSockets[socketName] = socketInfo;
 		}
 		DagPlugAndSocketUtils::setParentSocketNames(oModule, i, socketNames, dagMod);
+		DagPlugAndSocketUtils::setDriverName(oModule, i, baseName, getFullSideName(side), dagMod);
 
 		if (i == 0)
 		{

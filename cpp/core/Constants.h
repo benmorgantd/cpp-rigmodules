@@ -276,6 +276,11 @@ namespace RigAttr
 	inline constexpr const char* ControlMessage{ "controlMessage" };
 	inline constexpr const char* OutputSocketMatrix{ "outputSocketMatrix" };
 	inline constexpr const char* SocketNames{ "socketNames" };
+	// The driver catalog: one entry per control (and per bind joint with no control of its own), by the same index in all three.
+	// A constraint follows an entry's world and rest (design/driver-catalog.md).
+	inline constexpr const char* DriverName{ "driverName" };
+	inline constexpr const char* DriverWorld{ "driverWorld" };
+	inline constexpr const char* DriverRest{ "driverRest" };
 
 	// RigModuleWithJointsNode layer
 	inline constexpr const char* JointOPM{ "jointOPM" };

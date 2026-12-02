@@ -24,7 +24,7 @@ Every module has three parallel output arrays, written in the same compute that 
 
 An entry is **every control of the module, every bind joint that has no control of the module's own to stand for it, and every parent socket the module exposes**. A driver is written `module.name`, one form, in the template (`"driver"`), in `createRigConstraint` and `addRigConstraintDriver`, and in `getRigConstraintCandidates`.
 
-- **Names** come from one shared function, never from module code (author, 2026-12-02): a control or joint entry is the node's `<name>_<number>`, its name without the side and the type suffix (`spine_00` for `spine_00_M_CTRL`), and a socket entry is the socket's own name (`end`). A name is unique within the module, and one that appears twice is a build error. Names are public API (D32): a rename of a control or joint renames its entry.
+- **Names** come from one shared function, never from module code (author, 2026-12-02): a control or joint entry is the node's `<name>_<number>_<side>`, its name without the type suffix (`spine_00_M` for `spine_00_M_CTRL`, `a_00_L` and `a_00_R` for a module with both sides; side kept, author 2026-12-02), and a socket entry is the socket's own name (`end`). A name is unique within the module, and one that appears twice is a build error. Names are public API (D32): a rename of a control or joint renames its entry.
 - **One entry for a control and its joint** (author, 2026-12-02): in an FK module a control and its joint hold the same matrix, so the entry is the control's. A joint with no control standing for it (a bound joint a module derives, a twist joint) is its own entry.
 - **Sockets stay drivers** (author, 2026-12-02), so `layout_00_M_MOD.end` stays valid and every existing driver string and fixture keeps working. The `socket` key in a template driver becomes `driver`.
 - **Shared compute paths.** `computeChainOutputs` already has the world of every slot in hand (`writeSolvedSlot` writes it as the joint OPM and the socket). The catalog adds one more write per slot from the same value, and `driverRest` copies the rest worlds the module already reads as inputs. No second solve. For a module whose controls and joints differ (TwoBoneIk, Ribbon, Aim), each module writes its own entries in its own solve. That is why the rollout is one module per commit (section 6).
@@ -56,7 +56,7 @@ A control with no child plug already takes drivers on its module (`slotDrivers`,
 
 ## 5. Public names
 
-Added: `driverName`, `driverWorld`, `driverRest` on every module, the template key `driver`. Removed: the template key `socket` inside a driver, and the control name as a driver id (a driver is `module.name`, so a control is `module.spine_00`). **Impact:** templates, `createRigConstraint` callers (including mayadev's `rigmodules.constraint` and the panel's candidate kinds), saved poses (none, no control or channel name changes). Nothing is migrated (author: no backward compatibility).
+Added: `driverName`, `driverWorld`, `driverRest` on every module, the template key `driver`. Removed: the template key `socket` inside a driver, and the control name as a driver id (a driver is `module.name`, so a control is `module.spine_00_M`). **Impact:** templates, `createRigConstraint` callers (including mayadev's `rigmodules.constraint` and the panel's candidate kinds), saved poses (none, no control or channel name changes). Nothing is migrated (author: no backward compatibility).
 
 ## 6. Rollout
 
@@ -68,8 +68,8 @@ Added: `driverName`, `driverWorld`, `driverRest` on every module, the template k
 
 ## 7. Open questions
 
-Answered by the author on 2026-12-02: names are `<name>_<number>` and unique within the module (section 2), sockets stay entries, a control and its joint are one entry (the control), and the same-module refusal for a control with a child plug is accepted (section 3).
+Answered by the author on 2026-12-02: names are `<name>_<number>_<side>` and unique within the module (section 2), sockets stay entries, a control and its joint are one entry (the control), and the same-module refusal for a control with a child plug is accepted (section 3).
 
 **Still open:**
-1. **A module with controls on both sides** has two controls with the same `<name>_<number>` once the side is dropped. That is a build error under the uniqueness rule. Check which modules do this before step 1 of the rollout (the Layout module, a mirrored pair, may be one), and decide whether such a module keeps the side in the name.
+1. ~~Controls on both sides~~ Answered 2026-12-02: the side stays in the name (`a_00_L`, `a_00_R`), so such a module has no collision. A driver is `module.spine_00_M`, and a control's own name minus its type suffix.
 2. **Attribute-level loops.** Two modules that each drive a control of the other, through different elements, may still form a Maya loop (a graph is checked per attribute). Step 1 of the rollout probes it. If it loops, the catalog splits into a pre-override array and a final array, as the ReverseFoot's outputs did.

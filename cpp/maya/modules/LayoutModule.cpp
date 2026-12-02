@@ -49,7 +49,7 @@ MStatus LayoutModuleNode::compute(const MPlug& plug, MDataBlock& data)
 {
 	const MObject oOutputAttr = plug.attribute();
 
-	if (oOutputAttr == aControlOPM || oOutputAttr == aOutputSocketMatrix)
+	if (oOutputAttr == aControlOPM || oOutputAttr == aOutputSocketMatrix || isDriverCatalogOutput(oOutputAttr))
 	{
 		return computeChainOutputs(plug, data);
 	}
@@ -115,6 +115,7 @@ RigModuleBuildResult LayoutModuleNode::createModule(
 			result.parentSockets[socketName] = socketInfo;
 		}
 		DagPlugAndSocketUtils::setParentSocketNames(oLayoutModule, i, socketNames, dagMod);
+		DagPlugAndSocketUtils::setDriverName(oLayoutModule, i, markup.usage.c_str(), getFullSideName(Side::Center), dagMod);
 
 		// Decreasing scale, rotated about Z, through the shape transform
 		const double scaleValue = 1.0 - (0.1 * i);

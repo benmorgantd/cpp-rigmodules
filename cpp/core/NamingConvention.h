@@ -43,6 +43,10 @@ namespace NamingConvention
 	// The name as text, always in canonical form: parse(format(n)) gives n back.
 	std::string format(const Name& name);
 
+	// The name a driver catalog entry takes for a control or joint: the canonical name without its type token,
+	// "spine_00_M" for spine_00_M_CTRL. The side stays, so one module may hold both sides.
+	std::string driverName(const Name& name);
+
 	// Reads a name without a namespace. False when it is not in the form or not canonical ("arm_0_L_JNT" is not).
 	bool parse(const std::string& text, Name& outName);
 
@@ -53,6 +57,9 @@ namespace NamingConvention
 	// The name a control takes. A joint name (namespace already stripped) gives the joint's base and index, a usage gives
 	// fromUsage's. The side is the module's, so a control follows its module. False when source is neither.
 	bool controlName(const std::string& source, const std::string& side, std::string& outName);
+
+	// The catalog name of the control controlName(source, side) gives, "spine_00_M". False when source is neither a joint name nor a usage.
+	bool controlDriverName(const std::string& source, const std::string& side, std::string& outName);
 
 	// The same name on the other side, "arm_00_L_MOD" <-> "arm_00_R_MOD". Empty when the name does not parse or is Center.
 	std::string swapSide(const std::string& text);

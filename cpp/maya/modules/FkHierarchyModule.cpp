@@ -56,7 +56,7 @@ MStatus FkHierarchyModuleNode::initialize()
 	// AFFECTS RELATIONSHIPS
 	// Every control/child-plug input affects control OPM, joint OPM and socket matrix outputs, and so does the parent index.
 	declareStandardAffects();
-	for (const MObject& oOutput : { aControlOPM, aJointOPM, aOutputSocketMatrix })
+	for (const MObject& oOutput : { aControlOPM, aJointOPM, aOutputSocketMatrix, aDriverWorld, aDriverRest })
 	{
 		CHECK_MSTATUS_AND_RETURN_IT(MPxNode::attributeAffects(aControlParentIndex, oOutput));
 	}
@@ -69,7 +69,7 @@ MStatus FkHierarchyModuleNode::initialize()
 MStatus FkHierarchyModuleNode::compute(const MPlug& plug, MDataBlock& data)
 {
 	const MObject oOutputAttr = plug.attribute();
-	if (oOutputAttr == aControlOPM || oOutputAttr == aJointOPM || oOutputAttr == aOutputSocketMatrix)
+	if (oOutputAttr == aControlOPM || oOutputAttr == aJointOPM || oOutputAttr == aOutputSocketMatrix || isDriverCatalogOutput(oOutputAttr))
 	{
 		return computeHierarchyOutputs(plug, data);
 	}
@@ -134,6 +134,7 @@ MStatus FkHierarchyModuleNode::computeHierarchyOutputs(const MPlug& plug, MDataB
 		const MMatrix mParentDelta = slotDrivers.empty() ? mNaturalDelta : SlotOverrideSolve::apply(slotDrivers, i, mControlRestWorld, mNaturalDelta);
 		const ControlSolveStep step = solveControlStep(mControlLocal, mControlRestWorld, mParentDelta);
 		writeSolvedSlot(outputs, i, step.mOPM, step.mWorld);
+		writeDriverEntry(outputs, i, step.mWorld, mControlRestWorld);
 
 		// A leaf has no child to hand its motion to, so its matrix inverse is skipped.
 		if (fHasChild[i])
@@ -203,6 +204,7 @@ RigModuleBuildResult FkHierarchyModuleNode::createModule(
 			result.parentSockets[name] = socketInfo;
 		}
 		DagPlugAndSocketUtils::setParentSocketNames(oModule, i, namesHere, dagMod);
+		DagPlugAndSocketUtils::setDriverName(oModule, i, fnJoint.name(), getFullSideName(side), dagMod);
 
 		if (parentIndex[i] < 0)
 		{

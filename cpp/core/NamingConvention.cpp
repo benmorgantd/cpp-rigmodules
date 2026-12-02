@@ -132,6 +132,11 @@ namespace NamingConvention
 		return name.base + "_" + indexText(name.index) + "_" + sideToken(name.side) + "_" + kindToken(name.kind);
 	}
 
+	std::string driverName(const Name& name)
+	{
+		return name.base + "_" + indexText(name.index) + "_" + sideToken(name.side);
+	}
+
 	bool parse(const std::string& text, Name& outName)
 	{
 		const std::vector<std::string> parts = splitOnUnderscores(text);
@@ -197,6 +202,18 @@ namespace NamingConvention
 			return false;
 		}
 		outName = format(name);
+		return true;
+	}
+
+	bool controlDriverName(const std::string& source, const std::string& side, std::string& outName)
+	{
+		std::string controlText;
+		Name name;
+		if (!controlName(source, side, controlText) || !parse(controlText, name))
+		{
+			return false;
+		}
+		outName = driverName(name);
 		return true;
 	}
 

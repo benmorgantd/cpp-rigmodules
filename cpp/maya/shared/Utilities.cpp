@@ -1,6 +1,7 @@
 #include "maya/shared/Utilities.h"
 #include "core/Constants.h"
 #include "core/JsonUtils.h"
+#include "core/NamingConvention.h"
 #include "core/RigTemplateValidation.h"
 #include "maya/shared/RigTraversal.h"
 
@@ -989,6 +990,25 @@ MStatus DagPlugAndSocketUtils::setParentSocketNames(const MObject& oModule, cons
 	return dagMod.newPlugValueString(pSocketNamesElement, MString(JsonUtils::writeJsonString(names).c_str()));
 }
 
+
+MStatus DagPlugAndSocketUtils::setDriverName(const MObject& oModule, unsigned int index, const MString& source, const std::string& sideName, MDagModifier& dagMod)
+{
+	std::string name;
+	if (!NamingConvention::controlDriverName(MNamespace::stripNamespaceFromName(source).asChar(), sideName, name))
+	{
+		// createRigControl reports the same failure for the control, so this one only names the entry.
+		MGlobal::displayError(MString("Cannot name a driver catalog entry from '") + source + "'.");
+		return MStatus::kFailure;
+	}
+
+	MFnDependencyNode fnModule(oModule);
+	MPlug pDriverNames = fnModule.findPlug(RigAttr::DriverName, false);
+	if (pDriverNames.isNull())
+	{
+		return MStatus::kFailure;
+	}
+	return dagMod.newPlugValueString(pDriverNames.elementByLogicalIndex(index), MString(name.c_str()));
+}
 
 MStatus DagPlugAndSocketUtils::setChildPlugName(const MObject& oModule, const unsigned int index, const char* name, MDagModifier& dagMod)
 {

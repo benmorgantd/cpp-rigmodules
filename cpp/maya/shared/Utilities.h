@@ -334,6 +334,9 @@ class DagPlugAndSocketUtils
 {
 public:
 	// Stores every name of socket `index` as a JSON string list in socketNames[index], e.g. ["index_0","start"].
+	// Names driver catalog entry `index` after the control createRigControl makes from the same `source` (a joint name or a usage) and
+	// the module's full side name. Fails, and says so, when the source is neither.
+	static MStatus setDriverName(const MObject& oModule, unsigned int index, const MString& source, const std::string& sideName, MDagModifier& dagMod);
 	static MStatus setParentSocketNames(const MObject& oModule, const unsigned int index, const std::vector<std::string>& names, MDagModifier& dagMod);
 	static MStatus setChildPlugName(const MObject& oModule, const unsigned int index, const char* name, MDagModifier& dagMod);
 };

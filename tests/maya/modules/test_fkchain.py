@@ -24,6 +24,43 @@ class FkChainPoses(RigTestCase):
 add_pose_cases(FkChainPoses, "fkchain")
 
 
+class FkChainDriverCatalog(RigTestCase):
+    """The driver catalog (design/driver-catalog.md): one entry per control, named without its type, with its world and rest."""
+
+    MODULE = "fkchain_01_M_MOD"
+
+    def _names(self):
+        module = rig_name(self.MODULE)
+        count = cmds.getAttr(module + ".driverName", size=True)
+        return [cmds.getAttr("{}.driverName[{}]".format(module, i)) for i in range(count)]
+
+    def _matrix(self, plug):
+        return cmds.getAttr(plug)
+
+    def assertMatricesClose(self, actual, expected, places=5):
+        self.assertEqual(len(actual), 16)
+        for a, e in zip(actual, expected):
+            self.assertAlmostEqual(a, e, places=places)
+
+    def test_an_entry_is_named_for_each_control(self):
+        self.build_standard("fkchain_three", "fk_three")
+        self.assertEqual(self._names(), ["a_00_M", "b_00_M", "c_00_M"])
+
+    def test_an_entrys_world_follows_its_control(self):
+        self.build_standard("fkchain_three", "fk_three")
+        cmds.setAttr(rig_name("a_00_M_CTRL") + ".rotateZ", 30)
+        for index, control in enumerate(("a_00_M_CTRL", "b_00_M_CTRL", "c_00_M_CTRL")):
+            world = cmds.xform(rig_name(control), query=True, worldSpace=True, matrix=True)
+            self.assertMatricesClose(self._matrix("{}.driverWorld[{}]".format(rig_name(self.MODULE), index)), world)
+
+    def test_an_entrys_rest_is_its_rest_world(self):
+        self.build_standard("fkchain_three", "fk_three")
+        rest = [cmds.xform(rig_name(j), query=True, worldSpace=True, matrix=True) for j in ("a_00_M_JNT", "b_00_M_JNT", "c_00_M_JNT")]
+        cmds.setAttr(rig_name("a_00_M_CTRL") + ".rotateZ", 30)
+        for index, expected in enumerate(rest):
+            self.assertMatricesClose(self._matrix("{}.driverRest[{}]".format(rig_name(self.MODULE), index)), expected)
+
+
 class FkChainBehaviour(RigTestCase):
 
     def test_controls_rotate_in_xyz(self):

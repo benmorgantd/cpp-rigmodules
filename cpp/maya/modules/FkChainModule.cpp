@@ -56,7 +56,7 @@ MStatus FkChainModuleNode::compute(const MPlug& plug, MDataBlock& data)
 	const MObject oOutputAttr = plug.attribute();
 
 	// One solve writes control OPM, joint OPM and socket matrix together.
-	if (oOutputAttr == aControlOPM || oOutputAttr == aJointOPM || oOutputAttr == aOutputSocketMatrix)
+	if (oOutputAttr == aControlOPM || oOutputAttr == aJointOPM || oOutputAttr == aOutputSocketMatrix || isDriverCatalogOutput(oOutputAttr))
 	{
 		return computeChainOutputs(plug, data, aJointOPM);
 	}
@@ -126,6 +126,7 @@ RigModuleBuildResult FkChainModuleNode::createModule(
 			result.parentSockets[socketName] = socketInfo;
 		}
 		DagPlugAndSocketUtils::setParentSocketNames(oFkChainModule, i, socketNames, dagMod);
+		DagPlugAndSocketUtils::setDriverName(oFkChainModule, i, fnJoint.name(), getFullSideName(side), dagMod);
 
 		if (i == 0)
 		{

@@ -174,6 +174,8 @@ struct SolvedOutputs
 	MArrayDataHandle hControlOPM;
 	MArrayDataHandle hJointOPM;
 	MArrayDataHandle hSocket;
+	MArrayDataHandle hDriverWorld;
+	MArrayDataHandle hDriverRest;
 };   // MArrayDataHandle has no default constructor, so this is only built whole, by openSolvedOutputs
 
 class RigModuleNodeBase : public MPxNode
@@ -359,6 +361,11 @@ public:
 	inline static MObject aOutputSocketMatrix;
 	inline static MObject aSocketNames;
 
+	// The driver catalog: a name, a world and a rest world for each control, by the same index. Written by the module's own solve.
+	inline static MObject aDriverName;
+	inline static MObject aDriverWorld;
+	inline static MObject aDriverRest;
+
 	// The drivers of the controls that take one without a child plug. Null in a module that did not call initializeSlotOverride.
 	inline static SlotOverrideAttrs aSlotOverride;
 
@@ -433,6 +440,12 @@ public:
 	// Marks an output array and its elements clean after a compute wrote it.
 	static void commitOutput(MDataBlock& data, const MObject& oNode, const MObject& oAttr, MArrayDataHandle& hOutput);
 
+	// Marks driverWorld and driverRest clean after a solve wrote them, so they are not computed again for the other outputs.
+	static void commitDriverCatalog(MDataBlock& data, const MObject& oNode);
+
+	// Whether an attribute is one of the outputs solveFkChain writes (the catalog included), for a module's compute dispatch.
+	static bool isDriverCatalogOutput(const MObject& oAttr);
+
 	// Reads `count` control inputs from `firstSlot` into mOutLocal[0..count) and mOutRestWorld[0..count). Fails on a missing element.
 	static MStatus readControlInputs(MArrayDataHandle& hControlInputData, unsigned int firstSlot, unsigned int count, MMatrix* mOutLocal, MMatrix* mOutRestWorld);
 
@@ -443,6 +456,8 @@ public:
 	// Control OPM excludes the control's local matrix. The joint OPM and the socket both want the solved world matrix. A slot with no
 	// socket (a tweaker) passes hasSocket false. Elements that were never created are skipped.
 	static void writeSolvedSlot(SolvedOutputs& outputs, unsigned int slot, const MMatrix& mControlOPM, const MMatrix& mWorld, bool hasSocket = true);
+	// One driver catalog entry, written from the same solve as the slot it stands for.
+	static void writeDriverEntry(SolvedOutputs& outputs, unsigned int entry, const MMatrix& mWorld, const MMatrix& mRestWorld);
 	static void commitSolvedOutputs(MDataBlock& data, const MPlug& plug, const MObject& oJointOPM, SolvedOutputs& outputs);
 
 	// Module-side wiring for one control: local matrix in, rest world, message link, OPM out.
@@ -531,6 +546,31 @@ MStatus RigModuleWithControlsNode<Derived>::initializeSharedAttributes()
 	tAttr.setArray(true);
 	CHECK_MSTATUS_AND_RETURN_IT(Base::addAttribute(aSocketNames));
 
+	// Driver catalog
+	aDriverName = tAttr.create(RigAttr::DriverName, RigAttr::DriverName, MFnData::kString, MObject::kNullObj, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	tAttr.setStorable(true);
+	tAttr.setArray(true);
+	CHECK_MSTATUS_AND_RETURN_IT(Base::addAttribute(aDriverName));
+
+	aDriverWorld = mAttr.create(RigAttr::DriverWorld, RigAttr::DriverWorld, MFnMatrixAttribute::kDouble, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	mAttr.setArray(true);
+	mAttr.setUsesArrayDataBuilder(true);
+	mAttr.setWritable(false);
+	mAttr.setStorable(false);
+	mAttr.setWorldSpace(true);
+	CHECK_MSTATUS_AND_RETURN_IT(Base::addAttribute(aDriverWorld));
+
+	aDriverRest = mAttr.create(RigAttr::DriverRest, RigAttr::DriverRest, MFnMatrixAttribute::kDouble, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	mAttr.setArray(true);
+	mAttr.setUsesArrayDataBuilder(true);
+	mAttr.setWritable(false);
+	mAttr.setStorable(false);
+	mAttr.setWorldSpace(true);
+	CHECK_MSTATUS_AND_RETURN_IT(Base::addAttribute(aDriverRest));
+
 	return MStatus::kSuccess;
 }
 
@@ -547,6 +587,9 @@ MStatus RigModuleWithControlsNode<Derived>::initializeSlotOverride(std::initiali
 		{
 			CHECK_MSTATUS_AND_RETURN_IT(MPxNode::attributeAffects(oInput, oOutput));
 		}
+		// A driver's override moves the control, so it moves the control's catalog entry as well.
+		CHECK_MSTATUS_AND_RETURN_IT(MPxNode::attributeAffects(oInput, aDriverWorld));
+		CHECK_MSTATUS_AND_RETURN_IT(MPxNode::attributeAffects(oInput, aDriverRest));
 	}
 	return MStatus::kSuccess;
 }
@@ -595,6 +638,11 @@ MStatus RigModuleWithControlsNode<Derived>::solveFkChain(
 
 	const unsigned int elementCount = hControlInputData.elementCount();
 
+	MArrayDataHandle hDriverWorld = data.outputArrayValue(aDriverWorld, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	MArrayDataHandle hDriverRest = data.outputArrayValue(aDriverRest, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
 	// Empty unless a control was given a driver of its own.
 	std::vector<SlotDriverInput> slotDrivers;
 	status = SlotOverrideSolve::read(data, aSlotOverride, slotDrivers);
@@ -615,6 +663,8 @@ MStatus RigModuleWithControlsNode<Derived>::solveFkChain(
 
 		RigModuleNodeBase::writeOutputMatrix(hControlOPM, i, step.mOPM);
 		RigModuleNodeBase::writeOutputMatrix(hSocket, i, step.mWorld);
+		RigModuleNodeBase::writeOutputMatrix(hDriverWorld, i, step.mWorld);
+		RigModuleNodeBase::writeOutputMatrix(hDriverRest, i, mControlRestWorld);
 		if (pJointOPM)
 		{
 			RigModuleNodeBase::writeOutputMatrix(*pJointOPM, i, step.mWorld);
@@ -798,7 +848,7 @@ void RigModuleWithControlsNode<Derived>::declareControlAffects()
 		aChildPlugParentMatrix,
 		aChildPlugParentRestMatrix
 	};
-	const MObject oOutputs[] = { aControlOPM, aOutputSocketMatrix };
+	const MObject oOutputs[] = { aControlOPM, aOutputSocketMatrix, aDriverWorld, aDriverRest };
 
 	for (const MObject& oInput : oInputs)
 	{
@@ -836,6 +886,7 @@ MStatus RigModuleWithControlsNode<Derived>::computeChainOutputs(
 	const MObject oNode = plug.node();
 	commitOutput(data, oNode, aControlOPM, hControlOPM);
 	commitOutput(data, oNode, aOutputSocketMatrix, hSocket);
+	commitDriverCatalog(data, oNode);
 	if (hasJoints)
 	{
 		commitOutput(data, oNode, oJointOPM, hJointOPM);
@@ -849,6 +900,22 @@ void RigModuleWithControlsNode<Derived>::commitOutput(MDataBlock& data, const MO
 {
 	hOutput.setAllClean();
 	data.setClean(MPlug(oNode, oAttr));
+}
+
+template <typename Derived>
+void RigModuleWithControlsNode<Derived>::commitDriverCatalog(MDataBlock& data, const MObject& oNode)
+{
+	for (const MObject& oAttr : { aDriverWorld, aDriverRest })
+	{
+		MArrayDataHandle hOutput = data.outputArrayValue(oAttr);
+		commitOutput(data, oNode, oAttr, hOutput);
+	}
+}
+
+template <typename Derived>
+bool RigModuleWithControlsNode<Derived>::isDriverCatalogOutput(const MObject& oAttr)
+{
+	return oAttr == aDriverWorld || oAttr == aDriverRest;
 }
 
 template <typename Derived>
@@ -873,13 +940,17 @@ SolvedOutputs RigModuleWithControlsNode<Derived>::openSolvedOutputs(MDataBlock& 
 	MStatus controlStatus;
 	MStatus jointStatus;
 	MStatus socketStatus;
+	MStatus driverWorldStatus;
+	MStatus driverRestStatus;
 	SolvedOutputs outputs
 	{
 		data.outputArrayValue(aControlOPM, &controlStatus),
 		data.outputArrayValue(oJointOPM, &jointStatus),
-		data.outputArrayValue(aOutputSocketMatrix, &socketStatus)
+		data.outputArrayValue(aOutputSocketMatrix, &socketStatus),
+		data.outputArrayValue(aDriverWorld, &driverWorldStatus),
+		data.outputArrayValue(aDriverRest, &driverRestStatus)
 	};
-	status = !controlStatus ? controlStatus : !jointStatus ? jointStatus : socketStatus;
+	status = !controlStatus ? controlStatus : !jointStatus ? jointStatus : !socketStatus ? socketStatus : !driverWorldStatus ? driverWorldStatus : driverRestStatus;
 	return outputs;
 }
 
@@ -900,12 +971,21 @@ void RigModuleWithControlsNode<Derived>::writeSolvedSlot(
 }
 
 template <typename Derived>
+void RigModuleWithControlsNode<Derived>::writeDriverEntry(SolvedOutputs& outputs, unsigned int entry, const MMatrix& mWorld, const MMatrix& mRestWorld)
+{
+	RigModuleNodeBase::writeOutputMatrix(outputs.hDriverWorld, entry, mWorld);
+	RigModuleNodeBase::writeOutputMatrix(outputs.hDriverRest, entry, mRestWorld);
+}
+
+template <typename Derived>
 void RigModuleWithControlsNode<Derived>::commitSolvedOutputs(MDataBlock& data, const MPlug& plug, const MObject& oJointOPM, SolvedOutputs& outputs)
 {
 	const MObject oNode = plug.node();
 	commitOutput(data, oNode, aControlOPM, outputs.hControlOPM);
 	commitOutput(data, oNode, oJointOPM, outputs.hJointOPM);
 	commitOutput(data, oNode, aOutputSocketMatrix, outputs.hSocket);
+	commitOutput(data, oNode, aDriverWorld, outputs.hDriverWorld);
+	commitOutput(data, oNode, aDriverRest, outputs.hDriverRest);
 	data.setClean(plug);
 }
 
