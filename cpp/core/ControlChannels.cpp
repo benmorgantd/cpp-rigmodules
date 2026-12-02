@@ -45,6 +45,33 @@ std::string serializeControlSpace(const ControlSpace& space)
 	return result.dump();
 }
 
+std::string serializeConstraintReports(const std::vector<ConstraintReport>& reports)
+{
+	nlohmann::json list = nlohmann::json::array();
+	for (const ConstraintReport& report : reports)
+	{
+		nlohmann::json drivers = nlohmann::json::array();
+		for (const ConstraintReportDriver& driver : report.drivers)
+		{
+			nlohmann::json entry;
+			entry[ConstraintReportKey::Label] = driver.label;
+			entry[ConstraintReportKey::Source] = driver.source;
+			entry[ConstraintReportKey::Kind] = driver.isControl ? ConstraintReportKey::ControlKind : ConstraintReportKey::SocketKind;
+			entry[ConstraintReportKey::Weight] = driver.weight;
+			drivers.push_back(entry);
+		}
+		nlohmann::json item;
+		item[ConstraintReportKey::Constraint] = report.constraint;
+		item[ConstraintReportKey::Control] = report.control;
+		item[ConstraintReportKey::Type] = report.type;
+		item[ConstraintReportKey::Drivers] = drivers;
+		list.push_back(item);
+	}
+	nlohmann::json result;
+	result[ConstraintReportKey::Constraints] = list;
+	return result.dump();
+}
+
 std::string driverWeightChannelName(const std::string& label)
 {
 	std::string name = "space_";

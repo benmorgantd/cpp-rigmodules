@@ -2,6 +2,7 @@
 
 #include <maya/MArgList.h>
 #include <maya/MDagModifier.h>
+#include <maya/MObject.h>
 #include <maya/MPxCommand.h>
 #include <maya/MSyntax.h>
 
@@ -31,6 +32,61 @@ public:
 
 private:
 	MDagModifier fDagMod;
+};
+
+// cmds.addRigConstraintDriver("rigControl", driver="module.socket" or "otherControl", label="Chest", weight=0.0)
+//   Appends a driver to the control's constraint, on a rig that is already built, and returns the constraint node. label defaults
+//   to the driver's name and weight to 0, so adding changes nothing until the weight is raised. The control keeps its world matrix.
+//   Going from one driver to two makes the weights keyable channels, space_<label>, on the control. Existing channels do not change.
+class AddConstraintDriverCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MDagModifier fDagMod;
+	MObject fConstraint;                  // the constraint that got the driver
+	unsigned int fDriverIndex = 0;        // the new driver's index, which undo removes
+};
+
+// cmds.removeRigConstraintDriver("rigControl")
+//   Removes the control's last driver, and only the last, so the others keep their order and their channels. A constraint keeps at
+//   least one driver. The control keeps its world matrix. With two drivers the weight channels go and the weight is on the node.
+class RemoveConstraintDriverCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MDagModifier fDagMod;
+};
+
+// cmds.getRigConstraints("rigRoot")
+//   -> JSON {"constraints": [{"constraint", "control", "type", "drivers": [{"label", "source", "kind", "weight"}]}]}: every constraint
+//   of the rig, each driver with its source node ("socket" is the module, "control" is the control), kind and weight.
+class GetRigConstraintsCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+	bool isUndoable() const override;
 };
 
 // cmds.setRigConstraintWeights("constraintNode", weight=[0.0, 1.0])

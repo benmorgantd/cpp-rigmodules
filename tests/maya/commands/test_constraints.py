@@ -21,6 +21,7 @@ import math
 from maya import cmds
 import maya.api.OpenMaya as om
 
+import rigmodules.constraint
 import rigmodules.query
 from rigtest import fixtures
 from rigtest.case import RigTestCase, rig_name
@@ -580,6 +581,205 @@ class GetRigControlSpace(ConstraintTestCase):
         self.assertIsNone(rigmodules.query.find_control_space(OTHER_CONTROL))
         with self.assertRaises(RuntimeError):
             rigmodules.query.find_control_space(rig_name("fkchain_01_M_MOD"))
+
+
+class ExtendAfterTheBuild(ConstraintTestCase):
+    """addRigConstraintDriver and removeRigConstraintDriver: a built rig's constraint gains a driver, or loses its last one,
+    with the control held where it is, and getRigConstraints reports it."""
+
+    ONE = ["layout_00_M_MOD.end"]
+    THIRD = "fkchain_01_M_MOD.start"
+
+    def channels(self):
+        return sorted(a for a in cmds.listAttr(CONTROL, userDefined=True) or [] if a.startswith("space_"))
+
+    def weights(self):
+        return json.loads(cmds.getRigControlSpace(CONTROL))["weights"]
+
+    def test_a_second_driver_turns_the_weight_into_channels(self):
+        con = self.create(driver=self.ONE, label=["World"], weight=[0.5])
+        self.assertEqual(self.channels(), [])
+        self.assertEqual(cmds.addRigConstraintDriver(CONTROL, driver="fkchain_01_M_MOD.end", label="Arm"), con)
+        self.assertEqual(self.channels(), ["space_Arm", "space_World"])
+        for channel in self.channels():
+            self.assertTrue(cmds.getAttr(CONTROL + "." + channel, keyable=True), channel)
+        self.assertSource(con + ".drivers[0].driverWeight", CONTROL + ".space_World")
+        self.assertSource(con + ".drivers[1].driverWeight", CONTROL + ".space_Arm")
+        self.assertEqual(self.weights(), [0.5, 0.0])
+        self.assertEqual(cmds.getAttr(con + ".drivers[1].driverLabel"), "Arm")
+
+    def test_the_first_drivers_channel_rests_at_its_weight_and_the_new_one_at_its_own(self):
+        self.create(driver=self.ONE, label=["World"], weight=[0.5])
+        cmds.addRigConstraintDriver(CONTROL, driver="fkchain_01_M_MOD.end", label="Arm", weight=0.25)
+        self.assertEqual(cmds.addAttr(CONTROL + ".space_World", query=True, defaultValue=True), 0.5)
+        self.assertEqual(cmds.addAttr(CONTROL + ".space_Arm", query=True, defaultValue=True), 0.25)
+        self.assertEqual(cmds.attributeQuery("space_Arm", node=CONTROL, range=True), [0.0, 1.0])
+
+    def test_a_third_driver_changes_no_existing_channel(self):
+        self.create(label=["World", "Arm"], weight=[0.25, 0.5])
+        cmds.addRigConstraintDriver(CONTROL, driver=self.THIRD, label="Start")
+        self.assertEqual(self.channels(), ["space_Arm", "space_Start", "space_World"])
+        self.assertEqual(self.weights(), [0.25, 0.5, 0.0])
+        self.assertEqual(cmds.addAttr(CONTROL + ".space_World", query=True, defaultValue=True), 0.25)
+
+    def test_the_label_defaults_to_the_drivers_name(self):
+        con = self.create(driver=self.ONE)
+        cmds.addRigConstraintDriver(CONTROL, driver="fkchain_01_M_MOD.end")
+        mine = [c for c in json.loads(cmds.getRigConstraints(self.root()))["constraints"] if c["constraint"] == con.lstrip(":")]
+        self.assertEqual([d["label"] for d in mine[0]["drivers"]], ["layout_00_M_MOD.end", "fkchain_01_M_MOD.end"])
+
+    def test_a_driver_can_be_a_control(self):
+        con = self.create(driver=self.ONE)
+        cmds.addRigConstraintDriver(CONTROL, driver=OTHER_CONTROL, label="Chain")
+        self.assertSource(con + ".drivers[1].driverMatrix", OTHER_CONTROL + ".worldMatrix")
+
+    def test_adding_at_weight_zero_changes_nothing(self):
+        self.create(driver=self.ONE)
+        cmds.setAttr(OTHER_CONTROL + ".rotateZ", 90)
+        before = world_matrix(CONTROL)
+        values = cmds.getAttr(CONTROL + ".rotate")[0]
+        cmds.addRigConstraintDriver(CONTROL, driver="fkchain_01_M_MOD.end", label="Arm")
+        self.assertWorldMatrix(CONTROL, before, "moved when a driver joined at weight 0")
+        self.assertEqual(cmds.getAttr(CONTROL + ".rotate")[0], values)
+
+    def test_a_driver_that_joins_with_weight_does_not_move_a_posed_control(self):
+        self.create(driver=self.ONE)
+        cmds.setAttr(OTHER_CONTROL + ".rotateZ", 90)
+        before = world_matrix(CONTROL)
+        cmds.addRigConstraintDriver(CONTROL, driver="fkchain_01_M_MOD.end", label="Arm", weight=0.5)
+        self.assertWorldMatrix(CONTROL, before, "moved when a driver joined at weight 0.5")
+        self.assertEqual(self.weights(), [1.0, 0.5])
+
+    def test_zeroing_after_an_add_on_a_posed_rig_returns_to_rest(self):
+        self.create(driver=self.ONE, label=["World"])
+        rest = world_matrix(CONTROL)
+        cmds.setAttr(OTHER_CONTROL + ".rotateZ", 90)
+        cmds.addRigConstraintDriver(CONTROL, driver="fkchain_01_M_MOD.end", label="Arm", weight=0.5)
+        zero_controls(OTHER_CONTROL, CONTROL)
+        cmds.setAttr(CONTROL + ".space_World", 1)
+        cmds.setAttr(CONTROL + ".space_Arm", 0.5)
+        self.assertWorldMatrix(CONTROL, rest, "not at rest after zeroing")
+
+    def test_the_added_driver_drives_the_control(self):
+        self.create(driver=self.ONE, weight=[0.0])
+        cmds.addRigConstraintDriver(CONTROL, driver=OTHER_CONTROL, label="Chain", weight=1.0)
+        zero_controls(CONTROL)
+        before = world_matrix(CONTROL)
+        cmds.setAttr(OTHER_CONTROL + ".translateY", 2)
+        self.assertFalse(world_matrix(CONTROL).isEquivalent(before, 1e-4), "the added driver did not move the control")
+
+    def test_undo_and_redo_add(self):
+        con = self.create(driver=self.ONE)
+        cmds.addRigConstraintDriver(CONTROL, driver="fkchain_01_M_MOD.end", label="Arm")
+        cmds.undo()
+        self.assertEqual(cmds.getAttr(con + ".drivers", size=True), 1)
+        self.assertEqual(self.channels(), [])
+        cmds.redo()
+        self.assertEqual(cmds.getAttr(con + ".drivers", size=True), 2)
+        self.assertEqual(self.channels(), ["space_Arm", "space_layout_00_M_MOD_end"])
+
+    def test_add_is_refused_for(self):
+        con = self.create(driver=self.ONE, label=["World"])
+        for bad, message in (
+            (dict(control=OTHER_CONTROL, driver="layout_00_M_MOD.end"), "no constraint"),
+            (dict(control=CONTROL, driver="aim_01_R_MOD.up"), "own child plug"),
+            (dict(control=CONTROL, driver="fkchain_01_M_MOD.end", weight=1.5), "between 0 and 1"),
+            (dict(control=CONTROL, driver="fkchain_01_M_MOD.end", label="World"), "already on"),
+            (dict(control=CONTROL, driver="persp"), "not a rig control"),
+            (dict(control=CONTROL, driver="nomod.end"), "nomod"),
+        ):
+            with self.subTest(**bad):
+                control = bad.pop("control")
+                self.assertMayaError(lambda: cmds.addRigConstraintDriver(control, **bad), message)
+        self.assertEqual(cmds.getAttr(con + ".drivers", size=True), 1, "a refused add left a driver")
+        self.assertEqual(self.channels(), [])
+
+    def test_add_needs_a_driver(self):
+        self.create(driver=self.ONE)
+        self.assertMayaError(lambda: cmds.addRigConstraintDriver(CONTROL), "needs a -driver")
+
+    def test_remove_takes_the_last_driver_and_its_channel(self):
+        con = self.create(driver=["layout_00_M_MOD.end", "fkchain_01_M_MOD.end", self.THIRD], label=["World", "Arm", "Start"], weight=[0.25, 0.5, 0.0])
+        self.assertEqual(cmds.removeRigConstraintDriver(CONTROL), con)
+        self.assertEqual(cmds.getAttr(con + ".drivers", size=True), 2)
+        self.assertEqual(self.channels(), ["space_Arm", "space_World"])
+        self.assertEqual(self.weights(), [0.25, 0.5])
+        self.assertSource(con + ".drivers[0].driverWeight", CONTROL + ".space_World")
+
+    def test_going_to_one_driver_takes_the_channels_off_and_keeps_the_weight_on_the_node(self):
+        con = self.create(label=["World", "Arm"], weight=[0.25, 0.5])
+        cmds.removeRigConstraintDriver(CONTROL)
+        self.assertEqual(self.channels(), [])
+        self.assertAlmostEqual(cmds.getAttr(con + ".drivers[0].driverWeight"), 0.25)
+        self.assertIsNone(cmds.listConnections(con + ".drivers[0].driverWeight", source=True, destination=False))
+        self.assertEqual(cmds.getRigControlSpace(CONTROL), "")
+
+    def test_remove_holds_a_posed_control(self):
+        self.create(label=["World", "Arm"], weight=[0.25, 0.5])
+        cmds.setAttr(OTHER_CONTROL + ".rotateZ", 90)
+        before = world_matrix(CONTROL)
+        cmds.removeRigConstraintDriver(CONTROL)
+        self.assertWorldMatrix(CONTROL, before, "moved when the last driver was removed")
+
+    def test_remove_with_keys_on_the_channel(self):
+        self.create(label=["World", "Arm"])
+        cmds.setKeyframe(CONTROL + ".space_Arm", time=1, value=0)
+        cmds.setKeyframe(CONTROL + ".space_Arm", time=11, value=1)
+        cmds.removeRigConstraintDriver(CONTROL)
+        self.assertEqual(self.channels(), [])
+
+    def test_undo_and_redo_remove(self):
+        con = self.create(label=["World", "Arm"], weight=[0.25, 0.5])
+        cmds.removeRigConstraintDriver(CONTROL)
+        cmds.undo()
+        self.assertEqual(cmds.getAttr(con + ".drivers", size=True), 2)
+        self.assertEqual(self.channels(), ["space_Arm", "space_World"])
+        self.assertSource(con + ".drivers[1].driverWeight", CONTROL + ".space_Arm")
+        self.assertEqual(self.weights(), [0.25, 0.5])
+        cmds.redo()
+        self.assertEqual(self.channels(), [])
+
+    def test_the_only_driver_stays(self):
+        self.create(driver=self.ONE)
+        self.assertMayaError(lambda: cmds.removeRigConstraintDriver(CONTROL), "at least one")
+
+    def test_remove_needs_a_constraint(self):
+        self.assertMayaError(lambda: cmds.removeRigConstraintDriver(OTHER_CONTROL), "no constraint")
+
+    def test_add_after_remove_reuses_the_name(self):
+        self.create(label=["World", "Arm"])
+        cmds.removeRigConstraintDriver(CONTROL)
+        cmds.addRigConstraintDriver(CONTROL, driver="fkchain_01_M_MOD.end", label="Arm")
+        self.assertEqual(self.channels(), ["space_Arm", "space_World"])
+
+    def root(self):
+        return rigmodules.query.get_rigs()[0].rig_root
+
+    def test_get_rig_constraints(self):
+        con = self.create(label=["World", "Arm"], weight=[0.25, 0.5], type="Orient")
+        cmds.addRigConstraintDriver(CONTROL, driver=OTHER_CONTROL, label="Chain")
+        found = json.loads(cmds.getRigConstraints(self.root()))["constraints"]
+        mine = [c for c in found if c["constraint"] == con.lstrip(":")]
+        self.assertEqual(len(mine), 1)
+        entry = mine[0]
+        self.assertEqual((entry["control"], entry["type"]), (CONTROL.lstrip(":"), "Orient"))
+        self.assertEqual([(d["label"], d["kind"], d["weight"]) for d in entry["drivers"]],
+                         [("World", "socket", 0.25), ("Arm", "socket", 0.5), ("Chain", "control", 0.0)])
+        self.assertEqual(entry["drivers"][2]["source"], OTHER_CONTROL.lstrip(":"))
+
+    def test_get_rig_constraints_needs_a_rig_root(self):
+        self.assertMayaError(lambda: cmds.getRigConstraints(CONTROL))
+
+    def test_the_python_wrappers(self):
+        con = rigmodules.constraint.create(CONTROL, ["layout_00_M_MOD.end"], labels=["World"], constraint_type="Orient")
+        self.assertEqual(rigmodules.constraint.add_driver(CONTROL, "fkchain_01_M_MOD.end", label="Arm", weight=0.5), con)
+        rigmodules.constraint.set_weights(con, [0.25, 0.75])
+        info = [c for c in rigmodules.query.get_rig_constraints(self.root()) if c.constraint == con.lstrip(":")][0]
+        self.assertEqual(info.type, "Orient")
+        self.assertEqual([(d.label, d.weight) for d in info.drivers], [("World", 0.25), ("Arm", 0.75)])
+        self.assertEqual(rigmodules.constraint.remove_driver(CONTROL), con)
+        info = [c for c in rigmodules.query.get_rig_constraints(self.root()) if c.constraint == con.lstrip(":")][0]
+        self.assertEqual([d.label for d in info.drivers], ["World"])
 
 
 CHILD_CTRL = rig_name("c_00_L_CTRL")

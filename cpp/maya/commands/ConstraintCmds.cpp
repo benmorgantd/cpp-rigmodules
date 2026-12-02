@@ -29,6 +29,32 @@ namespace
 	constexpr const char* kWeightFlag{ "-weight" };
 	constexpr const char* kTypeFlag{ "-type" };
 
+	// One driver from its id: a socket is "module.socket" and a control is its name, which has no dot. An empty label takes the id.
+	MStatus resolveDriver(const std::string& driverId, const std::string& label, double weight, const MString& rigNamespace, ConstraintDriverInfo& outDriver)
+	{
+		outDriver.label = label;
+		outDriver.weight = weight;
+		return driverId.find('.') == std::string::npos
+			? RigConstraintNode::resolveControlDriver(driverId, rigNamespace, outDriver)
+			: RigConstraintNode::resolveSocket(driverId, rigNamespace, outDriver);
+	}
+
+	// The constraint on a control, by the control's name, for the commands that extend one.
+	MStatus readControlConstraint(const MArgDatabase& argData, const char* commandName, MObject& oOutControl, MObject& oOutConstraint)
+	{
+		MString controlName;
+		MStatus status = CommandUtils::readSingleObject(argData, commandName, "control name", controlName);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = RigTraversal::getRigControl(controlName, oOutControl);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		if (!RigConstraintNode::findControlConstraint(oOutControl, oOutConstraint))
+		{
+			MGlobal::displayError(controlName + " has no constraint. Make one with createRigConstraint.");
+			return MStatus::kFailure;
+		}
+		return MStatus::kSuccess;
+	}
+
 	// Fills everything createConstraint needs from the control and the flags. Resolves every driver socket
 	// before anything is queued, so a bad name leaves the scene untouched.
 	MStatus readConstraintBuildArgs(const MArgDatabase& argData, const MString& controlName, ConstraintBuildArgs& outArgs)
@@ -78,23 +104,14 @@ namespace
 
 		for (std::size_t i = 0; i < driverIds.size(); ++i)
 		{
+			// Not given: the first driver is the whole constraint, as in a template.
 			ConstraintDriverInfo driver;
-			if (!labels.empty())
-			{
-				driver.label = labels[i];
-			}
-
-			// A socket is "module.socket" and a control is its name, which has no dot.
-			status = driverIds[i].find('.') == std::string::npos
-				? RigConstraintNode::resolveControlDriver(driverIds[i], rigNamespace, driver)
-				: RigConstraintNode::resolveSocket(driverIds[i], rigNamespace, driver);
+			status = resolveDriver(driverIds[i], labels.empty() ? std::string() : labels[i], weights.empty() ? (i == 0 ? 1.0 : 0.0) : weights[i],
+				rigNamespace, driver);
 			if (!status)
 			{
 				return status;   // helper already reported which driver failed
 			}
-
-			// Not given: the first driver is the whole constraint, as in a template.
-			driver.weight = weights.empty() ? (i == 0 ? 1.0 : 0.0) : weights[i];
 			outArgs.drivers.push_back(driver);
 		}
 
@@ -299,4 +316,207 @@ MStatus SetConstraintWeightsCmd::redoIt()
 MStatus SetConstraintWeightsCmd::undoIt()
 {
 	return fDagMod.undoIt();
+}
+
+// ------------------------------------------------------------------
+// addRigConstraintDriver
+// ------------------------------------------------------------------
+const char* AddConstraintDriverCmd::aCommandString = "addRigConstraintDriver";
+
+void* AddConstraintDriverCmd::creator()
+{
+	return new AddConstraintDriverCmd();
+}
+
+bool AddConstraintDriverCmd::isUndoable() const
+{
+	return true;
+}
+
+MSyntax AddConstraintDriverCmd::newSyntax()
+{
+	MSyntax syntax;
+	CHECK_MSTATUS(syntax.addFlag("-d", kDriverFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-l", kLabelFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-w", kWeightFlag, MSyntax::kDouble));
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus AddConstraintDriverCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	if (!status)
+	{
+		MGlobal::displayError(MString("Error parsing ") + aCommandString + " arguments.");
+		return status;
+	}
+
+	MObject oControl;
+	MObject oConstraint;
+	status = readControlConstraint(argData, aCommandString, oControl, oConstraint);
+	if (!status)
+	{
+		return status;
+	}
+
+	MString driverId;
+	if (!argData.isFlagSet(kDriverFlag))
+	{
+		MGlobal::displayError("addRigConstraintDriver needs a -driver: a socket as 'module.socket' or a control's name.");
+		return MStatus::kFailure;
+	}
+	CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kDriverFlag, 0, driverId));
+
+	MString label;
+	if (argData.isFlagSet(kLabelFlag))
+	{
+		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kLabelFlag, 0, label));
+	}
+	// The new driver starts at 0, so adding it changes nothing until the animator or a script gives it weight.
+	double weight = 0.0;
+	if (argData.isFlagSet(kWeightFlag))
+	{
+		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kWeightFlag, 0, weight));
+	}
+
+	const MString rigNamespace = MNamespace::getNamespaceFromName(MFnDependencyNode(oControl).absoluteName());
+	ConstraintDriverInfo driver;
+	status = resolveDriver(driverId.asChar(), label.asChar(), weight, rigNamespace, driver);
+	if (!status)
+	{
+		return status;
+	}
+
+	fConstraint = oConstraint;
+	fDriverIndex = MPlug(oConstraint, RigConstraintNode::aDrivers).numElements();
+	status = RigConstraintNode::addDriver(oConstraint, driver, fDagMod);
+	if (!status)
+	{
+		return status;   // addDriver reports its own errors
+	}
+	setResult(MFnDependencyNode(oConstraint).name());
+	return MStatus::kSuccess;
+}
+
+MStatus AddConstraintDriverCmd::redoIt()
+{
+	return fDagMod.doIt();
+}
+
+// Undoing the modifier takes the connections and the channels back, but the driver's array element, which making the connections created,
+// stays as an empty driver. Redo makes it again by connecting to it.
+MStatus AddConstraintDriverCmd::undoIt()
+{
+	MStatus status = fDagMod.undoIt();
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	MDGModifier cleanup;
+	MPlug pElement = MPlug(fConstraint, RigConstraintNode::aDrivers).elementByLogicalIndex(fDriverIndex, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	status = cleanup.removeMultiInstance(pElement, true);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	return cleanup.doIt();
+}
+
+// ------------------------------------------------------------------
+// removeRigConstraintDriver
+// ------------------------------------------------------------------
+const char* RemoveConstraintDriverCmd::aCommandString = "removeRigConstraintDriver";
+
+void* RemoveConstraintDriverCmd::creator()
+{
+	return new RemoveConstraintDriverCmd();
+}
+
+bool RemoveConstraintDriverCmd::isUndoable() const
+{
+	return true;
+}
+
+MSyntax RemoveConstraintDriverCmd::newSyntax()
+{
+	MSyntax syntax;
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus RemoveConstraintDriverCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	if (!status)
+	{
+		MGlobal::displayError(MString("Error parsing ") + aCommandString + " arguments.");
+		return status;
+	}
+
+	MObject oControl;
+	MObject oConstraint;
+	status = readControlConstraint(argData, aCommandString, oControl, oConstraint);
+	if (!status)
+	{
+		return status;
+	}
+
+	status = RigConstraintNode::removeLastDriver(oConstraint, fDagMod);
+	if (!status)
+	{
+		return status;   // removeLastDriver reports its own errors
+	}
+	setResult(MFnDependencyNode(oConstraint).name());
+	return MStatus::kSuccess;
+}
+
+MStatus RemoveConstraintDriverCmd::redoIt()
+{
+	return fDagMod.doIt();
+}
+
+MStatus RemoveConstraintDriverCmd::undoIt()
+{
+	return fDagMod.undoIt();
+}
+
+// ------------------------------------------------------------------
+// getRigConstraints
+// ------------------------------------------------------------------
+const char* GetRigConstraintsCmd::aCommandString = "getRigConstraints";
+
+void* GetRigConstraintsCmd::creator()
+{
+	return new GetRigConstraintsCmd();
+}
+
+bool GetRigConstraintsCmd::isUndoable() const
+{
+	return false;
+}
+
+MSyntax GetRigConstraintsCmd::newSyntax()
+{
+	MSyntax syntax;
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus GetRigConstraintsCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	MObject oRigRoot;
+	status = CommandUtils::readRigRoot(argData, status, aCommandString, oRigRoot);
+	if (!status)
+	{
+		return status;
+	}
+
+	std::vector<ConstraintReport> reports;
+	RigConstraintNode::getRigConstraints(oRigRoot, reports);
+	setResult(MString(serializeConstraintReports(reports).c_str()));
+	return MStatus::kSuccess;
 }

@@ -150,4 +150,20 @@ public:
 	// scale so it keeps its world matrix under the new blend, then writes the weights (the control's weight channels, or the node's
 	// own value for a single driver). Sets no keys.
 	static MStatus matchToWeights(const MObject& oConstraint, const std::vector<double>& weights, MDagModifier& dagMod);
+
+	// Appends a driver (resolved, with its label and its weight) to an existing constraint, so a rig can be extended after the build. The
+	// control keeps its world matrix. Going from one driver to two moves the first driver's weight from the node to a keyable channel
+	// on the control, and every driver after that gets a channel of its own. No existing channel changes. Runs dagMod.doIt() more than once.
+	static MStatus addDriver(const MObject& oConstraint, const ConstraintDriverInfo& driver, MDagModifier& dagMod);
+
+	// Removes the last driver, and only the last, so no other driver's index or channel changes. The control keeps its world matrix.
+	// Going from two drivers to one deletes the weight channels and puts the weight back on the node. A constraint keeps at least one
+	// driver. Any keys on a deleted channel stay in the scene as an animCurve with nothing to drive.
+	static MStatus removeLastDriver(const MObject& oConstraint, MDagModifier& dagMod);
+
+	// What a constraint holds, for getRigConstraints. Read only.
+	static void getReport(const MObject& oConstraint, ConstraintReport& outReport);
+
+	// Every constraint of a rig, in the order they were made.
+	static void getRigConstraints(const MObject& oRigRoot, std::vector<ConstraintReport>& outReports);
 };

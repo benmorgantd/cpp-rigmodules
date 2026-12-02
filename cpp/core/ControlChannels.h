@@ -52,6 +52,28 @@ std::string driverWeightChannelName(const std::string& label);
 // Keys in ControlSpaceKey.
 std::string serializeControlSpace(const ControlSpace& space);
 
+// One constraint of a rig as getRigConstraints reports it. A driver's source is the node that drives (a module for a socket, a
+// control for a control driver), and its label is the name the animator sees.
+struct ConstraintReportDriver
+{
+	std::string label;
+	std::string source;
+	bool isControl = false;
+	double weight = 0.0;
+};
+
+struct ConstraintReport
+{
+	std::string constraint;
+	std::string control;
+	std::string type;
+	std::vector<ConstraintReportDriver> drivers;
+};
+
+// One JSON object: {"constraints": [{"constraint": ..., "control": ..., "type": "Orient",
+// "drivers": [{"label": ..., "source": ..., "kind": "socket", "weight": 1.0}]}]}. Keys in ConstraintReportKey.
+std::string serializeConstraintReports(const std::vector<ConstraintReport>& reports);
+
 // Flipping a Center control across the world YZ plane. xOfLocalAxes holds the world X component of the
 // control's three unit rest axes. When one local axis lies along world X, the flip negates the translate on that
 // axis and the rotates on the other two, and this returns its index (0 to 2). Returns -1 when no axis does: the flip

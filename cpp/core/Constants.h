@@ -548,6 +548,23 @@ namespace ControlSpaceKey
 	inline constexpr const char* Weights{ "weights" };   // a constraint's driver weights, in the order of labels. Empty for a module-owned space
 }
 
+// Keys of getRigConstraints' JSON result: {"constraints": [{constraint, control, type, drivers: [{label, source, kind, weight}]}]}.
+// Public API, read through the rigmodules Python package.
+namespace ConstraintReportKey
+{
+	inline constexpr const char* Constraints{ "constraints" };
+	inline constexpr const char* Constraint{ "constraint" };   // the rigConstraint node
+	inline constexpr const char* Control{ "control" };         // the control it is on
+	inline constexpr const char* Type{ "type" };
+	inline constexpr const char* Drivers{ "drivers" };         // in order
+	inline constexpr const char* Label{ "label" };
+	inline constexpr const char* Source{ "source" };           // the module (a socket driver) or the control (a control driver) that drives
+	inline constexpr const char* Kind{ "kind" };               // "socket" or "control"
+	inline constexpr const char* Weight{ "weight" };
+	inline constexpr const char* SocketKind{ "socket" };
+	inline constexpr const char* ControlKind{ "control" };
+}
+
 // Keys of one control in getRigControlInfo's JSON result. Public API, read through the rigmodules Python package.
 namespace ControlInfoKey
 {

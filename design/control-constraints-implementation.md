@@ -163,6 +163,19 @@ Built and tested through the full suite (1958 passed, 15 skipped). Decision D90.
 - **Pose blend:** a pose blend now blends a weight linearly, where the enum jumped at 0.5. The test that covered the enum jump was removed with it.
 - **Not done:** `addRigConstraintDriver`, `removeRigConstraintDriver`, `getRigConstraints` and `getRigConstraintCandidates` (phase 2), the Python functions, the docs pass, the one `bench`, and the mayadev panel (own repo, on the author's go-ahead).
 
+### 9.3 Phase 2 built (2026-12-02)
+
+Built and tested through the full suite (1981 passed, 15 skipped); 23 new tests in `ExtendAfterTheBuild`. 
+
+`addRigConstraintDriver`, `removeRigConstraintDriver` and `getRigConstraints`, with `rigmodules.constraint` (`create`, `add_driver`, `remove_driver`, `set_weights`) and `rigmodules.query.get_rig_constraints`. `setRigConstraintWeights` was phase 1. `getRigConstraintCandidates` waits for the phase 3 cycle graph, since a candidate is a driver the graph allows. Where the build differs from the plan:
+
+- **The commands take the control**, as `createRigConstraint` does, so one name finds the constraint (`findControlConstraint`). `setRigConstraintWeights` takes the constraint node, as before.
+- **Adding:** the new driver joins at weight 0 (the `weight` flag default), is wired and labelled, and then the weights are set through the same hold as a switch, so the control keeps its world matrix whatever weight it joins with. Going from one driver to two creates both channels in the same call: the first driver's rests at the weight it had, the new one's at the weight it joins with. A third driver changes no existing channel.
+- **Removing:** the last driver goes, and the control is held through the blend without it. Going from two to one deletes both channels and puts the remaining weight back on the node, so the "one driver is not keyable" rule holds after the removal too. Keys on a deleted channel are disconnected, and the animCurve stays in the scene with nothing to drive.
+- **Undo of an add** has to remove the driver's array element by hand (`undoIt` in `AddConstraintDriverCmd`): undoing the modifier takes the connections and channels back but leaves the element, which would read as an empty second driver. Removing a driver does not write the removed channel's weight, because undo did not restore a value written on an attribute that is later removed.
+- **Mirroring:** a driver added to one side is not added to the other. The mirrored constraint stays as the template made it, so the two sides then have different weight channels. What a pose mirror does with a channel the other side lacks is not tested, and it needs a decision before the panel offers add driver on a mirrored rig.
+- **`getRigConstraints`** reads the rig root's `constraints` slots, so it reports template constraints and added ones alike, and a driver's `source` is its module (a socket) or its control. It does not give a socket's name, only the module: the label is the name the animator sees.
+
 ## 10. Decisions this reverses or amends
 
 No decision allows this yet. Signing it off records these:

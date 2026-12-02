@@ -75,6 +75,26 @@ class ControlSpace:
 
 
 @dataclasses.dataclass(frozen=True)
+class ConstraintDriver:
+    """One driver of a constraint. Built from getRigConstraints' JSON result."""
+
+    label: str             # the name the animator sees, and the name of its weight channel (space_<label>) on a multi-driver control
+    source: str            # the node that drives: the module of a socket driver, or the control of a control driver
+    kind: str              # "socket" or "control"
+    weight: float          # 0 to 1
+
+
+@dataclasses.dataclass(frozen=True)
+class ConstraintInfo:
+    """A rig's constraint. Built from getRigConstraints' JSON result."""
+
+    constraint: str        # the rigConstraint node
+    control: str           # the control it is on
+    type: str              # "Parent", "Orient", "Point", "Swing" or "Twist"
+    drivers: tuple[ConstraintDriver, ...]   # in order. The last one is the only one removeRigConstraintDriver removes
+
+
+@dataclasses.dataclass(frozen=True)
 class IkFkLimb:
     """A TwoBoneIk limb: the module, its controls, the settings control that holds `ikFkBlend`, and the
     blend now (0 is FK, 1 is IK, between is a blend). Pass `module` to `cmds.setRigIkFkBlend`."""
@@ -151,6 +171,20 @@ def find_control_space(control: str) -> ControlSpace | None:
         module=data["module"],
         weights=tuple(data["weights"]),
     )
+
+
+def get_rig_constraints(rig_root: str) -> list[ConstraintInfo]:
+    """Every constraint of a rig, with its drivers and their weights. Raises RuntimeError for a node that isn't a rig root."""
+    data = json.loads(cmds.getRigConstraints(rig_root))
+    return [
+        ConstraintInfo(
+            constraint=entry["constraint"],
+            control=entry["control"],
+            type=entry["type"],
+            drivers=tuple(ConstraintDriver(**driver) for driver in entry["drivers"]),
+        )
+        for entry in data["constraints"]
+    ]
 
 
 def get_rig_controls(
