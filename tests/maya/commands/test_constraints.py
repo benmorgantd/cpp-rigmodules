@@ -24,7 +24,7 @@ import maya.api.OpenMaya as om
 import rigmodules.constraint
 import rigmodules.query
 from rigtest import fixtures
-from rigtest.case import RigTestCase, rig_name
+from rigtest.case import CapturedWarnings, RigTestCase, rig_name
 from rigtest.jointclips import SolveTestCase
 
 
@@ -1035,6 +1035,25 @@ class SlotOverrideInverse(SolveTestCase):
         rest, posed_joints, controls = self.round_trip({"fkchain1_00_M_CTRL.rotateZ": 40, "fkchain2_00_M_CTRL.rotateZ": 25})
         self.assertJointsAt(posed_joints)
 
+    def test_a_control_driver_with_weight_is_warned_about(self):
+        with CapturedWarnings() as warnings:
+            self.round_trip({"fkchain1_00_M_CTRL.rotateZ": 40})
+        self.assertTrue(warnings.contain("has a control as a driver"), warnings.messages)
+
+
+class SlotOverrideInverseNoWeight(SolveTestCase):
+    """The control driver is created at weight 0: zeroRigControls returns a weight to its creation value, so setting it later would not hold."""
+
+    def setUp(self):
+        super().setUp()
+        self.build_standard("layout_rig", "layout_rig")
+        cmds.createRigConstraint(MID, driver=["layout_00_M_MOD.end", SLOT_DRIVER], label=["World", "Chain"], weight=[1.0, 0.0])
+
+    def test_a_control_driver_with_no_weight_is_not_warned_about(self):
+        with CapturedWarnings() as warnings:
+            self.round_trip({"fkchain1_00_M_CTRL.rotateZ": 40})
+        self.assertFalse(warnings.contain("has a control as a driver"), warnings.messages)
+
 
 CHILD_CTRL = rig_name("c_00_L_CTRL")
 CHILD_JNT = rig_name("c_00_M_JNT")
@@ -1146,6 +1165,7 @@ class TemplateSlotOverride(ConstraintTypeCase):
             (self.template([{"socket": "layout_00_M_MOD.end"}], targetControl=["Center", "nothing"]), "no module makes a control"),
             (self.template([{"socket": "fkchain_01_M_MOD.end"}]), "cannot drive its own control"),
             (self.template([{"socket": "layout_00_M_MOD.end", "weight": 1.5}]), "between 0 and 1"),
+            (self.template([{"socket": "layout_02_M_CTRL"}]), "module.socket"),
         ):
             with self.subTest(message=message):
                 cmds.file(new=True, force=True)

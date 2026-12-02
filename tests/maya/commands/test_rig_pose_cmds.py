@@ -253,6 +253,15 @@ class MirrorRigPose(PoseTestCase):
         cmds.mirrorRigPose(rig_root())
         self.assertEqual(cmds.getAttr(ARM_R + ".space_World"), 1)
 
+    def test_the_weights_of_a_driver_added_on_a_control_with_no_child_plug_copy(self):
+        for side in "LR":
+            cmds.createRigConstraint(rig_name("lowerArm_00_%s_CTRL" % side), driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"],
+                                     label=["World", "Spine"], weight=[1.0, 0.0])
+        set_values(FOREARM_L, space_World=0.3, space_Spine=0.6)
+        changed = cmds.mirrorRigPose(rig_root())
+        self.assertIn("rig:lowerArm_00_R_CTRL", changed)
+        self.assertEqual(values(FOREARM_R, ["space_World", "space_Spine"]), [0.3, 0.6])
+
     def test_a_channel_the_mirror_cannot_take_is_skipped(self):
         set_values(ARM_L, translateX=1, translateY=2)
         cmds.setAttr(ARM_R + ".translateX", lock=True)
