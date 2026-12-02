@@ -58,6 +58,10 @@ namespace RibbonMath
 		// default is the rest, so the bind pose is a polyline.
 		double cornerSoftness{ 0.0 };
 		double volumePreserve{ 0.0 };       // 0 to 1
+		// 0 to 1. 1 spreads the bind joints with the control polyline's length, so the ribbon stretches. 0 keeps each joint at its rest
+		// arc length along the live curve, and joints past the curve's end carry on along its end tangent. In between blends the two
+		// in the curve's parameter, so the joints keep their order.
+		double stretch{ 1.0 };
 		double scaleStart{ 1.0 };           // the volume profile: weights at the start, the middle and the end
 		double scaleMid{ 1.0 };
 		double scaleEnd{ 1.0 };
@@ -70,6 +74,7 @@ namespace RibbonMath
 		int bindCount{ 0 };
 		double knotU[MaxControls]{};        // each control's parameter: its share of the rest chord length
 		double bindU[MaxBindJoints]{};      // each bind joint's parameter: its rest position projected on the control polyline
+		double bindRestArc[MaxBindJoints]{}; // each bind joint's arc length along the rest detail curve from its start (what stretch 0 keeps)
 		double restLength{ 0.0 };           // the sum of the rest chords between neighbouring controls
 		Vec3 restUp;                        // the start's rest Y axis, made perpendicular to the rest tangent
 		Vec3 restTangent;                   // the start's rest X axis, flipped by chainSign so it runs down the chain
@@ -134,6 +139,10 @@ namespace RibbonMath
 		Mat4 bindOPM[MaxBindJoints];    // every bind joint's frame (the tweaker's offset parent matrix), scale and offset in
 		Mat4 fkOPM[MaxControls];        // every fk control's offset parent matrix (no local): the first at its rest, the others on the one before
 		Mat4 fkWorld[MaxControls];      // local * fkOPM
+		// How far the first and last bind joint sit from where a stretch of 1 puts them (zero at 1): the end and start sockets add it, so a
+		// child hung there follows the joint and not the control. Set by evaluate and evaluateEnds.
+		Vec3 startJointShift{};
+		Vec3 endJointShift{};
 	};
 
 	// Each fk control's parameter, its share of the fk rest chord length, for `fkCount` controls. False when two neighbours sit on each other.

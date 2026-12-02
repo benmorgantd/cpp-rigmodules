@@ -54,7 +54,7 @@
         "markup": ["Left", "armRibbonIK_03"]
       },
       "armSettings_00_L_CTRL": {
-        "keyable": ["visibility", "ikFkBlend", "stretch", "soft", "startTwist", "endTwist", "sineAmplitude", "sineFrequency", "sinePhase", "sineOrient", "sineStartFalloff", "sineEndFalloff", "volumePreserve", "scaleStart", "scaleMid", "scaleEnd", "bendSoftness"],
+        "keyable": ["visibility", "ikFkBlend", "stretch", "soft", "startTwist", "endTwist", "sineAmplitude", "sineFrequency", "sinePhase", "sineOrient", "sineStartFalloff", "sineEndFalloff", "volumePreserve", "scaleStart", "scaleMid", "scaleEnd", "bendSoftness", "ribbonStretch"],
         "markup": ["Left", "armSettings"]
       },
       "bind1_00_L_CTRL": {

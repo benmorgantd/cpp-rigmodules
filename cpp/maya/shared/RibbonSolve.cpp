@@ -72,6 +72,27 @@ namespace
 	}
 }
 
+namespace
+{
+	// The first and last ik control's socket: its world moved by how far the first and last bind joint sit from where the ribbon puts them
+	// at a stretch of 1, so a child hung on it follows the joint. The shift is in the solve's space, before the start's delta.
+	void setEndSockets(const RibbonMath::Setup& setup, const RibbonMath::Output& output, const MMatrix* mLocal, const MMatrix& mStartDelta, RibbonSolve::Result& outSolve)
+	{
+		const int last = setup.controlCount - 1;
+		const int controls[2]{ 0, last };
+		const VectorMath::Vec3 shifts[2]{ output.startJointShift, output.endJointShift };
+		for (int k = 0; k < 2; ++k)
+		{
+			const int j = controls[k];
+			MMatrix mShift = MMatrix::identity;
+			mShift[3][0] = shifts[k].x;
+			mShift[3][1] = shifts[k].y;
+			mShift[3][2] = shifts[k].z;
+			outSolve.mSocketWorld[j] = mLocal[j] * MathUtils::toMMatrix(output.controlOPM[j]) * mShift * mStartDelta;
+		}
+	}
+}
+
 bool RibbonSolve::isBlindSlot(unsigned int slot, unsigned int controlCount, unsigned int slotCount, unsigned int fkCount)
 {
 	return fkCount > 0 && (slot == 0 || slot + 1 == controlCount || (slot >= slotCount - fkCount && slot < slotCount));
@@ -96,12 +117,14 @@ void RibbonSolve::evaluateEnds(
 		outSolve.mControlOPM[j] = MathUtils::toMMatrix(output.controlOPM[j]) * mStartDelta;
 		outSolve.mWorld[j] = mLocal[j] * outSolve.mControlOPM[j];
 	}
+	setEndSockets(setup, output, mLocal, mStartDelta, outSolve);
 	const int fkFirst = controlCount + setup.bindCount;
 	for (int k = 0; k < setup.fkCount; ++k)
 	{
 		const unsigned int slot = static_cast<unsigned int>(fkFirst + k);
 		outSolve.mControlOPM[slot] = MathUtils::toMMatrix(output.fkOPM[k]) * mStartDelta;
 		outSolve.mWorld[slot] = mLocal[slot] * outSolve.mControlOPM[slot];
+		outSolve.mSocketWorld[slot] = outSolve.mWorld[slot];
 	}
 }
 
@@ -134,16 +157,23 @@ void RibbonSolve::evaluate(
 		const unsigned int slot = static_cast<unsigned int>(controlCount + i);
 		outSolve.mControlOPM[slot] = MathUtils::toMMatrix(output.bindOPM[i]) * mStartDelta;
 		outSolve.mWorld[slot] = mLocal[slot] * outSolve.mControlOPM[slot];
+		outSolve.mSocketWorld[slot] = outSolve.mWorld[slot];
+	}
+	for (int j = 0; j < controlCount; ++j)
+	{
+		outSolve.mSocketWorld[j] = outSolve.mWorld[j];
 	}
 	if (pAnchorWorld != nullptr)
 	{
-		return;
+		return;   // an anchored ribbon's ends are its anchors, so its controls keep their own sockets
 	}
+	setEndSockets(setup, output, mLocal, mStartDelta, outSolve);
 	for (int k = 0; k < setup.fkCount; ++k)
 	{
 		const unsigned int slot = static_cast<unsigned int>(fkFirst + k);
 		outSolve.mControlOPM[slot] = MathUtils::toMMatrix(output.fkOPM[k]) * mStartDelta;
 		outSolve.mWorld[slot] = mLocal[slot] * outSolve.mControlOPM[slot];
+		outSolve.mSocketWorld[slot] = outSolve.mWorld[slot];
 	}
 }
 
@@ -166,7 +196,8 @@ const std::array<RibbonSolve::ChannelSpec, RibbonChannel::Count>& RibbonSolve::c
 		ChannelSpec{ RigAttr::ScaleStart, 1.0, 0.0, 1.0, false, false },
 		ChannelSpec{ RigAttr::ScaleMid, 1.0, 0.0, 1.0, false, false },
 		ChannelSpec{ RigAttr::ScaleEnd, 1.0, 0.0, 1.0, false, false },
-		ChannelSpec{ RigAttr::BendSoftness, 0.0, 0.0, 1.0, false, false }
+		ChannelSpec{ RigAttr::BendSoftness, 0.0, 0.0, 1.0, false, false },
+		ChannelSpec{ RigAttr::RibbonStretch, 1.0, 0.0, 1.0, false, false }
 	};
 	return specs;
 }
@@ -248,6 +279,7 @@ RibbonMath::Params RibbonSolve::paramsFromChannels(const double* values)
 	params.scaleMid = values[RibbonChannel::ScaleMid];
 	params.scaleEnd = values[RibbonChannel::ScaleEnd];
 	params.cornerSoftness = values[RibbonChannel::BendSoftness];
+	params.stretch = values[RibbonChannel::Stretch];
 	return params;
 }
 
@@ -263,7 +295,7 @@ MStatus RibbonSolve::createRestAttributes(const RestAttrs& attrs)
 	CHECK_MSTATUS_AND_RETURN_IT(MPxNode::addAttribute(attrs.ikControlCount));
 
 	for (const auto& [pAttr, name] : { std::pair<MObject*, const char*>{ &attrs.knotU, RigAttr::KnotU }, { &attrs.bindU, RigAttr::BindU },
-		{ &attrs.fkRollRest, RigAttr::FkRollRest }, { &attrs.fkRollRestIn, RigAttr::FkRollRestIn } })
+		{ &attrs.fkRollRest, RigAttr::FkRollRest }, { &attrs.fkRollRestIn, RigAttr::FkRollRestIn }, { &attrs.bindRestArc, RigAttr::BindRestArc } })
 	{
 		*pAttr = nAttr.create(name, name, MFnNumericData::kDouble, 0.0, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -327,6 +359,8 @@ void RibbonSolve::readSetup(MDataBlock& data, const RestAttrs& attrs, int contro
 	MStatus bindOffsetStatus;
 	MArrayDataHandle hKnotU = data.inputArrayValue(attrs.knotU, &knotStatus);
 	MArrayDataHandle hBindU = data.inputArrayValue(attrs.bindU, &bindUStatus);
+	MStatus bindArcStatus;
+	MArrayDataHandle hBindArc = data.inputArrayValue(attrs.bindRestArc, &bindArcStatus);
 	MArrayDataHandle hIkOffset = data.inputArrayValue(attrs.ikRestOffset, &ikOffsetStatus);
 	MArrayDataHandle hBindOffset = data.inputArrayValue(attrs.bindRestOffset, &bindOffsetStatus);
 	for (int j = 0; j < controlCount; ++j)
@@ -345,6 +379,10 @@ void RibbonSolve::readSetup(MDataBlock& data, const RestAttrs& attrs, int contro
 		if (bindUStatus && hBindU.jumpToElement(i))
 		{
 			setup.bindU[i] = hBindU.inputValue().asDouble();
+		}
+		if (bindArcStatus && hBindArc.jumpToElement(i))
+		{
+			setup.bindRestArc[i] = hBindArc.inputValue().asDouble();
 		}
 		if (bindOffsetStatus && hBindOffset.jumpToElement(i))
 		{
@@ -401,6 +439,7 @@ void RibbonSolve::writeRestData(const MObject& oModule, const RestAttrs& attrs, 
 	for (int i = 0; i < setup.bindCount; ++i)
 	{
 		dagMod.newPlugValueDouble(MPlug(oModule, attrs.bindU).elementByLogicalIndex(i), setup.bindU[i]);
+		dagMod.newPlugValueDouble(MPlug(oModule, attrs.bindRestArc).elementByLogicalIndex(i), setup.bindRestArc[i]);
 		MPlug pOffset = MPlug(oModule, attrs.bindRestOffset).elementByLogicalIndex(i);
 		DagUtils::setMatrixPlug(pOffset, MathUtils::toMMatrix(setup.bindOffset[i]), dagMod);
 	}

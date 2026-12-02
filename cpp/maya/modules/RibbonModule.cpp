@@ -41,6 +41,7 @@ MObject RibbonModuleNode::aIkControlCount;
 MObject RibbonModuleNode::aFkControlCount;
 MObject RibbonModuleNode::aKnotU;
 MObject RibbonModuleNode::aBindU;
+MObject RibbonModuleNode::aBindRestArc;
 MObject RibbonModuleNode::aRestLength;
 MObject RibbonModuleNode::aChainSign;
 MObject RibbonModuleNode::aRestUp;
@@ -163,7 +164,7 @@ namespace
 
 RibbonSolve::RestAttrs RibbonModuleNode::restAttrs()
 {
-	return { aIkControlCount, aKnotU, aBindU, aRestLength, aChainSign, aRestUp, aRestTangent, aIkRestOffset, aBindRestOffset, aFkRollRest, aFkRollRestIn, aFkRollShare };
+	return { aIkControlCount, aKnotU, aBindU, aRestLength, aChainSign, aRestUp, aRestTangent, aIkRestOffset, aBindRestOffset, aFkRollRest, aFkRollRestIn, aFkRollShare, aBindRestArc };
 }
 
 RibbonModuleNode::RibbonModuleNode()
@@ -276,7 +277,7 @@ MStatus RibbonModuleNode::initialize()
 	// AFFECTS RELATIONSHIPS
 	declareStandardAffects();
 	std::vector<MObject> settings(aChannels.begin(), aChannels.end());
-	settings.insert(settings.end(), { aIkControlCount, aFkControlCount, aKnotU, aBindU, aRestLength, aChainSign, aRestUp, aRestTangent, aIkRestOffset, aBindRestOffset, aFkRollRest, aFkRollRestIn, aFkRollShare,
+	settings.insert(settings.end(), { aIkControlCount, aFkControlCount, aKnotU, aBindU, aRestLength, aChainSign, aRestUp, aRestTangent, aIkRestOffset, aBindRestOffset, aFkRollRest, aFkRollRestIn, aFkRollShare, aBindRestArc,
 		aAnchorRest, aStartAnchorRotation, aEndAnchorRotation });
 	for (const MObject& oInput : settings)
 	{
@@ -377,7 +378,7 @@ MStatus RibbonModuleNode::computeBlindSockets(const MPlug& plug, MDataBlock& dat
 	{
 		if (RibbonSolve::isBlindSlot(slot, static_cast<unsigned int>(inputs.controlCount), inputs.slotCount, static_cast<unsigned int>(inputs.fkCount)))
 		{
-			writeOutputMatrix(hSocket, slot, solve.mWorld[slot]);
+			writeOutputMatrix(hSocket, slot, solve.mSocketWorld[slot]);
 		}
 	}
 	commitOutput(data, plug.node(), aBlindSocketMatrix, hSocket);
@@ -444,7 +445,7 @@ MStatus RibbonModuleNode::compute(const MPlug& plug, MDataBlock& data)
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	for (unsigned int slot = 0; slot < slotCount; ++slot)
 	{
-		writeSolvedSlot(outputs, slot, solve.mControlOPM[slot], solve.mWorld[slot]);   // every slot has a socket element
+		writeSolvedSlot(outputs, slot, solve.mControlOPM[slot], solve.mSocketWorld[slot]);   // every slot has a socket element
 	}
 	commitSolvedOutputs(data, plug, aJointOPM, outputs);
 	return MStatus::kSuccess;
@@ -714,7 +715,7 @@ ModuleInverseResult RibbonModuleNode::inverse(const ModuleInverseContext& contex
 	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, pFollow, pIkStart);
 	for (unsigned int slot = 0; slot < slotCount; ++slot)
 	{
-		result.socketWorld[slot] = solve.mWorld[slot];
+		result.socketWorld[slot] = solve.mSocketWorld[slot];
 	}
 
 	result.solved = hasEveryBindJoint;

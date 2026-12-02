@@ -21,6 +21,8 @@ namespace RibbonMath
 		constexpr double kControlTangentBlend{ 0.5 };
 		// Two control parameters closer than this are the same place on the curve.
 		constexpr double kKnotTolerance{ 1.0e-6 };
+		// An arc length past the curve's end by less than this share of its length is the end: float error, not overshoot.
+		constexpr double kArcTolerance{ 1.0e-9 };
 
 		using VectorMath::add;
 		using VectorMath::anyPerpendicular;
@@ -150,6 +152,72 @@ namespace RibbonMath
 				normal = normalized(sub(normal, scale(tangent, dot(normal, tangent))), normal);
 				table.n[i] = normal;
 			}
+		}
+
+		// The curve's length so far at SegmentSamples steps in every segment (a corner is a segment end, so the table sees it). The stretch
+		// blend reads it both ways: the arc length at a parameter, and the parameter at an arc length.
+		struct ArcTable
+		{
+			int count{ 0 };
+			double u[(MaxControls - 1) * SegmentSamples + 1]{};
+			double s[(MaxControls - 1) * SegmentSamples + 1]{};
+		};
+
+		void buildArcTable(const Spline& spline, ArcTable& table)
+		{
+			Vec3 previous;
+			Vec3 pos;
+			Vec3 d;
+			evalSegment(spline, 0, 0.0, previous, d);
+			table.u[0] = spline.u[0];
+			table.s[0] = 0.0;
+			int n = 1;
+			for (int k = 0; k + 1 < spline.count; ++k)
+			{
+				for (int i = 1; i <= SegmentSamples; ++i)
+				{
+					const double t = static_cast<double>(i) / SegmentSamples;
+					evalSegment(spline, k, t, pos, d);
+					table.u[n] = i == SegmentSamples ? spline.u[k + 1] : spline.u[k] + (spline.u[k + 1] - spline.u[k]) * t;
+					table.s[n] = table.s[n - 1] + length(sub(pos, previous));
+					previous = pos;
+					++n;
+				}
+			}
+			table.count = n;
+		}
+
+		double arcAt(const ArcTable& table, double u)
+		{
+			int i = 0;
+			while (i < table.count - 2 && u > table.u[i + 1])
+			{
+				++i;
+			}
+			return table.s[i] + (table.s[i + 1] - table.s[i]) * clamp01((u - table.u[i]) / (table.u[i + 1] - table.u[i]));
+		}
+
+		// The parameter at an arc length. Past the curve's end it is the end's parameter, and outExcess is how far past in distance.
+		double uAtArc(const ArcTable& table, double arc, double& outExcess)
+		{
+			outExcess = 0.0;
+			const double total = table.s[table.count - 1];
+			if (arc >= total)
+			{
+				outExcess = arc - total;
+				return table.u[table.count - 1];
+			}
+			int i = 0;
+			while (i < table.count - 2 && arc > table.s[i + 1])
+			{
+				++i;
+			}
+			const double ds = table.s[i + 1] - table.s[i];
+			if (ds < 1.0e-12)
+			{
+				return table.u[i];
+			}
+			return table.u[i] + (table.u[i + 1] - table.u[i]) * clamp01((arc - table.s[i]) / ds);
 		}
 
 		// The frame at t across segment k of a split spline: its tangent and the carried normal.
@@ -689,7 +757,9 @@ namespace RibbonMath
 			detail.lengthRatio = std::min(kMaxLengthRatio, std::max(kMinLengthRatio, liveLength / setup.restLength));
 		}
 
-		Mat4 bindFrame(const Detail& detail, double u)
+		// The bind joint's frame at u. `extra` moves it on along the tangent there: a stretch below 1 keeps joints the curve is too short
+		// to hold running on past its end, as an ik spline does, and the cubic would curve away if it were asked for a parameter beyond 1.
+		Mat4 bindFrame(const Detail& detail, double u, double extra = 0.0)
 		{
 			const double uA = u - kTangentStep;
 			const double uB = u + kTangentStep;
@@ -709,7 +779,50 @@ namespace RibbonMath
 
 			const Vec3 axes = detail.scaleAt(u);
 			const double crossScale = detail.crossScaleAt(u);
-			return makeFrame(scale(tangent, axes.x), scale(y, axes.y * crossScale), scale(z, axes.z * crossScale), p);
+			return makeFrame(scale(tangent, axes.x), scale(y, axes.y * crossScale), scale(z, axes.z * crossScale), extra > 0.0 ? add(p, scale(tangent, extra)) : p);
+		}
+
+		// Everything but the bind joints: the end and interior controls and the detail curve. Setup uses it to read the rest curve.
+		void evaluateCore(const Setup& setup, const Params& params, const Input& input, Output& output, Detail& detail)
+		{
+			Base base;
+			evaluateEndControls(setup, params, input, output, base);
+			const int last = setup.controlCount - 1;
+			const double startMotionTwist = ikStartTwist(input, output.controlWorld[0]);
+			const double endFollowTwist = followTwist(input, output.controlWorld[last], input.endOPM);
+			const EndTwists twists = endTwists(params, input, setup.controlCount, startMotionTwist, endFollowTwist);
+			evaluateInteriorControls(setup, input, twists, output, base);
+			makeDetail(setup, params, input, twists, output, base, detail);
+		}
+
+		// Where bind joint i sits on the live curve for a stretch below 1: its parameter, and how far it runs on past the curve's end.
+		void stretchedPlacement(const ArcTable& arc, const Setup& setup, double stretch, int i, double& outU, double& outExtra)
+		{
+			outU = setup.bindU[i];
+			outExtra = 0.0;
+			const double total = arc.s[arc.count - 1];
+			if (total < kMinChord)
+			{
+				return;
+			}
+			double excess;
+			const double uFixed = uAtArc(arc, setup.bindRestArc[i], excess);
+			outU = uFixed + stretch * (setup.bindU[i] - uFixed);
+			outExtra = excess <= kArcTolerance * total ? 0.0 : (1.0 - stretch) * excess;
+		}
+
+		// The first and last bind joint's displacement from where a stretch of 1 puts them, which the end sockets follow.
+		void jointShifts(const Detail& detail, const ArcTable& arc, const Setup& setup, double stretch, Output& output)
+		{
+			const int joints[2]{ 0, setup.bindCount - 1 };
+			Vec3* const shifts[2]{ &output.startJointShift, &output.endJointShift };
+			for (int k = 0; k < 2; ++k)
+			{
+				double u;
+				double extra;
+				stretchedPlacement(arc, setup, stretch, joints[k], u, extra);
+				*shifts[k] = sub(origin(bindFrame(detail, u, extra)), origin(bindFrame(detail, setup.bindU[joints[k]])));
+			}
 		}
 	}
 
@@ -975,10 +1088,14 @@ namespace RibbonMath
 			}
 
 			Output output;
-			evaluate(setup, defaults, input, output);
+			Detail detail;
+			evaluateCore(setup, defaults, input, output, detail);
+			ArcTable arc;
+			buildArcTable(detail.spline, arc);
 			for (int i = 0; i < bindCount; ++i)
 			{
-				setup.bindOffset[i] = multiply(bindRest[i], inverseRigid(output.bindOPM[i]));
+				setup.bindOffset[i] = multiply(bindRest[i], inverseRigid(bindFrame(detail, setup.bindU[i])));
+				setup.bindRestArc[i] = arcAt(arc, setup.bindU[i]);
 			}
 
 			outSetup = setup;
@@ -1062,23 +1179,51 @@ namespace RibbonMath
 	{
 		Base base;
 		evaluateEndControls(setup, params, input, output, base);
+
+		// Below a stretch of 1 the end joints leave the end controls, so the sockets need the curve. It is built here without the end
+		// follow (the input is the caller's, and the blind array passes none), which only the twist of the interior controls would notice.
+		const double stretch = clamp01(params.stretch);
+		if (stretch < 1.0 && setup.bindCount > 0)
+		{
+			Output full;
+			Detail detail;
+			evaluateCore(setup, params, input, full, detail);
+			ArcTable arc;
+			buildArcTable(detail.spline, arc);
+			jointShifts(detail, arc, setup, stretch, output);
+		}
 	}
 
 	void evaluate(const Setup& setup, const Params& params, const Input& input, Output& output)
 	{
-		Base base;
-		evaluateEndControls(setup, params, input, output, base);
-		const int last = setup.controlCount - 1;
-		const double startMotionTwist = ikStartTwist(input, output.controlWorld[0]);
-		const double endFollowTwist = followTwist(input, output.controlWorld[last], input.endOPM);
-		const EndTwists twists = endTwists(params, input, setup.controlCount, startMotionTwist, endFollowTwist);
-		evaluateInteriorControls(setup, input, twists, output, base);
-
 		Detail detail;
-		makeDetail(setup, params, input, twists, output, base, detail);
+		evaluateCore(setup, params, input, output, detail);
+
+		const double stretch = clamp01(params.stretch);
+		if (stretch >= 1.0)
+		{
+			for (int i = 0; i < setup.bindCount; ++i)
+			{
+				output.bindOPM[i] = multiply(setup.bindOffset[i], bindFrame(detail, setup.bindU[i]));
+			}
+			return;
+		}
+
+		// Each joint moves from where the control polyline's share puts it toward its rest arc length along this curve. The blend is in
+		// the parameter so the joints keep their order, and the volume follows the same blend so a ribbon that keeps its length does not squash.
+		ArcTable arc;
+		buildArcTable(detail.spline, arc);
+		detail.lengthRatio = 1.0 + stretch * (detail.lengthRatio - 1.0);
 		for (int i = 0; i < setup.bindCount; ++i)
 		{
-			output.bindOPM[i] = multiply(setup.bindOffset[i], bindFrame(detail, setup.bindU[i]));
+			double u;
+			double extra;
+			stretchedPlacement(arc, setup, stretch, i, u, extra);
+			output.bindOPM[i] = multiply(setup.bindOffset[i], bindFrame(detail, u, extra));
+		}
+		if (setup.bindCount > 0)
+		{
+			jointShifts(detail, arc, setup, stretch, output);
 		}
 	}
 }

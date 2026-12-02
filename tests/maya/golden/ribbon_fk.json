@@ -61,7 +61,7 @@
         "markup": ["Center", "tailFK_02"]
       },
       "tailIK_00_M_CTRL": {
-        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ", "startTwist", "endTwist", "sineAmplitude", "sineFrequency", "sinePhase", "sineOrient", "sineStartFalloff", "sineEndFalloff", "startAimBlend", "endAimBlend", "bendRoundness", "volumePreserve", "scaleStart", "scaleMid", "scaleEnd"],
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ", "startTwist", "endTwist", "sineAmplitude", "sineFrequency", "sinePhase", "sineOrient", "sineStartFalloff", "sineEndFalloff", "startAimBlend", "endAimBlend", "bendRoundness", "volumePreserve", "scaleStart", "scaleMid", "scaleEnd", "ribbonStretch"],
         "markup": ["Center", "tailIK_00"]
       },
       "tailIK_01_M_CTRL": {

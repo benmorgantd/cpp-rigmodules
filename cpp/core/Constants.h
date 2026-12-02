@@ -371,6 +371,8 @@ namespace RigAttr
 	inline constexpr const char* ScaleStart{ "scaleStart" };
 	inline constexpr const char* ScaleMid{ "scaleMid" };
 	inline constexpr const char* ScaleEnd{ "scaleEnd" };
+	// Not "stretch": an anchored ribbon's channels go on the TwoBoneIk's settings control, which has a stretch of its own.
+	inline constexpr const char* RibbonStretch{ "ribbonStretch" };   // 0 to 1: 1 spreads the joints with the length, 0 keeps their rest spacing
 
 	// Ribbon rest data, stored at build and never changed. The module reads these and the controls' rests: nothing else
 	// describes the rest pose.
@@ -384,6 +386,7 @@ namespace RigAttr
 	inline constexpr const char* ChainSign{ "chainSign" };   // +1 when the controls' X axes run down the chain, -1 when they point back
 	inline constexpr const char* IkRestOffset{ "ikRestOffset" };
 	inline constexpr const char* BindRestOffset{ "bindRestOffset" };
+	inline constexpr const char* BindRestArc{ "bindRestArc" };   // each bind joint's arc length along the rest curve, what ribbonStretch 0 keeps
 	// The fk chain's rest roll about the curve, one per fk control, stored so no evaluation rebuilds the rest curve to measure it.
 	inline constexpr const char* FkRollRest{ "fkRollRest" };
 	inline constexpr const char* FkRollRestIn{ "fkRollRestIn" };

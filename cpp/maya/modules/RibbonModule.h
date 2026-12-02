@@ -106,6 +106,7 @@ public:
 	static MObject aFkControlCount;
 	static MObject aKnotU;           // double array, one per ik control
 	static MObject aBindU;           // double array, one per bind joint
+	static MObject aBindRestArc;     // double array, one per bind joint
 	static MObject aRestLength;
 	static MObject aChainSign;       // +1 or -1: whether the controls' X axes run down the chain (RibbonMath::Setup::chainSign)
 	static MObject aRestUp;

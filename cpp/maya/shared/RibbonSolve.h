@@ -32,7 +32,9 @@ namespace RibbonChannel
 	inline constexpr unsigned int ScaleEnd{ 14 };
 	// The anchored form's only (D80): how round the corner at the mid anchor is. A plain ribbon has no corner and no such channel.
 	inline constexpr unsigned int BendSoftness{ 15 };
-	inline constexpr unsigned int Count{ 16 };
+	// Both forms have this one. The template-facing name is ribbonStretch, since the anchored form's host control (the TwoBoneIk's settings) already has a stretch.
+	inline constexpr unsigned int Stretch{ 16 };
+	inline constexpr unsigned int Count{ 17 };
 }
 
 // What an anchored ribbon's curve takes from its start and end anchors (D80, design/limb-split.md section 3.3), stored on the node as a short.
@@ -61,6 +63,9 @@ namespace RibbonSolve
 	{
 		MMatrix mControlOPM[MaxSlots];   // rest carried by the parent's motion (the ik controls on the curve), no local
 		MMatrix mWorld[MaxSlots];        // local * controlOPM
+		// What a slot's socket carries: mWorld, except the first and last ik control of a plain or fkStyle ribbon, whose sockets follow the
+		// first and last bind joint (the control's own world moved by how far the joint is from it when the ribbon does not stretch).
+		MMatrix mSocketWorld[MaxSlots];
 	};
 
 	// The end follow's input (an fkStyle ribbon with its endFollow plug wired): the followed socket's world now and at rest.
@@ -159,6 +164,7 @@ namespace RibbonSolve
 		MObject& fkRollRest;     // double array, one per fk control: RibbonMath::Setup::fkRollRest
 		MObject& fkRollRestIn;   // double array, one per fk control: RibbonMath::Setup::fkRollRestIn
 		MObject& fkRollShare;    // double array, one per ik control, default 1: RibbonMath::Setup::fkRollShare (the template's twistRamp)
+		MObject& bindRestArc;    // double array, one per bind joint: RibbonMath::Setup::bindRestArc
 	};
 
 	// Creates and adds the rest attributes to the node being initialized (MPxNode::addAttribute).
