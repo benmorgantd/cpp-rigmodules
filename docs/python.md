@@ -2,7 +2,7 @@
 
 `python/rigmodules` is a small Python package that wraps the plugin's commands. Pipeline tools, such as mayadev's asset tools, reach a built rig only through it, never by walking its nodes or parsing names.
 
-It imports no Qt and no pipeline code, and reads no environment variables or asset paths, so it works in a bare mayapy with only the plugin loaded.
+It imports no Qt and no pipeline code, and reads no environment variables or asset paths, so it works in a bare mayapy with only the plugin loaded. The one exception is `rigmodules.mocap`, which imports no Maya and calls no command.
 
 ## Install
 
@@ -338,7 +338,7 @@ cmds.poseRigFromJointPose("solomon_default:rigRootModule1", jointPose="C:/tmp/bi
 cmds.animateRigFromJointClip("solomon_default:rigRootModule1", jointClip="C:/tmp/run_jog1.jointclip.json")
 ```
 
-The rotation of every joint the map drives is the source's world rotation since its rest, turned by a stored per joint match of the rig's bone to the source's at rest. The rig keeps its own bone lengths, joint axes, markup and rest, and only the root travels, scaled by the ratio of the two skeletons' heights. So a take's first frame, the rig's proportions and its joint orientations don't matter, and the feet slide where proportions differ. Fingers, thumbs and the forearm's twist aren't driven yet: those joints stay at their rest locals, which is also why the clip holds every joint of the rig.
+The rotation of every joint the map drives is the source's world rotation since its rest, turned by a stored per joint match of the rig's bone to the source's at rest. The rig keeps its own bone lengths, joint axes, markup and rest, and only the root travels, scaled by the ratio of the two skeletons' heights. So a take's first frame, the rig's proportions and its joint orientations don't matter, and the feet slide where proportions differ. On the solomon rig the spine, arms, hands and neck restore exactly, but the legs are off on some frames (a swing leg near full reach: knee and ankle up to about 20 cm), and the cause isn't found yet (`design/mocap-retarget.md`, section 5). Fingers, thumbs and the forearm's twist aren't driven yet: those joints stay at their rest locals, which is also why the clip holds every joint of the rig.
 
 | Function | Does |
 |---|---|
@@ -352,7 +352,7 @@ The rotation of every joint the map drives is the source's world rotation since 
 | `retarget.get_bind_pose_clip(skeleton, retarget_map, profile, start_frame=1, include_unmapped=True, frame_rate=30.0)` | The one pose clip of the rig in the source's bind pose |
 | `retarget.write_joint_clip`, `write_profile`, `read_profile` | The files. A failed write keeps the old one |
 
-The retarget map is JSON: `{"formatVersion": 1, "name": "cmu_asf", "joints": [{"source": "lhumerus", "targets": [{"markup": ["Left", "shoulder_00"], "share": 1.0, "aim": ["Left", "elbow_00"]}]}]}`. `share` (above 0, at most 1, default 1) is the part of the source's rotation the rig joint takes, and `aim` (default: the joint's farthest child) is the rig joint its bone points at when the bind pose is matched. The profile is JSON too: `{"formatVersion": 1, "source": "cmu_asf", "scale": 0.978, "alignment": [0, 0, 0, 1], "match": {"Left/hip_00": [x, y, z, w]}}`, a quaternion per mapped joint. The example above isn't run by the suite (it needs a rig built from your asset), `tests/maya/concepts/test_mocap.py` covers the functions it calls.
+The retarget map is JSON: `{"formatVersion": 1, "name": "cmu_asf", "joints": [{"source": "lhumerus", "targets": [{"markup": ["Left", "shoulder_00"], "share": 1.0, "aim": ["Left", "elbow_00"]}]}]}`. `share` (above 0, at most 1, default 1) is the part of the source's rotation the rig joint takes, and `aim` (default: the joint's farthest child) is the rig joint its bone points at when the bind pose is matched. The profile is JSON too: `{"formatVersion": 1, "source": "cmu_asf", "scale": 0.978, "alignment": [0, 0, 0, 1], "match": {"Left/hip_00": [x, y, z, w]}}`, a quaternion per mapped joint. The suite runs the `retarget_cmu` call above on the test fixtures (`test_docs_examples.py`); the two `cmds` calls need a rig built from your asset and aren't run. `tests/maya/concepts/test_mocap.py` covers the functions.
 
 A new source format adds a reader that returns a `SourceMotion` (`asfamc.read_cmu` is the model) and calls the rest. A source joint can drive several rig joints (`share`), as CMU's three spine joints drive the standard skeleton's seven.
 

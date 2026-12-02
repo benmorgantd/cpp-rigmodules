@@ -308,6 +308,34 @@ class JointClipDocExample(RigTestCase):
         self.assertIsInstance(changed, list)
 
 
+class MocapDocExample(RigTestCase):
+    """The retarget_cmu call in docs/python.md, run on the fixtures with its paths swapped for the fixtures' and a temp folder."""
+
+    def test_the_retarget_example_runs_and_writes_its_files(self):
+        import ast
+        import rigmodules.mocap.files
+
+        block = doc_code_block(PYTHON_DOC, "## rigmodules.mocap", "python")
+        call = next(node.value for node in ast.parse(block).body
+                    if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
+                    and node.value.func.attr == "retarget_cmu")
+        mocap = os.path.join(config.FIXTURES_DIR, "mocap")
+        out = os.path.join(config.WORK_DIR, "doc_mocap")
+        os.makedirs(out, exist_ok=True)
+        paths = {"clip": os.path.join(out, "clip.jointclip.json"), "bind": os.path.join(out, "bind.jointclip.json"),
+                 "profile": os.path.join(out, "profile.retarget.json")}
+        positional = [os.path.join(mocap, "skeleton1.asf"), os.path.join(mocap, "run_jog1.amc"),
+                      os.path.join(mocap, "solomon_skeleton.json"), paths["clip"]]
+        keywords = {keyword.arg: ast.literal_eval(keyword.value) for keyword in call.keywords}
+        keywords["profile_path"] = paths["profile"]
+        keywords["bind_pose_path"] = paths["bind"]
+        self.assertEqual(len(call.args), 4)
+        profile = rigmodules.mocap.files.retarget_cmu(*positional, **keywords)
+        self.assertTrue(profile.match)
+        for path in paths.values():
+            self.assertTrue(os.path.isfile(path), path)
+
+
 class FbxDocExample(RigTestCase):
     """The FBX and bone map sections of docs/python.md name what exists, and their examples run."""
 
