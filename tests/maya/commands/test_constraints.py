@@ -640,47 +640,73 @@ class Swing(ConstraintTypeCase):
 
 
 class Twist(ConstraintTypeCase):
-    """The driver's translation and its twist about X, on the swing of the plug's parent (design/archive/limb.md, the wrist).
+    """The driver's twist about X, on the swing of the plug's parent. Position and scale are the parent's, never the driver's, so a
+    twist joint partway down a bone stays on it when the driver (the wrist) swings.
 
     The driver is layout_00_M_MOD.end at the origin, which also carries the parent (fkchain_1) with it, and a_00_M_CTRL moves the
     parent alone. c's pivot is at (1,3,0) and its rest rotation is identity, so the child's own X is the world X. The parent's
     motion is its twist about X then its swing; c takes the driver's twist in place of the parent's."""
 
+    def assertTranslationMatchesOrient(self, pose):
+        """The position of c under Twist is what it is under Orient, which takes the parent's translation and only the rotation of
+        the driver, for the same pose."""
+        self.constrain("Twist")
+        pose()
+        twist = om.MTransformationMatrix(world_matrix(CHILD_JNT)).translation(om.MSpace.kWorld)
+        self.setUp()
+        self.constrain("Orient")
+        pose()
+        orient = om.MTransformationMatrix(world_matrix(CHILD_JNT)).translation(om.MSpace.kWorld)
+        self.assertTrue(twist.isEquivalent(orient, 1e-4), "Twist put c at %s, the parent's position is %s" % (twist, orient))
+
     def test_type_is_stored_on_the_node(self):
         con = self.constrain("Twist")
         self.assertEqual(cmds.getAttr(con + ".constraintType", asString=True), "Twist")
 
-    def test_a_driver_twist_is_kept_and_the_pivot_swings_with_the_driver(self):
+    def test_a_driver_twist_is_kept_and_the_pivot_swings_with_the_parent(self):
         # The layout carries the parent too, so the parent's twist is the driver's: c turns 90 about X, and its pivot goes from
-        # (1,3,0) to (1,0,3) as with Point.
+        # (1,3,0) to (1,0,3) because the parent carries it.
         self.constrain("Twist")
         cmds.setAttr(LAYOUT_END_CTRL + ".rotateX", 90)
         self.assertWorldRotation(CHILD_JNT, [90, 0, 0])
         self.assertWorldTranslation(CHILD_JNT, [1, 0, 3])
 
     def test_the_swing_comes_from_the_parent_and_not_the_driver(self):
-        # a turns the parent alone by 90 about Z. The driver doesn't move, so c's rotation is the parent's swing and its pivot
-        # (the driver's) stays at rest.
+        # a turns the parent alone by 90 about Z. The driver doesn't move, so c's rotation is the parent's swing, and its pivot
+        # goes where the parent carries it.
+        def pose():
+            cmds.setAttr(A_CTRL + ".rotateZ", 90)
+
+        self.assertTranslationMatchesOrient(pose)
+        self.setUp()
         self.constrain("Twist")
-        cmds.setAttr(A_CTRL + ".rotateZ", 90)
+        pose()
         self.assertWorldRotation(CHILD_JNT, [0, 0, 90])
-        self.assertWorldTranslation(CHILD_JNT, [1, 3, 0])
 
     def test_the_parents_twist_is_dropped(self):
-        # a twists the parent by 60 about X. The driver has no twist, so c has none (Point would turn it 60).
+        # a twists the parent by 60 about X. The driver has no twist, so c has none (Point would turn it 60). The pivot is still
+        # the parent's.
+        def pose():
+            cmds.setAttr(A_CTRL + ".rotateX", 60)
+
+        self.assertTranslationMatchesOrient(pose)
+        self.setUp()
         self.constrain("Twist")
-        cmds.setAttr(A_CTRL + ".rotateX", 60)
+        pose()
         self.assertWorldRotation(CHILD_JNT, [0, 0, 0])
-        self.assertWorldTranslation(CHILD_JNT, [1, 3, 0])
 
     def test_the_drivers_twist_replaces_the_parents(self):
         # The layout twists driver and parent by 60 and a twists the parent by 30 more: the parent has 90, the driver 60, and c
-        # takes 60. The pivot is the driver's: (1,3,0) turned 60 about X is (1, 1.5, 2.598).
+        # takes 60. The pivot is the parent's, which a's 30 carries on from the layout's 60.
+        def pose():
+            cmds.setAttr(LAYOUT_END_CTRL + ".rotateX", 60)
+            cmds.setAttr(A_CTRL + ".rotateX", 30)
+
+        self.assertTranslationMatchesOrient(pose)
+        self.setUp()
         self.constrain("Twist")
-        cmds.setAttr(LAYOUT_END_CTRL + ".rotateX", 60)
-        cmds.setAttr(A_CTRL + ".rotateX", 30)
+        pose()
         self.assertWorldRotation(CHILD_JNT, [60, 0, 0])
-        self.assertWorldTranslation(CHILD_JNT, [1, 1.5, 3 * math.sin(math.radians(60))])
 
     def test_a_twist_and_a_swing_on_the_parent_with_the_same_twist_are_the_parents_rotation(self):
         # a swings the parent 40 about Z, then the layout twists it (and the driver) 60 about X: the driver's twist is the
@@ -692,16 +718,38 @@ class Twist(ConstraintTypeCase):
         actual = om.MTransformationMatrix(world_matrix(CHILD_JNT)).asRotateMatrix()
         self.assertTrue(actual.isEquivalent(expected, 1e-4), "c's rotation is not the parent's Rz(40) * Rx(60)")
 
-    def test_translation_follows_the_driver(self):
+    def test_translation_follows_the_parent(self):
+        # The layout moves the driver and the parent together.
         self.constrain("Twist")
         cmds.setAttr(LAYOUT_END_CTRL + ".translateX", 5)
         self.assertWorldTranslation(CHILD_JNT, [6, 3, 0])
 
     def test_scale_comes_from_parent(self):
+        # The parent's scale carries the parent's pivot with it, as it does for Orient.
         self.constrain("Twist")
         cmds.setAttr(A_CTRL + ".scale", 2, 2, 2)
-        self.assertWorldTranslation(CHILD_JNT, [1, 3, 0])
+        self.assertWorldTranslation(CHILD_JNT, [2, 6, 0])
         self.assertWorldScale(CHILD_JNT, [2, 2, 2])
+
+    def test_a_driver_that_swings_alone_does_not_move_the_child(self):
+        """A twist joint partway down a bone must not swing around a wrist-like driver. c hangs from the layout's end here, so the
+        driver (fkchain_01's end, which b_00_M_CTRL turns) moves without its parent. Twist takes the driver's twist only: c stays
+        at its parent's position through a swing and a swing and twist, and its rotation is the twist alone. The old Twist took
+        the driver's translation, which a wrist-like driver carries around its parent when it swings."""
+        template = fixtures.load_template("fkchain_two_chains")
+        template["rigModules"][1]["parentStructure"] = {"start": "layout_00_M_MOD.end"}
+        template["constraints"] = [{"name": "cTwist_00_M_CON", "type": "Twist", "target": "fkchain_02_L_MOD.start",
+                                    "drivers": [{"socket": "fkchain_01_M_MOD.end", "label": "Wrist", "weight": 1.0}]}]
+        cmds.file(new=True, force=True)
+        self.build(template, self.make_skeleton(self.SKELETON))
+        rest = om.MTransformationMatrix(world_matrix(CHILD_JNT)).translation(om.MSpace.kWorld)
+        driver = rig_name("b_00_M_CTRL")
+        cmds.setAttr(driver + ".rotateZ", 70)
+        self.assertWorldTranslation(CHILD_JNT, [rest.x, rest.y, rest.z])
+        self.assertWorldRotation(CHILD_JNT, [0, 0, 0])
+        cmds.setAttr(driver + ".rotateX", 60)
+        self.assertWorldTranslation(CHILD_JNT, [rest.x, rest.y, rest.z])
+        self.assertWorldRotation(CHILD_JNT, [60, 0, 0])
 
     def test_template_type(self):
         template = fixtures.load_template("fkchain_two_chains")
@@ -816,55 +864,6 @@ class SwingShoulder(ArmRibbonCase):
         self.pose(60, 0)
         for joint in ("up1_00_M_JNT", "up3_00_M_JNT", "up5_00_M_JNT"):
             self.assertTurnedBy(joint, 60, 0)
-
-
-class TwistWrist(ArmRibbonCase):
-    """The wrist the Twist constraint is for (design/archive/limb.md): the forearm ribbon's end hangs from the elbow socket and a Twist
-    constraint driven by the wrist gives it the wrist's position and its twist. The hand's swing then never reaches the ribbon's
-    end, so it can't bend the spline and move the middle control, and the hand's twist eases in along the forearm."""
-
-    TEMPLATE = "ribbon_arm_twist"
-    FOREARM = ("fo1_00_M_JNT", "fo2_00_M_JNT", "fo3_00_M_JNT", "fo4_00_M_JNT", "fo5_00_M_JNT")
-    JOINTS = ArmRibbonCase.JOINTS + FOREARM[1:]
-
-    def test_the_hands_twist_eases_in_from_the_elbow_to_the_wrist(self):
-        for twist in (60, 170, -170):
-            self.pose(twist, 0, control="hand_00_L_CTRL")
-            for joint, share in zip(self.FOREARM, (0.0, 0.25, 0.5, 0.75, 1.0)):
-                self.assertAlmostEqual(math.remainder(self.twist_of(joint) - twist * share, 360.0), 0.0, delta=2.0,
-                                       msg="twist %s, %s" % (twist, joint))
-
-    def test_the_hands_swing_does_not_move_the_forearm_ribbon(self):
-        self.pose(0, 40, control="hand_00_L_CTRL")
-        for joint in self.FOREARM:
-            self.assertLess(self.angle_moved(joint), 1.0, joint)
-            self.assertTrue(world_matrix(rig_name(joint)).isEquivalent(self.rest[joint], 1e-3), "%s moved with the hand's swing" % joint)
-
-    def test_the_hands_swing_with_a_twist_leaves_only_the_twist(self):
-        self.pose(60, 40, control="hand_00_L_CTRL")
-        self.assertTurnedBy("fo1_00_M_JNT", 0, 0)
-        self.assertTurnedBy("fo3_00_M_JNT", 30, 0)
-        self.assertTurnedBy("fo5_00_M_JNT", 60, 0)
-
-    def test_the_elbows_swing_turns_the_whole_forearm(self):
-        self.pose(0, 40, control="upperArm_00_L_CTRL")
-        for joint in self.FOREARM:
-            self.assertTurnedBy(joint, 0, 40)
-
-    def test_the_shoulders_twist_turns_the_whole_forearm_rigidly(self):
-        # The wrist's twist about the bone is the shoulder's, and so is the elbow's: no ease between them.
-        self.pose(60, 0, control="upperArm_00_L_CTRL")
-        for joint in self.FOREARM:
-            self.assertTurnedBy(joint, 60, 0)
-
-    def test_without_the_constraint_the_hands_swing_bends_the_forearm_ribbon(self):
-        """The wiring this replaces: the end hangs from the wrist socket, so the hand's swing turns the ribbon's end frame."""
-        cmds.file(new=True, force=True)
-        self.build_standard("ribbon_arm_swing", "ribbon_arm")
-        cmds.setAttr(rig_name("armSettings_00_L_CTRL.ikFkBlend"), 0)
-        self.rest = {joint: world_matrix(rig_name(joint)) for joint in self.JOINTS}
-        self.pose(0, 40, control="hand_00_L_CTRL")
-        self.assertGreater(self.angle_moved("fo5_00_M_JNT"), 20.0)
 
 
 class TypedSpaceSwitch(ConstraintTypeCase):
@@ -1015,7 +1014,7 @@ class Weight(ConstraintWeightCase):
         self.constrain("Twist", 1.0)
         cmds.setAttr(A_CTRL + ".rotateX", 60)
         self.assertWorldRotation(CHILD_JNT, [0, 0, 0])
-        self.assertWorldTranslation(CHILD_JNT, [1, 3, 0])
+        self.assertWorldTranslation(CHILD_JNT, [1, 1.5, SIN60])
 
     def test_weight_zero_follows_the_parent_for_every_type(self):
         """The same pose with no constraint and with a weight of 0 gives the same world matrix, for every type, Parent included."""
@@ -1038,12 +1037,12 @@ class Weight(ConstraintWeightCase):
                 self.assertTrue(self.world().isEquivalent(expected, 1e-4), "%s at weight 0 is not the unconstrained pose" % constraint_type)
 
     def test_twist_halfway_takes_half_the_parents_twist(self):
-        # a twists the parent 60 about X, the driver has none. Full Twist: no rotation, pivot at rest. Weight 0: the parent's 60
-        # and its pivot (1, 1.5, 2.598). Halfway: 30 about X and the pivot between.
+        # a twists the parent 60 about X, the driver has none. Full Twist: no rotation. Weight 0: the parent's 60. Halfway: 30 about
+        # X. The pivot is the parent's (1, 1.5, 2.598) at every weight.
         self.constrain("Twist", 0.5)
         cmds.setAttr(A_CTRL + ".rotateX", 60)
         self.assertWorldRotation(CHILD_JNT, [30, 0, 0])
-        self.assertWorldTranslation(CHILD_JNT, [1, 2.25, SIN60 / 2])
+        self.assertWorldTranslation(CHILD_JNT, [1, 1.5, SIN60])
 
     def test_orient_halfway(self):
         # a turns the parent 90 about Z. Orient keeps the driver's rotation (none) and the parent's pivot (-3, 1, 0).

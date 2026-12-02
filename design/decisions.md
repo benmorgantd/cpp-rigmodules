@@ -44,7 +44,7 @@ One line per decision, in number order. Read the entry itself before changing an
 | D28 | Modules and constraints mirror through the template, by side swap | Decided | [controls](decisions/controls.md) |
 | D29 | The asset owns its namespace, its rig variants and its files | Decided | [assets](decisions/assets.md) |
 | D30 | mayadev stays the pipeline repo, and rigs build anywhere before an asset exists | Decided | [assets](decisions/assets.md) |
-| D31 | Orient and Point constraints take one component from the driver, on one `rigConstraint` node | Decided | [controls](decisions/controls.md) |
+| D31 | Orient and Point constraints take one component from the driver, on one `rigConstraint` node (amended 2026-12-02: `Twist` takes only the driver's twist, the position and scale are the parent's) | Decided | [controls](decisions/controls.md) |
 | D32 | Shots reference published rigs, which are read only (amended 2026-12-01 by D81: no built rig file is published, so the rig is built from a publish; how a shot holds it is open) | Decided | [data](decisions/data.md) |
 | D33 | The release version and format versions are separate, and updates never need a bake | Decided | [data](decisions/data.md) |
 | D34 | The animation interface is the keyable channels, with rests set by the build | Decided | [controls](decisions/controls.md) |

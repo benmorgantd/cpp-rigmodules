@@ -85,7 +85,7 @@ namespace
 // The delta the module receives. Parent passes the driver's motion through. Orient, Point, Swing and Twist apply both
 // motions to the control's rest, keep the driver's rotation, translation, swing (its rotation without its twist about the
 // child's rest X) or twist (on the parent's swing), take the rest from the parent, and turn the result back into a delta on
-// that rest. Swing and Twist also take the driver's translation.
+// that rest. Swing also takes the driver's translation. Twist takes only the rotation, so its translation and scale are the parent's.
 MMatrix RigConstraintNode::computeDelta(
 	int type,
 	const MMatrix& mChildRest,
@@ -127,8 +127,9 @@ MMatrix RigConstraintNode::computeDelta(
 	{
 		const MTransformationMatrix tTwist(mChildRest * driverTwistOnParentSwing(
 			mDriverDelta, mParentDelta, MTransformationMatrix(mChildRest).asRotateMatrix()));
+		// Only the twist comes from the driver. The position and scale stay the parent's, so a twist joint partway down a bone
+		// doesn't swing around a driver that sits elsewhere (the wrist, say) when the driver swings.
 		tOut.rotateTo(tTwist.rotation());
-		tOut.setTranslation(tDriver.getTranslation(MSpace::kTransform), MSpace::kTransform);
 	}
 	else
 	{
