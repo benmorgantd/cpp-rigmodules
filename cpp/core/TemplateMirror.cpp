@@ -180,16 +180,29 @@ namespace TemplateMirror
 			const std::string where = RigTemplateValidation::constraintPath(c, source.name);
 			std::string targetModule;
 			std::string targetPlug;
-			if (!StringUtils::splitIdentifier(source.target, targetModule, targetPlug))
+			if (source.isSlotOverride())
 			{
-				continue;   // validateConnections reports the malformed target
+				// A control is named by its own side, so that decides, with no module to look up.
+				if (!isMirrorableSide(source.targetControl[0]))
+				{
+					report.addError(where + "." + TemplateKey::Mirror, "only constraints on a Left or Right control can be mirrored, '"
+						+ source.targetControl[0] + "' is not one");
+					continue;
+				}
 			}
-			auto it = moduleSides.find(targetModule);
-			if (it == moduleSides.end() || !isMirrorableSide(it->second))
+			else
 			{
-				report.addError(where + "." + TemplateKey::Mirror, "only constraints on a Left or Right module can be mirrored, '"
-					+ targetModule + "' is not one");
-				continue;
+				if (!StringUtils::splitIdentifier(source.target, targetModule, targetPlug))
+				{
+					continue;   // validateConnections reports the malformed target
+				}
+				auto it = moduleSides.find(targetModule);
+				if (it == moduleSides.end() || !isMirrorableSide(it->second))
+				{
+					report.addError(where + "." + TemplateKey::Mirror, "only constraints on a Left or Right module can be mirrored, '"
+						+ targetModule + "' is not one");
+					continue;
+				}
 			}
 			const std::string mirrorName = NamingConvention::swapSide(source.name);
 			if (mirrorName.empty())
@@ -203,7 +216,14 @@ namespace TemplateMirror
 			mirror.mirror = false;
 			mirror.mirrorOf = static_cast<int>(c);
 			mirror.name = mirrorName;
-			mirror.target = mirrorIdentifier(source.target, moduleSides, where + "." + TemplateKey::ConstraintTarget, report);
+			if (source.isSlotOverride())
+			{
+				mirror.targetControl[0] = swapSide(source.targetControl[0]);
+			}
+			else
+			{
+				mirror.target = mirrorIdentifier(source.target, moduleSides, where + "." + TemplateKey::ConstraintTarget, report);
+			}
 			for (std::size_t d = 0; d < mirror.drivers.size(); ++d)
 			{
 				const std::string driverPath = where + "." + TemplateKey::ConstraintDrivers + "[" + std::to_string(d) + "]." + TemplateKey::DriverSocket;

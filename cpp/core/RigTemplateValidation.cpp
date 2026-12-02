@@ -422,6 +422,42 @@ namespace
 		}
 	}
 
+	// The module that makes the control marked [side, usage], when a slot override can take it: its module has to take slot drivers, and
+	// the first control is on the module's start child plug, so that one is a plug target.
+	bool resolveSlotControl(
+		const std::array<std::string, 2>& selector,
+		const std::string& path,
+		const ModuleInterfaceMap& interfaces,
+		ValidationReport& report,
+		std::string& outModule)
+	{
+		for (const auto& [moduleName, moduleInterface] : interfaces)
+		{
+			for (std::size_t i = 0; i < moduleInterface.controls.size(); ++i)
+			{
+				const ControlMarkup& markup = moduleInterface.controls[i];
+				if (markup.side != selector[0] || markup.usage != selector[1])
+				{
+					continue;
+				}
+				if (!moduleInterface.takesSlotDrivers)
+				{
+					report.addError(path, "the control is on '" + moduleName + "', which does not take drivers on a control (FkChain and FkHierarchy do)");
+					return false;
+				}
+				if (i == 0)
+				{
+					report.addError(path, "the control is on '" + moduleName + ".start': use target '" + moduleName + ".start'");
+					return false;
+				}
+				outModule = moduleName;
+				return true;
+			}
+		}
+		report.addError(path, "no module makes a control with side '" + selector[0] + "' and usage '" + selector[1] + "'");
+		return false;
+	}
+
 	void validateConstraints(
 		const std::vector<RigConstraintData>& constraints,
 		const std::set<std::string>& declaredModules,
@@ -451,15 +487,33 @@ namespace
 				report.addError(where + "." + TemplateKey::ConstraintType, "unknown constraint type '" + constraint.type + "' (has: " + namesOrNone(ConstraintTypes::All) + ")");
 			}
 
-			// Target child plug
+			// Target child plug, or a control with no child plug
 			std::string targetModule;
 			std::string targetPlug;
 			const ModuleInterface* pTargetInterface = nullptr;
-			const std::string targetPath = where + "." + TemplateKey::ConstraintTarget;
-			LookupResult targetResult = lookupModule(constraint.target, declaredModules, interfaces, "module.childPlug",
-				targetPath, report, targetModule, targetPlug, pTargetInterface);
+			const bool isSlot = constraint.isSlotOverride();
+			const std::string targetPath = where + "." + (isSlot ? TemplateKey::ConstraintTargetControl : TemplateKey::ConstraintTarget);
+			LookupResult targetResult = LookupResult::Failed;
+			if (isSlot)
+			{
+				if (resolveSlotControl(constraint.targetControl, targetPath, interfaces, report, targetModule))
+				{
+					targetResult = LookupResult::Found;
+					const std::string control = constraint.targetControl[0] + "/" + constraint.targetControl[1];
+					if (!constrainedPlugs.emplace(control, constraint.name).second)
+					{
+						report.addError(targetPath, "control '" + control + "' is already the target of constraint '" + constrainedPlugs[control] + "'");
+						targetResult = LookupResult::Failed;
+					}
+				}
+			}
+			else
+			{
+				targetResult = lookupModule(constraint.target, declaredModules, interfaces, "module.childPlug",
+					targetPath, report, targetModule, targetPlug, pTargetInterface);
+			}
 
-			if (targetResult == LookupResult::Found)
+			if (targetResult == LookupResult::Found && !isSlot)
 			{
 				const ModulePlugInfo* pPlugInfo = pTargetInterface->findChildPlug(targetPlug);
 				if (pPlugInfo == nullptr)
@@ -547,7 +601,7 @@ namespace
 				{
 					if (driverModule == targetModule)
 					{
-						report.addError(socketPath, "a module cannot drive its own child plug, it makes a DG cycle");
+						report.addError(socketPath, std::string("a module cannot drive its own ") + (isSlot ? "control" : "child plug") + ", it makes a DG cycle");
 						continue;
 					}
 					graph[driverModule].push_back({ targetModule, socketName, targetPlug });
@@ -904,7 +958,12 @@ namespace RigTemplateValidation
 				const nlohmann::json& constraint = constraints[c];
 				const std::string name = constraint.is_object() ? constraint.value(Name, std::string()) : std::string();
 				const std::string where = constraintPath(c, name);
-				checkKeys(constraint, { Name, ConstraintTarget, ConstraintDrivers }, { ConstraintType, Mirror }, where, report);
+				checkKeys(constraint, { Name, ConstraintDrivers }, { ConstraintTarget, ConstraintTargetControl, ConstraintType, Mirror }, where, report);
+				if (constraint.is_object() && constraint.contains(ConstraintTarget) == constraint.contains(ConstraintTargetControl))
+				{
+					report.addError(where, std::string("needs one of '") + ConstraintTarget + "' (a child plug) or '" + ConstraintTargetControl
+						+ "' (a control with no child plug, as [side, usage])");
+				}
 
 				if (!constraint.is_object() || !constraint.contains(ConstraintDrivers))
 				{

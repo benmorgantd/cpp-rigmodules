@@ -180,6 +180,7 @@ ModuleInterface FkChainModuleNode::makeInterface(unsigned int count)
 {
 	ModuleInterface moduleInterface;
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Start, true });
+	moduleInterface.takesSlotDrivers = true;
 	for (unsigned int i = 0; i < count; ++i)
 	{
 		const std::vector<std::string> names = socketNamesAt(i, count);

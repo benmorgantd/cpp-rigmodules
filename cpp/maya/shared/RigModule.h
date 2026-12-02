@@ -227,6 +227,8 @@ public:
 	static bool lookupChildPlug(
 		const RigModuleMap& moduleMap, const std::string& identifier,
 		const RigModuleBuildResult*& pOutModule, const RigModuleChildPlugInfo*& pOutChildPlug);
+	// The control a template's targetControl names ([side, usage]), among the built modules' controls. Run after the first doIt.
+	static bool lookupControl(const RigModuleMap& moduleMap, const std::string& side, const std::string& usage, MObject& oOutControl);
 
 	// Plug lookups by name. Attribute lookups only, so they are safe on nodes still pending in a dagMod.
 	static MStatus getChildPlugMatrixPlugs(const MObject& oModule, unsigned int plugIndex, MPlug& pOutParentMatrix, MPlug& pOutParentRest);

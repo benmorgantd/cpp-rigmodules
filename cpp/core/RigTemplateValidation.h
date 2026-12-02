@@ -65,6 +65,9 @@ struct ModuleInterface
 	// matrix parents, but not DAG parents: a child plug with a control cannot name one in parentStructure. The module's built sockets must match.
 	std::vector<std::string> matrixOnlySockets;
 	std::vector<ControlMarkup> controls;   // One per control the module creates, in creation order
+	// True for a module whose controls after the first (the one on its start child plug) can take a constraint's drivers on the module itself
+	// (a slot override): FkChain and FkHierarchy. A constraint's targetControl must name one of those controls.
+	bool takesSlotDrivers = false;
 	// The module's attribute that carries its ik/fk blend, which another module can follow (TwoBoneIk: "ikFkBlend"), or empty for a
 	// module with none. The default is no blend to follow.
 	std::string blendSource;

@@ -7,6 +7,7 @@
 #include "maya/ModuleRegistry.h"
 #include "maya/shared/MarkerScene.h"
 #include "maya/shared/RibbonSolve.h"
+#include "maya/shared/RigTraversal.h"
 #include "maya/shared/TwoBoneIkSolve.h"
 
 #include <algorithm>
@@ -354,6 +355,28 @@ bool RigModuleNodeBase::lookupChildPlug(
 	pOutModule = findInfo(moduleMap, moduleName);
 	pOutChildPlug = pOutModule ? findInfo(pOutModule->childPlugs, plugName) : nullptr;
 	return pOutChildPlug != nullptr;
+}
+
+bool RigModuleNodeBase::lookupControl(const RigModuleMap& moduleMap, const std::string& side, const std::string& usage, MObject& oOutControl)
+{
+	for (const auto& [moduleName, build] : moduleMap)
+	{
+		MObjectArray oControls;
+		if (!RigTraversal::getModuleControls(build.moduleNode, oControls))
+		{
+			continue;
+		}
+		for (unsigned int c = 0; c < oControls.length(); ++c)
+		{
+			ControlMarkup markup;
+			if (RigTraversal::getControlMarkup(oControls[c], markup) && markup.side == side && markup.usage == usage)
+			{
+				oOutControl = oControls[c];
+				return true;
+			}
+		}
+	}
+	return false;
 }
 
 // Plug lookups ---------------------------------------------------------

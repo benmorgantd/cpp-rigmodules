@@ -868,29 +868,45 @@ MStatus RigConstraintNode::buildFromTemplate(
 		}
 
 		// Target "module.childPlug" -> the control and plug index from the build result.
+		// A targetControl instead names a control with no child plug: its drivers go on its module (a slot override), which builds no node.
+		const bool isSlot = constraintData.isSlotOverride();
 		const RigModuleBuildResult* pTargetModule = nullptr;
 		const RigModuleChildPlugInfo* pChildPlug = nullptr;
-		if (!RigModuleNodeBase::lookupChildPlug(rigModuleMap, constraintData.target, pTargetModule, pChildPlug))
+		MObject oSlotControl;
+		if (isSlot)
 		{
-			MGlobal::displayError(
-				MString("Constraint target must be an existing 'module.childPlug': ") + constraintData.target.c_str() +
-				" (constraint " + constraintData.name.c_str() + ")");
-			anyFailed = true;
-			continue;
+			if (!RigModuleNodeBase::lookupControl(rigModuleMap, constraintData.targetControl[0], constraintData.targetControl[1], oSlotControl))
+			{
+				MGlobal::displayError(MString("No control with side ") + constraintData.targetControl[0].c_str() + " and usage "
+					+ constraintData.targetControl[1].c_str() + " (constraint " + constraintData.name.c_str() + ")");
+				anyFailed = true;
+				continue;
+			}
 		}
-		if (pChildPlug->oTransform.isNull())
+		else
 		{
-			MGlobal::displayError(MString("Child plug has no control to host a space attribute: ") + constraintData.target.c_str());
-			anyFailed = true;
-			continue;
+			if (!RigModuleNodeBase::lookupChildPlug(rigModuleMap, constraintData.target, pTargetModule, pChildPlug))
+			{
+				MGlobal::displayError(
+					MString("Constraint target must be an existing 'module.childPlug': ") + constraintData.target.c_str() +
+					" (constraint " + constraintData.name.c_str() + ")");
+				anyFailed = true;
+				continue;
+			}
+			if (pChildPlug->oTransform.isNull())
+			{
+				MGlobal::displayError(MString("Child plug has no control to host a space attribute: ") + constraintData.target.c_str());
+				anyFailed = true;
+				continue;
+			}
 		}
 
 		ConstraintBuildArgs args;
 		args.name = constraintData.name;
 		args.type = type;
-		args.oControl = pChildPlug->oTransform;
-		args.oModule = pTargetModule->moduleNode;
-		args.plugIndex = pChildPlug->plugIndex;
+		args.oControl = isSlot ? oSlotControl : pChildPlug->oTransform;
+		args.oModule = isSlot ? MObject() : pTargetModule->moduleNode;
+		args.plugIndex = isSlot ? 0 : pChildPlug->plugIndex;
 		args.oRigRoot = oRigRoot;
 
 		// Drivers resolve through the build results, the same way pass 2 resolves parents.
@@ -929,7 +945,10 @@ MStatus RigConstraintNode::buildFromTemplate(
 		}
 
 		MObject oConstraint;
-		if (!driversValid || !createConstraint(args, dagMod, oConstraint))
+		const bool built = driversValid && (isSlot
+			? static_cast<bool>(SlotOverrideScene::create(SlotOverrideBuildArgs{ oSlotControl, type, args.drivers }, dagMod))
+			: static_cast<bool>(createConstraint(args, dagMod, oConstraint)));
+		if (!built)
 		{
 			MGlobal::displayError(MString("Failed to build constraint: ") + constraintData.name.c_str());
 			anyFailed = true;

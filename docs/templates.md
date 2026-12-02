@@ -116,7 +116,8 @@ A constraint gives a control a choice of parent spaces. With more than one drive
 | Key | Required | Value |
 |---|---|---|
 | `name` | yes | The constraint node's name, in the [naming convention](naming.md): `<camelCaseName>_##_<L|R|M>_CON`, such as `armSpace_00_L_CON`. Unique in the template. |
-| `target` | yes | `module.childPlug`. The child plug must have a control. Only one constraint can target a child plug. |
+| `target` | one of `target` or `targetControl` | `module.childPlug`. The child plug must have a control. Only one constraint can target a child plug. |
+| `targetControl` | one of `target` or `targetControl` | `[side, usage]` of a control with no child plug: an FkChain or FkHierarchy control after the first, such as `["Left", "upperArm"]`. The drivers go on the control's module and build no node, so `name` only appears in messages and in a mirror's name. A driver on the same module is an error. A `mirror` swaps the side. |
 | `drivers` | yes | At least one driver (below) |
 | `type` | no | `Parent` (the default), `Orient`, `Point`, `Swing` or `Twist`. See [Constraint types](#constraint-types). |
 | `constraintWeight` | no | 0 to 1, default 1. See [Constraint weight](#constraint-weight). Not the driver's `weight`, which only picks the starting driver. |

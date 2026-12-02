@@ -665,6 +665,7 @@ namespace TemplateKey
 
 	inline constexpr const char* ConstraintType{ "type" };
 	inline constexpr const char* ConstraintTarget{ "target" };
+	inline constexpr const char* ConstraintTargetControl{ "targetControl" };   // [side, usage] of a control with no child plug, in place of target
 	inline constexpr const char* ConstraintDrivers{ "drivers" };
 	inline constexpr const char* ConstraintWeight{ "constraintWeight" };   // a collision's weight, 0..1, default 1
 	inline constexpr const char* DriverSocket{ "socket" };   // a "module.socket", or a control's name (no dot) for a control driver

@@ -323,6 +323,7 @@ bool FkHierarchyModuleNode::planFromJson(const nlohmann::json& args, PlanContext
 
 	ModuleInterface moduleInterface;
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Start, true });
+	moduleInterface.takesSlotDrivers = true;
 	for (std::size_t i = 0; i < socketNames.size(); ++i)
 	{
 		moduleInterface.sockets.push_back(socketNames[i]);

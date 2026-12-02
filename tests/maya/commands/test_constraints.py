@@ -1096,6 +1096,73 @@ class Orient(ConstraintTypeCase):
         self.assertWorldRotation(CHILD_JNT, [0, 0, 0])
 
 
+class TemplateSlotOverride(ConstraintTypeCase):
+    """A template constraint with targetControl, [side, usage] of a control with no child plug: fkchain_01_M's second control, b."""
+
+    B_CTRL = rig_name("b_00_M_CTRL")
+
+    def template(self, drivers, **extra):
+        template = fixtures.load_template("fkchain_two_chains")
+        template["constraints"] = [dict({"name": "bSpace_00_M_CON", "targetControl": ["Center", "b"], "drivers": drivers}, **extra)]
+        return template
+
+    def build_template(self, template):
+        cmds.file(new=True, force=True)
+        self.build(template, self.make_skeleton(self.SKELETON))
+
+    def test_the_drivers_are_built_on_the_controls_module(self):
+        self.build_template(self.template([{"socket": "layout_00_M_MOD.end", "label": "World", "weight": 0.5}]))
+        report = [c for c in json.loads(cmds.getRigConstraints(rigmodules.query.get_rig_info(self.B_CTRL).rig_root))["constraints"]
+                  if c["constraint"].rpartition(":")[2] == self.B_CTRL.rpartition(":")[2]]
+        self.assertEqual([d["weight"] for d in report[0]["drivers"]], [0.5])
+        self.assertEqual(cmds.getRigControlSpace(self.B_CTRL), "")
+
+    def test_the_control_follows_its_driver_and_not_its_parent(self):
+        self.build_template(self.template([{"socket": "layout_00_M_MOD.end", "label": "World", "weight": 1.0}]))
+        before = world_matrix(self.B_CTRL)
+        cmds.setAttr(A_CTRL + ".rotateZ", 90)
+        self.assertWorldMatrix(self.B_CTRL, before, "followed the control above it")
+        cmds.setAttr(LAYOUT_END_CTRL + ".translateX", 5)
+        self.assertFalse(world_matrix(self.B_CTRL).isEquivalent(before, 1e-4), "ignored its driver")
+
+    def test_several_drivers_get_weight_channels_and_the_first_is_the_whole_constraint(self):
+        self.build_template(self.template([{"socket": "layout_00_M_MOD.end", "label": "World"},
+                                           {"socket": "layout_00_M_MOD.end", "label": "Arm"}]))
+        space = json.loads(cmds.getRigControlSpace(self.B_CTRL))
+        self.assertEqual(space["labels"], ["World", "Arm"])
+        self.assertEqual(space["weights"], [1.0, 0.0])
+
+    def test_a_template_type(self):
+        self.build_template(self.template([{"socket": "layout_00_M_MOD.end", "label": "World"}], type="Orient"))
+        report = json.loads(cmds.getRigConstraints(rigmodules.query.get_rig_info(self.B_CTRL).rig_root))["constraints"]
+        self.assertEqual([c["type"] for c in report if c["constraint"].endswith("b_00_M_CTRL")], ["Orient"])
+
+    def test_it_is_refused_for(self):
+        for template, message in (
+            (self.template([{"socket": "layout_00_M_MOD.end"}], target="fkchain_01_M_MOD.start"), "needs one of"),
+            (dict(self.template([{"socket": "layout_00_M_MOD.end"}]), constraints=[
+                {"name": "x_00_M_CON", "drivers": [{"socket": "layout_00_M_MOD.end"}]}]), "needs one of"),
+            (self.template([{"socket": "layout_00_M_MOD.end"}], targetControl=["Center", "a"]), "start"),
+            (self.template([{"socket": "layout_00_M_MOD.end"}], targetControl=["Center", "nothing"]), "no module makes a control"),
+            (self.template([{"socket": "fkchain_01_M_MOD.end"}]), "cannot drive its own control"),
+            (self.template([{"socket": "layout_00_M_MOD.end", "weight": 1.5}]), "between 0 and 1"),
+        ):
+            with self.subTest(message=message):
+                cmds.file(new=True, force=True)
+                self.assertMayaError(lambda: self.build(template, self.make_skeleton(self.SKELETON)), message)
+
+    def test_a_mirror_constraint_is_on_the_other_sides_control(self):
+        template = fixtures.load_template("fk_hierarchy_mirror")
+        template["constraints"] = [{"name": "armSpace_00_L_CON", "targetControl": ["Left", "upperArm"], "mirror": True,
+                                    "drivers": [{"socket": "layout_00_M_MOD.end", "label": "World"}]}]
+        cmds.file(new=True, force=True)
+        self.build(template, self.make_skeleton("fk_hierarchy_mirror"))
+        left = rig_name("upperArm_00_L_CTRL")
+        constrained = [c["constraint"].rpartition(":")[2] for c in
+                       json.loads(cmds.getRigConstraints(rigmodules.query.get_rig_info(left).rig_root))["constraints"]]
+        self.assertEqual(sorted(constrained), ["upperArm_00_L_CTRL", "upperArm_00_R_CTRL"])
+
+
 class Point(ConstraintTypeCase):
 
     def test_rotation_follows_parent_pivot_does_not(self):

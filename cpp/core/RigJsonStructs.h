@@ -25,6 +25,9 @@ struct RigConstraintData
 	std::string name;
 	std::string type = ConstraintTypes::Parent;
 	std::string target;           // "module.childPlug"
+	// [side, usage] of a control with no child plug, in place of target: the drivers go on its module (a slot override). Empty for a
+	// child plug target. Such a constraint builds no node, so its name only appears in messages and in a mirror's name.
+	std::array<std::string, 2> targetControl;
 	std::vector<RigConstraintDriverData> drivers;
 	bool mirror = false;          // template key: build a copy on the other side too
 	int mirrorOf = -1;            // set on a generated mirror: the template index of its source
@@ -32,6 +35,11 @@ struct RigConstraintData
 	bool isMirror() const
 	{
 		return mirrorOf >= 0;
+	}
+
+	bool isSlotOverride() const
+	{
+		return !targetControl[1].empty();
 	}
 };
 
@@ -139,7 +147,12 @@ inline void to_json(nlohmann::json& jsonData, const RigConstraintDriverData& dri
 inline void from_json(const nlohmann::json& jsonData, RigConstraintData& constraint)
 {
 	jsonData.at(TemplateKey::Name).get_to(constraint.name);
-	jsonData.at(TemplateKey::ConstraintTarget).get_to(constraint.target);
+	// checkKeys has already checked that exactly one of the two targets is there.
+	constraint.target = jsonData.value(TemplateKey::ConstraintTarget, std::string());
+	if (jsonData.contains(TemplateKey::ConstraintTargetControl))
+	{
+		jsonData.at(TemplateKey::ConstraintTargetControl).get_to(constraint.targetControl);
+	}
 	jsonData.at(TemplateKey::ConstraintDrivers).get_to(constraint.drivers);
 	constraint.type = jsonData.value(TemplateKey::ConstraintType, ConstraintTypes::Parent);
 	constraint.mirror = jsonData.value(TemplateKey::Mirror, false);
@@ -174,5 +187,13 @@ inline void from_json(const nlohmann::json& jsonData, RigCollisionData& collisio
 inline void to_json(nlohmann::json& jsonData, const RigConstraintData& constraint)
 {
 	jsonData = nlohmann::json{ { TemplateKey::Name, constraint.name }, { TemplateKey::ConstraintType, constraint.type },
-		{ TemplateKey::ConstraintTarget, constraint.target }, { TemplateKey::ConstraintDrivers, constraint.drivers } };
+		{ TemplateKey::ConstraintDrivers, constraint.drivers } };
+	if (constraint.isSlotOverride())
+	{
+		jsonData[TemplateKey::ConstraintTargetControl] = constraint.targetControl;
+	}
+	else
+	{
+		jsonData[TemplateKey::ConstraintTarget] = constraint.target;
+	}
 }

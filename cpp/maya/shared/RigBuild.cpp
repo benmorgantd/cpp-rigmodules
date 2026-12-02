@@ -844,17 +844,30 @@ namespace
 				continue;
 			}
 
+			MObject oLocked;
 			const RigModuleBuildResult* pModule = nullptr;
 			const RigModuleChildPlugInfo* pChildPlug = nullptr;
-			if (!RigModuleNodeBase::lookupChildPlug(rigModuleMap, constraint.target, pModule, pChildPlug) || pChildPlug->oTransform.isNull())
+			if (constraint.isSlotOverride())
+			{
+				if (!RigModuleNodeBase::lookupControl(rigModuleMap, constraint.targetControl[0], constraint.targetControl[1], oLocked))
+				{
+					MGlobal::displayError(MString("Constraint target has no control to lock: ") + constraint.targetControl[1].c_str());
+					return MStatus::kFailure;
+				}
+			}
+			else if (RigModuleNodeBase::lookupChildPlug(rigModuleMap, constraint.target, pModule, pChildPlug) && !pChildPlug->oTransform.isNull())
+			{
+				oLocked = pChildPlug->oTransform;
+			}
+			else
 			{
 				MGlobal::displayError(MString("Constraint target has no control to lock: ") + constraint.target.c_str());
 				return MStatus::kFailure;
 			}
 
-			MStatus status = DagUtils::queueLockAndHideTransform(pChildPlug->oTransform, dagMod);
+			MStatus status = DagUtils::queueLockAndHideTransform(oLocked, dagMod);
 			CHECK_MSTATUS_AND_RETURN_IT(status);
-			status = DagUtils::queueHideAndLockVisibility(pChildPlug->oTransform, dagMod);
+			status = DagUtils::queueHideAndLockVisibility(oLocked, dagMod);
 			CHECK_MSTATUS_AND_RETURN_IT(status);
 			queued = true;
 		}

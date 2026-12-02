@@ -198,8 +198,9 @@ A control with no child plug (a mid-chain FkChain control, any FkHierarchy contr
 - **Loop check:** same-module drivers are refused ("A module cannot drive its own control"), which is the conservative reading of the dependency a driver would make on the module. The rest uses `DownstreamPlugs`, the traversal phase 3 used, now shared with `Constraints.cpp`.
 - **Inverse:** `poseRigFromJointPose` fills `ModuleInverseInput::slotDrivers` per frame and `solveChain` applies them. Socket drivers are followed. A control driver reads as no motion and adds a warning. A slot-driver module is ordered after the module it follows.
 - **Undo:** an add leaves empty array elements, which `undoIt` removes.
-- **Not built:** template slot constraints (needs a `targetControl` key in the template structs, the validator, mirroring and the build order), same-module drivers and the `core/` graph (4b), Aim, TwoBoneIk and ReverseFoot (4c onward).
-- **Tested:** `SlotOverride` and `SlotOverrideInverse` in `test_constraints.py`.
+- **Template (built after the first 4a commit, 2026-12-02):** a constraint takes `targetControl: [side, usage]` in place of `target`, exactly one of the two. The validator finds the module that makes the control through `ModuleInterface::controls`, and refuses a module that does not set `takesSlotDrivers` (FkChain and FkHierarchy do), the module's first control (it is on the `start` child plug, so it is a plug target), a second constraint on the same control, and a driver on the same module. A mirror swaps the side. `name` is still required: a slot builds no node, so it appears only in messages and in a mirror's name, which keeps the validation, mirror and error paths the same for both kinds. The build finds the control with `RigModuleNodeBase::lookupControl` and calls `SlotOverrideScene::create`. A control whose drivers are all the parent rig's is locked like a plug target.
+- **Not built:** control drivers in a template, same-module drivers and the `core/` graph (4b), Aim, TwoBoneIk and ReverseFoot (4c onward).
+- **Tested:** `SlotOverride`, `SlotOverrideInverse` and `TemplateSlotOverride` in `test_constraints.py`.
 
 ## 10. Decisions this reverses or amends
 
