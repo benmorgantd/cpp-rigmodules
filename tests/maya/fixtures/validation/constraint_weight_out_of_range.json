@@ -1,10 +1,10 @@
 {
-  "description": "A constraint's constraintWeight must be between 0 and 1 (D63)",
+  "description": "A driver's weight must be between 0 and 1",
   "base": "layout_rig",
   "skeleton": "layout_rig",
   "edits": [
     {
-      "set": "/constraints/0/constraintWeight",
+      "set": "/constraints/0/drivers/0/weight",
       "value": 1.5
     }
   ],

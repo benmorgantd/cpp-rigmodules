@@ -32,16 +32,23 @@ std::string serializeControlChannels(const ControlChannelList& controls);
 
 // A control's space switch: the rigConstraint node that holds its drivers (a constraint space) or the
 // module that reads the enum itself (a module-owned space, design/two-bone-ik.md section 4.4), one of the two and the other empty; the
-// labels in order, and the one the control's `space` enum is on now.
+// labels in order. A constraint's drivers each have a weight (`weights`, one per label, `current` -1); a module-owned space has the
+// value its `space` enum is on now (`current`) and no weights.
 struct ControlSpace
 {
 	std::string constraint;
 	std::string module;
 	std::vector<std::string> labels;
-	int current = 0;
+	std::vector<double> weights;
+	int current = -1;
 };
 
-// One JSON object: {"constraint": "hero:arm_00_L_CON", "module": "", "labels": ["World", "Chest"], "current": 1}.
+// The channel that holds a driver's weight on the control of a constraint with two or more drivers: "space_" and the driver's label,
+// with every character that is not a letter, digit or underscore made an underscore, so a label like "layout_00_M_MOD.end" still
+// gives a valid attribute name. The label itself is not changed.
+std::string driverWeightChannelName(const std::string& label);
+
+// One JSON object: {"constraint": "hero:arm_00_L_CON", "module": "", "labels": ["World", "Chest"], "weights": [0.0, 1.0], "current": -1}.
 // Keys in ControlSpaceKey.
 std::string serializeControlSpace(const ControlSpace& space);
 

@@ -150,6 +150,19 @@ What this changes in the plan:
 
 Not probed: pose loading on a constrained rig and the sidecar with weights. Both are phase 1 tests.
 
+### 9.2 Phase 1 built (2026-12-02, branch `control-constraints-investigation`)
+
+Built and tested through the full suite (1958 passed, 15 skipped). Decision D90. Where the build differs from the plan above:
+
+- **`ConstraintBlend`** (`Constraints.h`) is the one blend `compute`, `matchToWeights` and the inverse share. `computeDelta` lost its weight parameter.
+- **`setRigConstraintWeights`** replaced `setRigConstraintSpace` in this phase, not phase 2, because removing `activeDriver` left nothing else to switch with. `setRigControlSpace` stays and sets one driver to 1 and the rest to 0.
+- **A weight channel's rest is the weight the rig was built with**, not 0, so zeroing a control returns it to its built space (found by `ZeroRigControls` failing). A channel's name is `space_<label>` with every character that is not a letter, digit or underscore made `_` (`driverWeightChannelName`).
+- **Mirroring:** a default label is the socket's name, which carries the side, so the two sides' channels would differ. A mirrored constraint with several drivers must give explicit labels (a validation error, found by the mirror pose tests).
+- **Control drivers** are given to `createRigConstraint` by name (a driver with no dot) and refused when the control is on the target's own module. They are not in a template yet. The inverse reads them as no motion and warns.
+- **The probe 3 trap:** the module check on a control driver is the only cycle check. The `core/` graph is phase 3.
+- **Pose blend:** a pose blend now blends a weight linearly, where the enum jumped at 0.5. The test that covered the enum jump was removed with it.
+- **Not done:** `addRigConstraintDriver`, `removeRigConstraintDriver`, `getRigConstraints` and `getRigConstraintCandidates` (phase 2), the Python functions, the docs pass, the one `bench`, and the mayadev panel (own repo, on the author's go-ahead).
+
 ## 10. Decisions this reverses or amends
 
 No decision allows this yet. Signing it off records these:

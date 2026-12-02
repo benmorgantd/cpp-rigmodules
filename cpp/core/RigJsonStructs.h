@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <unordered_map>
@@ -14,9 +15,9 @@ struct ValidationReport;
 
 struct RigConstraintDriverData
 {
-	std::string socket;           // "module.socket"
-	std::string label;            // enum label. Defaults to the socket string.
-	double weight = 0.0;          // > 0 marks the initial active driver
+	std::string socket;           // "module.socket", or a control's name for a control driver
+	std::string label;            // the driver's name, and its weight channel's name (space_<label>). Defaults to the socket string.
+	double weight = std::numeric_limits<double>::quiet_NaN();   // 0..1, the weight when the rig is built. NaN (unset): 1 for the first driver, 0 for the rest
 };
 
 struct RigConstraintData
@@ -24,7 +25,6 @@ struct RigConstraintData
 	std::string name;
 	std::string type = ConstraintTypes::Parent;
 	std::string target;           // "module.childPlug"
-	double constraintWeight = 1.0;   // 0 follows the parent, 1 is the full constraint
 	std::vector<RigConstraintDriverData> drivers;
 	bool mirror = false;          // template key: build a copy on the other side too
 	int mirrorOf = -1;            // set on a generated mirror: the template index of its source
@@ -124,12 +124,16 @@ inline void from_json(const nlohmann::json& jsonData, RigConstraintDriverData& d
 {
 	jsonData.at(TemplateKey::DriverSocket).get_to(driver.socket);
 	driver.label = jsonData.value(TemplateKey::DriverLabel, driver.socket);
-	driver.weight = jsonData.value(TemplateKey::DriverWeight, 0.0);
+	driver.weight = jsonData.value(TemplateKey::DriverWeight, std::numeric_limits<double>::quiet_NaN());
 }
 
 inline void to_json(nlohmann::json& jsonData, const RigConstraintDriverData& driver)
 {
-	jsonData = nlohmann::json{ { TemplateKey::DriverSocket, driver.socket }, { TemplateKey::DriverLabel, driver.label }, { TemplateKey::DriverWeight, driver.weight } };
+	jsonData = nlohmann::json{ { TemplateKey::DriverSocket, driver.socket }, { TemplateKey::DriverLabel, driver.label } };
+	if (driver.weight >= 0.0)
+	{
+		jsonData[TemplateKey::DriverWeight] = driver.weight;
+	}
 }
 
 inline void from_json(const nlohmann::json& jsonData, RigConstraintData& constraint)
@@ -138,7 +142,6 @@ inline void from_json(const nlohmann::json& jsonData, RigConstraintData& constra
 	jsonData.at(TemplateKey::ConstraintTarget).get_to(constraint.target);
 	jsonData.at(TemplateKey::ConstraintDrivers).get_to(constraint.drivers);
 	constraint.type = jsonData.value(TemplateKey::ConstraintType, ConstraintTypes::Parent);
-	constraint.constraintWeight = jsonData.value(TemplateKey::ConstraintWeight, 1.0);
 	constraint.mirror = jsonData.value(TemplateKey::Mirror, false);
 }
 
@@ -172,8 +175,4 @@ inline void to_json(nlohmann::json& jsonData, const RigConstraintData& constrain
 {
 	jsonData = nlohmann::json{ { TemplateKey::Name, constraint.name }, { TemplateKey::ConstraintType, constraint.type },
 		{ TemplateKey::ConstraintTarget, constraint.target }, { TemplateKey::ConstraintDrivers, constraint.drivers } };
-	if (constraint.constraintWeight != 1.0)
-	{
-		jsonData[TemplateKey::ConstraintWeight] = constraint.constraintWeight;
-	}
 }

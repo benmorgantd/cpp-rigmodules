@@ -18,13 +18,15 @@
 #include <maya/MString.h>
 #include <maya/MTypeId.h>
 
-// One driver of a constraint: a socket on some module.
+// One driver of a constraint: a socket on some module, or a control (its world matrix and its rest).
 struct ConstraintDriverInfo
 {
-	MObject oModule;                 // module that owns the socket
-	unsigned int socketIndex = 0;    // logical index into outputSocketMatrix
-	MMatrix mRestWorld;              // socket world matrix at rest
-	std::string label;               // enum label shown on the control
+	MObject oModule;                 // module that owns the socket, or the control
+	unsigned int socketIndex = 0;    // logical index into outputSocketMatrix (a socket driver)
+	MObject oControl;                // a control driver: its worldMatrix is the driver's matrix. Null for a socket driver
+	MMatrix mRestWorld;              // the driver's world matrix at rest
+	std::string label;               // the driver's name: shown to the animator, and names its weight channel
+	double weight = 0.0;             // 0..1, its weight when the constraint is made
 };
 
 // Everything needed to build one constraint. Filled from build results (template path) or the scene (command path).
@@ -32,21 +34,48 @@ struct ConstraintBuildArgs
 {
 	std::string name;
 	int type = 0;                    // index into ConstraintTypes::All
-	MObject oControl;                // rig control that hosts the space enum
+	MObject oControl;                // rig control that hosts the weight channels
 	MObject oModule;                 // module that owns the control
 	unsigned int plugIndex = 0;      // child plug (and control) index on that module
 	std::vector<ConstraintDriverInfo> drivers;
-	unsigned int initialDriver = 0;
-	double constraintWeight = 1.0;   // 0 follows the parent, 1 is the full constraint
 	MObject oRigRoot;                // may be null
 };
 
-// Space switch for one child plug. Outputs the motion the module reads as a child plug delta. For Parent that is
-// the active driver's motion since rest, rest[active]^-1 * world[active]. Orient, Point, Swing and Twist take only the
+// The blend of a constraint's drivers, built from plain matrices so compute(), the weight switch and the inverse solve use the
+// same one. Each driver's weight is a share of the control's motion: the share the weights leave under 1 goes to the control's
+// natural parent, and weights that add up to more than 1 are scaled to add up to 1. Every driver's result is the type's full
+// result, and the results are blended as world matrices (rotation slerps, translation lerps), so a pivot moves on a straight
+// line. Give the constructor the sum of every weight, then add each driver with a weight above 0 in order.
+class ConstraintBlend
+{
+public:
+	ConstraintBlend(int type, const MMatrix& mChildRest, const MMatrix& mParentDelta, double weightSum);
+
+	// mDriverDelta is the driver's motion since rest (rest^-1 * world, identity at rest).
+	void add(const MMatrix& mDriverDelta, double weight);
+
+	// The delta the module receives: the parent's own motion while no driver has weight.
+	MMatrix result() const;
+
+private:
+	int mType;
+	MMatrix mChildRest;
+	MMatrix mParentDelta;
+	double mScale = 1.0;       // 1 over the weight sum when it is above 1
+	double mBlendedWeight = 0.0;
+	MMatrix mWorld;            // the blend so far, a world matrix
+	MMatrix mFirstDelta;       // the only result so far, returned as it is so a single full-weight driver costs no blend
+	unsigned int mCount = 0;   // results in the blend, the parent's share counting as one
+	bool mHasDriver = false;
+};
+
+// A weighted constraint for one child plug. Outputs the motion the module reads as a child plug delta: each driver's motion
+// since rest, taken through the constraint's type (Parent passes it on whole; Orient, Point, Swing and Twist take only the
 // driver's rotation, translation, translation and rotation without its twist about X, or translation and its twist about X on the
-// parent's swing, and the rest from the plug's parentStructure parent.
-// Every driver's delta is identity at rest, so every space gives the rest pose. Nothing is stored per
-// switch: matching changes the control's own values instead (see matchSwitchSpace).
+// parent's swing, and the rest from the plug's parentStructure parent), blended by the drivers' weights with the natural
+// parent taking what they leave under 1 (ConstraintBlend).
+// Every driver's delta is identity at rest, so every weighting gives the rest pose. Nothing is stored per
+// switch: matching changes the control's own values instead (see matchToWeights).
 // One node per child plug. Attribute naming follows the module nodes (aMyAttr).
 class RigConstraintNode : public MPxNode
 {
@@ -65,31 +94,34 @@ public:
 	static MObject aDrivers;           // compound array
 	static MObject aDriverMatrix;      //   live world matrix of the driver socket
 	static MObject aDriverRest;        //   socket world matrix at rest
-	static MObject aDriverLabel;       //   enum label
-	static MObject aActiveDriver;      // int, driven by the control's enum
+	static MObject aDriverLabel;       //   the driver's name
+	static MObject aDriverWeight;      //   double 0..1. Driven by the control's space_<label> channel when there are two or more drivers
 	static MObject aConstraintType;    // enum, ConstraintTypes::All
-	static MObject aConstraintWeight;  // double 0..1, baked into the rig: 0 follows the parent, 1 is the full constraint
-	static MObject aParentMatrix;      // live world matrix of the plug's parentStructure socket
+	static MObject aParentMatrix;     // live world matrix of the plug's parentStructure socket
 	static MObject aParentRest;        // that socket's world matrix at rest
 	static MObject aChildRest;         // rest world matrix of the constrained control
 	static MObject aOutParentMatrix;   // delta for module.childPlugs[k].parentMatrix
 	static MObject aRigRoot;           // message
 
 public:
-	// The delta a constraint of this type outputs, from plain matrices: the child's rest, the motion of its
-	// parentStructure parent and the motion of the active driver (each rest^-1 * world, identity at rest). compute()
-	// and the inverse solve's sweep both call it, so the two can't drift.
-	// weight blends from the parent's own motion (0, the control just follows its parent, whatever the type) to the
-	// type's full result (1): translation lerps, rotation slerps. Below 1 even a Parent constraint needs mParentDelta.
+	// What one driver makes of the control's motion at full weight, from plain matrices: the child's rest, the motion of its
+	// parentStructure parent and the motion of the driver (each rest^-1 * world, identity at rest). ConstraintBlend calls
+	// it for each driver, so compute() and the inverse solve's sweep can't drift.
 	static MMatrix computeDelta(
 		int type,
 		const MMatrix& mChildRest,
 		const MMatrix& mParentDelta,
-		const MMatrix& mDriverDelta,
-		double weight = 1.0);
+		const MMatrix& mDriverDelta);
 
 	// An unqualified module name resolves in rigNamespace (the constrained control's namespace), the same ids templates use.
 	static MStatus resolveSocket(const std::string& socketId, const MString& rigNamespace, ConstraintDriverInfo& outDriver);
+
+	// A driver given as a control's name (a name with no dot): its worldMatrix is the driver and its rest world matrix is the rest.
+	// The name resolves in rigNamespace when it has no namespace of its own.
+	static MStatus resolveControlDriver(const std::string& controlId, const MString& rigNamespace, ConstraintDriverInfo& outDriver);
+
+	// The plug that holds the driver's live world matrix: a module's socket, or a control's worldMatrix.
+	static MPlug getDriverMatrixPlug(const ConstraintDriverInfo& driver);
 
 	// Two-stage build. Runs dagMod.doIt() twice, so it must run after the controls exist in the scene.
 	static MStatus createConstraint(const ConstraintBuildArgs& args, MDagModifier& dagMod, MObject& oOutConstraint);
@@ -103,12 +135,19 @@ public:
 		const MObject& oRigRoot,
 		MDagModifier& dagMod);
 
-	// The space switch of a rig control: its constraint, the drivers' labels and the driver its `space` enum is on.
-	// Returns false for a control that has no space switch (no `space` enum, as with a single driver). Read only.
+	// The constraint on a rig control's child plug, if it has one. False for a control with none. Read only.
+	static bool findControlConstraint(const MObject& oControl, MObject& oOutConstraint);
+
+	// The control a constraint is on, found through the child plug its output feeds. False if it feeds none.
+	static bool findConstraintControl(const MObject& oConstraint, MObject& oOutControl);
+
+	// The space switch of a rig control: its constraint, the drivers' labels and their weights. Returns false for a control
+	// whose constraint has fewer than two drivers: a single driver's weight is rig-builder data, not a switch. Read only.
 	// pOutConstraint, when given, receives the constraint node.
 	static bool getControlSpace(const MObject& oControl, ControlSpace& outSpace, MObject* pOutConstraint = nullptr);
 
-	// Switch space without a jump: sets the control's translate, rotate and scale so it keeps its world matrix
-	// under the new driver, then sets the enum. Sets no keys.
-	static MStatus matchSwitchSpace(const MObject& oConstraint, unsigned int newDriver, MDagModifier& dagMod);
+	// Sets the drivers' weights (one per driver, in order, each 0 to 1) without a jump: sets the control's translate, rotate and
+	// scale so it keeps its world matrix under the new blend, then writes the weights (the control's weight channels, or the node's
+	// own value for a single driver). Sets no keys.
+	static MStatus matchToWeights(const MObject& oConstraint, const std::vector<double>& weights, MDagModifier& dagMod);
 };

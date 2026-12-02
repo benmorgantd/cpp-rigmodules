@@ -85,17 +85,19 @@ class AttachedControlsAreLocked(AttachmentCase):
             {"moduleType": "FkChain", "name": "neckCopy_00_M_MOD", "shapeType": "Box", "side": "Center",
              "moduleArgs": {"joints": [["Center", "n"]]}}],
             "constraints": [{"name": "neckFollow_00_M_CON", "target": "neckCopy_00_M_MOD.start", "drivers": [
-                {"socket": "parent:fkchain_01_M_MOD.index_1", "weight": 1.0}, {"socket": "layout_00_M_MOD.end", "label": "World"}]}]}
+                {"socket": "parent:fkchain_01_M_MOD.index_1", "label": "Body", "weight": 1.0}, {"socket": "layout_00_M_MOD.end", "label": "World"}]}]}
         joints = self.make_skeleton("attach_face", namespace="face_skel")
         path = fixtures.write_template(template, "mixed").replace("\\", "/")
         cmds.createRigFromTemplate(*joints[:1], template=path, asset=config.ASSET_ID, namespace=FACE, parentRig=self.body_root)
         control = rig_name("n_00_M_CTRL", FACE)
         self.assertEqual(cmds.getAttr(control + ".visibility"), 1)
         self.assertFalse(cmds.getAttr(control + ".tx", lock=True))
-        self.assertEqual(cmds.getAttr(control + ".space"), 0)
+        self.assertEqual(cmds.getAttr(control + ".space_Body"), 1)
+        self.assertEqual(cmds.getAttr(control + ".space_World"), 0)
         cmds.setAttr(rig_name("a_00_M_CTRL") + ".rotateZ", 90)
         self.assertWorldTranslation(rig_name("n_00_M_JNT", FACE), (-2, 0, 0))
-        cmds.setAttr(control + ".space", 1)
+        cmds.setAttr(control + ".space_Body", 0)
+        cmds.setAttr(control + ".space_World", 1)
         self.assertWorldTranslation(rig_name("n_00_M_JNT", FACE), (0, 2, 0))
 
 

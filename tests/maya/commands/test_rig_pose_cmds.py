@@ -3,7 +3,7 @@ whole rig or on a set of controls.
 
 Every test builds mirror_arms: spine (Center chest), clavicle_l/r, arm_l/r (upperArm, lowerArm) and the layout.
 Every joint is world aligned, so a Center control's mirror axis is its local X. The upper arm controls carry the
-`space` enum of armSpace_00_L_CON/r.
+`space_World` weight channel of armSpace_00_L_CON/r.
 """
 import json
 import math
@@ -79,10 +79,10 @@ class GetRigControlChannels(PoseTestCase):
         names = [entry["name"] for entry in json.loads(cmds.getRigControlChannels(CHEST))[CHEST.lstrip(":")]]
         self.assertEqual([n for n in names if n != "visibility"], TRANSFORMS)
 
-    def test_space_enum_is_a_channel_that_copies(self):
-        self.assertEqual(channels(ARM_L)["space"],
-                         {"name": "space", "type": "enum", "rest": 0.0, "min": None, "max": None, "mirror": "copy"})
-        self.assertNotIn("space", channels(FOREARM_L))
+    def test_space_weight_is_a_channel_that_copies(self):
+        self.assertEqual(channels(ARM_L)["space_World"],
+                         {"name": "space_World", "type": "double", "rest": 0.0, "min": 0.0, "max": 1.0, "mirror": "copy"})
+        self.assertNotIn("space_World", channels(FOREARM_L))
 
     def test_custom_channel_reports_default_range_and_mirror_mode(self):
         add_channel(CHEST, "lean", "mirrorNegate", attributeType="double", defaultValue=0.5, minValue=-1, maxValue=2)
@@ -156,13 +156,13 @@ class ZeroRigControls(PoseTestCase):
         self.assertEqual(values(CHEST, TRANSFORMS), [0, 0, 0, 0, 0, 0, 1, 1, 1])
         self.assertTrue(cmds.getAttr(CHEST + ".visibility"))
 
-    def test_custom_channel_goes_to_its_default_and_space_to_its_first_driver(self):
+    def test_custom_channel_goes_to_its_default_and_space_weights_to_their_creation_weights(self):
         add_channel(CHEST, "lean", "mirrorNegate", attributeType="double", defaultValue=0.5)
         set_values(CHEST, lean=-3)
-        set_values(ARM_L, space=1)
+        set_values(ARM_L, space_World=1)
         cmds.zeroRigControls(rig_root())
         self.assertEqual(values(CHEST, ["lean"]), [0.5])
-        self.assertEqual(cmds.getAttr(ARM_L + ".space"), 0)
+        self.assertEqual(cmds.getAttr(ARM_L + ".space_World"), 0)
 
     def test_a_rig_at_rest_changes_nothing(self):
         self.assertEqual(cmds.zeroRigControls(rig_root()) or [], [])
@@ -249,9 +249,9 @@ class MirrorRigPose(PoseTestCase):
         self.assertEqual(values(ARM_R, ["lean", "curl"]), [-0.4, 0.7])
 
     def test_space_copies(self):
-        set_values(ARM_L, space=1)
+        set_values(ARM_L, space_World=1)
         cmds.mirrorRigPose(rig_root())
-        self.assertEqual(cmds.getAttr(ARM_R + ".space"), 1)
+        self.assertEqual(cmds.getAttr(ARM_R + ".space_World"), 1)
 
     def test_a_channel_the_mirror_cannot_take_is_skipped(self):
         set_values(ARM_L, translateX=1, translateY=2)
@@ -467,7 +467,7 @@ class PoseFiles(PoseTestCase):
         self.assertEqual(data["controls"]["Left"]["upperArm"]["translateZ"], 1.5)
         self.assertEqual(data["controls"]["Center"]["chest"]["translateX"], 2)
         self.assertEqual(data["controls"]["Right"]["upperArm"]["rotateY"], 0)
-        self.assertEqual(data["controls"]["Left"]["upperArm"]["space"], 0)
+        self.assertEqual(data["controls"]["Left"]["upperArm"]["space_World"], 0)
 
     def test_load_restores_a_saved_pose(self):
         set_values(ARM_L, rotateY=20)
@@ -482,13 +482,13 @@ class PoseFiles(PoseTestCase):
         self.assertEqual(values(ARM_R, ["translateX"]), [-3])
         self.assertEqual(values(CHEST, ["translateX", "rotateZ"]), [2, 30])
 
-    def test_an_enum_channel_is_saved_as_its_index(self):
-        set_values(ARM_L, space=1)
+    def test_a_constraint_weight_channel_is_saved_by_value(self):
+        set_values(ARM_L, space_World=0.7)
         path = self.pose_path()
         cmds.saveRigPose(ARM_L, file=path)
-        cmds.setAttr(ARM_L + ".space", 0)
+        cmds.setAttr(ARM_L + ".space_World", 0)
         cmds.loadRigPose(ARM_L, file=path)
-        self.assertEqual(cmds.getAttr(ARM_L + ".space"), 1)
+        self.assertAlmostEqual(cmds.getAttr(ARM_L + ".space_World"), 0.7, places=6)
 
     def test_controls_scope_saves_and_loads_only_those_controls(self):
         set_values(ARM_L, rotateY=20)
@@ -677,12 +677,12 @@ class PoseBlend(PoseTestCase):
         cmds.loadRigPose(ARM_L, file=path, blend=0.5)
         self.assertEqual(values(ARM_L, ["rotateY"]), [30])
 
-    def test_an_enum_jumps_to_the_pose_at_one_half(self):
-        path = self.save_pose(ARM_L, space=1)
-        for blend, expected in ((0, 0), (0.49, 0), (0.5, 1), (1.5, 1)):
-            cmds.setAttr(ARM_L + ".space", 0)
+    def test_a_constraint_weight_blends_like_any_float(self):
+        path = self.save_pose(ARM_L, space_World=1)
+        for blend, expected in ((0, 0), (0.25, 0.25), (0.5, 0.5), (1, 1)):
+            cmds.setAttr(ARM_L + ".space_World", 0)
             cmds.loadRigPose(ARM_L, file=path, blend=blend)
-            self.assertEqual(cmds.getAttr(ARM_L + ".space"), expected, blend)
+            self.assertAlmostEqual(cmds.getAttr(ARM_L + ".space_World"), expected, places=6, msg=blend)
 
     def test_results_are_clamped_to_the_channel_range(self):
         add_channel(ARM_L, "squash", "mirrorCopy", attributeType="double", defaultValue=0.5, minValue=0, maxValue=1)

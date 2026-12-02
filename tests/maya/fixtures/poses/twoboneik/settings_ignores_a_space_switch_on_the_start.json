@@ -26,7 +26,8 @@
   ],
   "set": {
     "layout_02_M_CTRL.translateZ": 3,
-    "upperArm_00_L_CTRL.space": 1
+    "upperArm_00_L_CTRL.space_Chest": 0,
+    "upperArm_00_L_CTRL.space_Hips": 1
   },
   "tolerance": 0.0001,
   "expect": {

@@ -1,11 +1,13 @@
 """getRigKeys and setRigKeys: every key of a call written at once through MFnAnimCurve, undoable as one step, and
 read back as plain data keyed by control markup.
 
-fkchain_three has Center controls a, b and c. mirror_arms has the arm's `space` enum, which keys stepped.
+fkchain_three has Center controls a, b and c. twoboneik_basic has the pole's `space` enum, which keys stepped.
 """
 import json
 
 from maya import cmds
+
+import rigmodules.query
 
 from rigtest.case import RigTestCase, rig_name
 
@@ -135,9 +137,10 @@ class SetRigKeys(KeyCmdsTestCase):
 class SteppedChannels(RigTestCase):
 
     def test_an_enum_keys_stepped(self):
-        self.build_standard("mirror_arms", "mirror_arms")
-        plug = rig_name("upperArm_00_L_CTRL.space")
-        cmds.setRigKeys(rig_root(), keys=json.dumps({"Left": {"upperArm": {"space": [[1, 0], [10, 1]]}}}))
+        self.build_standard("twoboneik_basic", "twoboneik_basic")
+        plug = rig_name("armPole_00_L_CTRL.space")
+        usage = rigmodules.query.get_control(plug.split(".")[0]).usage
+        cmds.setRigKeys(rig_root(), keys=json.dumps({"Left": {usage: {"space": [[1, 0], [10, 1]]}}}))
         self.assertEqual(cmds.keyTangent(plug, query=True, outTangentType=True), ["step", "step"])
         self.assertEqual(cmds.keyframe(plug, query=True, valueChange=True), [0, 1])
 

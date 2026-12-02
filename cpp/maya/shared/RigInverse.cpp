@@ -23,6 +23,7 @@
 #include <vector>
 
 #include <maya/MEulerRotation.h>
+#include <maya/MFnAttribute.h>
 #include <maya/MFnDependencyNode.h>
 #include <maya/MFnMatrixData.h>
 #include <maya/MGlobal.h>
@@ -53,20 +54,20 @@ namespace
 
 	struct ConstraintDriverState
 	{
-		SocketRef socket;
+		SocketRef socket;   // module -1 for a control driver, which the inverse does not follow (its motion reads as none)
 		MMatrix mRest;
+		double weight = 0.0;      // the driver's weight in the scene now, used when the sidecar has no value for its channel
+		int hostControl = -1;     // the control whose channel carries the weight, -1 for a weight on the node
+		int weightChannel = -1;   // index into that control's channels
 	};
 
 	struct ConstraintState
 	{
 		int type = 0;
-		double weight = 1.0;   // the constraint's constraintWeight
 		MMatrix mChildRest;
 		MMatrix mParentRest;
 		SocketRef parent;
 		std::map<int, ConstraintDriverState> drivers;   // by the constraint's logical driver index
-		int currentDriver = 0;                          // the active driver now, used when the sidecar has no space
-		int hostControl = -1;                           // the control whose `space` channel picks the driver, -1 for a fixed one
 	};
 
 	// A push out on a child plug. It is not inverted: a push saturates, so many poses give one result. The sweep runs it
@@ -107,7 +108,6 @@ namespace
 		std::vector<double> current;   // each channel's value in the scene when the solve started, internal units
 		MEulerRotation::RotationOrder rotateOrder = MEulerRotation::kXYZ;
 		MEulerRotation previousRotation;
-		int spaceChannel = -1;   // index into channels of the `space` enum, -1 for a control without one
 		std::string label;
 	};
 
@@ -340,13 +340,6 @@ namespace
 			}
 			control.previousRotation = RigPoseScene::getControlRotation(control.oControl);
 			control.rotateOrder = control.previousRotation.order;
-			for (std::size_t i = 0; i < control.channels.size(); ++i)
-			{
-				if (control.channels[i].info.name == RigAttr::ControlSpace)
-				{
-					control.spaceChannel = static_cast<int>(i);
-				}
-			}
 
 			const unsigned int slot = pElement.logicalIndex();
 			if (module.controlOfSlot.size() <= slot)
@@ -494,7 +487,6 @@ namespace
 			plug.kind = PlugState::Kind::kConstraint;
 			ConstraintState& constraint = plug.constraint;
 			constraint.type = MPlug(oConstraint, RigConstraintNode::aConstraintType).asShort();
-			constraint.weight = MPlug(oConstraint, RigConstraintNode::aConstraintWeight).asDouble();
 			constraint.mChildRest = DagUtils::getMatrixFromPlug(MPlug(oConstraint, RigConstraintNode::aChildRest));
 			constraint.mParentRest = DagUtils::getMatrixFromPlug(MPlug(oConstraint, RigConstraintNode::aParentRest));
 			constraint.parent = readSocketSource(MPlug(oConstraint, RigConstraintNode::aParentMatrix), moduleByKey);
@@ -506,16 +498,38 @@ namespace
 				ConstraintDriverState driver;
 				driver.socket = readSocketSource(pDriver.child(RigConstraintNode::aDriverMatrix), moduleByKey);
 				driver.mRest = DagUtils::getMatrixFromPlug(pDriver.child(RigConstraintNode::aDriverRest));
-				constraint.drivers[static_cast<int>(pDriver.logicalIndex())] = driver;
-			}
 
-			const MPlug pActive(oConstraint, RigConstraintNode::aActiveDriver);
-			constraint.currentDriver = pActive.asInt();
-			const MPlug pSpace = pActive.source();
-			if (!pSpace.isNull())
-			{
-				const auto it = controlByKey.find(nodeKey(pSpace.node()));
-				constraint.hostControl = it == controlByKey.end() ? -1 : it->second;
+				const MPlug pWeight = pDriver.child(RigConstraintNode::aDriverWeight);
+				driver.weight = pWeight.asDouble();
+
+				// A weight on a control's channel is the sidecar's to give. The channel is found by the attribute's name.
+				const MPlug pChannel = pWeight.source();
+				if (!pChannel.isNull())
+				{
+					const auto itControl = controlByKey.find(nodeKey(pChannel.node()));
+					if (itControl != controlByKey.end())
+					{
+						driver.hostControl = itControl->second;
+						const std::string channelName = MFnAttribute(pChannel.attribute()).name().asChar();
+						const std::vector<RigPoseScene::Channel>& channels = fControls[driver.hostControl].channels;
+						for (std::size_t c = 0; c < channels.size(); ++c)
+						{
+							if (channels[c].info.name == channelName)
+							{
+								driver.weightChannel = static_cast<int>(c);
+							}
+						}
+					}
+				}
+
+				// The inverse reads a driver through its module's socket. A control's motion is not known until its own module is
+				// solved, so a control driver with weight reads as no motion, and the solve says so.
+				if (driver.socket.module < 0 && driver.weight > 0.0)
+				{
+					fWarnings.insert("The constraint " + std::string(MFnDependencyNode(oConstraint).name().asChar())
+						+ " has a control as a driver, which the inverse does not follow: that part of the pose may not be reproduced.");
+				}
+				constraint.drivers[static_cast<int>(pDriver.logicalIndex())] = driver;
 			}
 		}
 	}
@@ -940,23 +954,33 @@ namespace
 	// What a space-switch constraint makes of its drivers' motion this frame.
 	MMatrix Solver::constraintDelta(const ConstraintState& constraint, const std::vector<std::vector<char>>& written, const std::vector<std::vector<double>>& values) const
 	{
-		int driverIndex = constraint.currentDriver;
-		if (constraint.hostControl >= 0)
+		// Each weight is the sidecar's value for its channel when the sidecar has one, and what the scene holds otherwise, so a
+		// channel the sidecar leaves out keeps the weight the rig is at.
+		std::vector<double> weights;
+		double weightSum = 0.0;
+		for (const auto& [index, driver] : constraint.drivers)
 		{
-			const int space = fControls[constraint.hostControl].spaceChannel;
-			if (space >= 0 && written[constraint.hostControl][space])
+			double weight = driver.weight;
+			if (driver.hostControl >= 0 && driver.weightChannel >= 0 && written[driver.hostControl][driver.weightChannel])
 			{
-				driverIndex = static_cast<int>(std::lround(values[constraint.hostControl][space]));
+				weight = values[driver.hostControl][driver.weightChannel];
 			}
+			weight = std::clamp(weight, 0.0, 1.0);
+			weights.push_back(weight);
+			weightSum += weight;
 		}
 
-		MMatrix mDriverDelta = MMatrix::identity;
-		const auto itDriver = constraint.drivers.find(driverIndex);
-		if (itDriver != constraint.drivers.end())
+		ConstraintBlend blend(constraint.type, constraint.mChildRest, socketMotion(constraint.parent, constraint.mParentRest), weightSum);
+		std::size_t position = 0;
+		for (const auto& [index, driver] : constraint.drivers)
 		{
-			mDriverDelta = socketMotion(itDriver->second.socket, itDriver->second.mRest);
+			if (weights[position] > 0.0)
+			{
+				blend.add(socketMotion(driver.socket, driver.mRest), weights[position]);
+			}
+			++position;
 		}
-		return RigConstraintNode::computeDelta(constraint.type, constraint.mChildRest, socketMotion(constraint.parent, constraint.mParentRest), mDriverDelta, constraint.weight);
+		return blend.result();
 	}
 
 	MStatus Solver::solveFrame(const JointPose& pose, const PoseMap& sidecar, PoseMap& outPose)

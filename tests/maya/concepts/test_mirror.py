@@ -55,8 +55,8 @@ class MirrorTemplate(RigTestCase):
         con = rig_name("armSpace_00_R_CON")
         sources = cmds.listConnections(con + ".drivers[0].driverMatrix", source=True, destination=False)
         self.assertEqual([s.split(":")[-1] for s in sources], ["clavicle_00_R_MOD"])
-        # A label left out defaults to the socket id, so the mirror's is its own socket.
-        self.assertEqual(cmds.getAttr(con + ".drivers[0].driverLabel"), "clavicle_00_R_MOD.end")
+        # A label is copied to the mirror as written, so both sides have the same weight channel names.
+        self.assertEqual(cmds.getAttr(con + ".drivers[0].driverLabel"), "Clavicle")
         self.assertEqual(cmds.getAttr(con + ".drivers[1].driverLabel"), "World")
 
 

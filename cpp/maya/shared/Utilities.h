@@ -272,6 +272,9 @@ public:
 	// Appends the string argument of every use of a multi-use flag, in the order given. None when the flag isn't set.
 	static MStatus readStringList(const MArgDatabase& argData, const char* flag, std::vector<std::string>& outValues);
 
+	// The same for a multi-use double flag, such as -weight.
+	static MStatus readDoubleList(const MArgDatabase& argData, const char* flag, std::vector<double>& outValues);
+
 	// The string argument of a required file flag. Reports "<command> needs <flag>." when it is missing or empty.
 	static MStatus readFilePath(const MArgDatabase& argData, const char* flag, const char* commandName, MString& outPath);
 

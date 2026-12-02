@@ -69,20 +69,18 @@
         "markup": ["Right", "lowerArm"]
       },
       "upperArm_00_L_CTRL": {
-        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ", "space"],
-        "markup": ["Left", "upperArm"],
-        "spaces": ["clavicle_00_L_MOD.end", "World"]
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ", "space_Clavicle", "space_World"],
+        "markup": ["Left", "upperArm"]
       },
       "upperArm_00_R_CTRL": {
-        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ", "space"],
-        "markup": ["Right", "upperArm"],
-        "spaces": ["clavicle_00_R_MOD.end", "World"]
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ", "space_Clavicle", "space_World"],
+        "markup": ["Right", "upperArm"]
       }
     },
     "joints": ["chest_00_M_JNT", "clavicle_00_L_JNT", "clavicle_00_R_JNT", "hand_00_L_JNT", "lowerArm_00_L_JNT", "lowerArm_00_R_JNT", "upperArm_00_L_JNT", "upperArm_00_R_JNT"],
     "constraints": {
-      "armSpace_00_L_CON": ["clavicle_00_L_MOD.end", "World"],
-      "armSpace_00_R_CON": ["clavicle_00_R_MOD.end", "World"]
+      "armSpace_00_L_CON": ["Clavicle", "World"],
+      "armSpace_00_R_CON": ["Clavicle", "World"]
     }
   }
 }

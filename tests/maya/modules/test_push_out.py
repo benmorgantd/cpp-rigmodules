@@ -97,7 +97,8 @@ class PushOutBehaviour(RigTestCase):
         self.build(data, self.make_skeleton("fk_pushout"))
         # The space is switched to b's chain end. b moving by -1 in x would take c to x = 2, which is 2 from the capsule's
         # axis, inside its radius of 4: the push moves it out by 2, to x = 4.
-        cmds.setAttr(rig_name(CHILD + ".space"), 1)
+        cmds.setAttr(rig_name(CHILD + ".space_World"), 0)
+        cmds.setAttr(rig_name(CHILD + ".space_B"), 1)
         cmds.setAttr(rig_name("b_00_M_CTRL.translateX"), -1)
         self.assertWorldTranslation(rig_name(CHILD), (4, 0, 0))
 

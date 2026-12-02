@@ -40,8 +40,20 @@ std::string serializeControlSpace(const ControlSpace& space)
 	result[ControlSpaceKey::Constraint] = space.constraint;
 	result[ControlSpaceKey::Module] = space.module;
 	result[ControlSpaceKey::Labels] = space.labels;
+	result[ControlSpaceKey::Weights] = space.weights;
 	result[ControlSpaceKey::Current] = space.current;
 	return result.dump();
+}
+
+std::string driverWeightChannelName(const std::string& label)
+{
+	std::string name = "space_";
+	for (const char character : label)
+	{
+		const bool valid = (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9') || character == '_';
+		name += valid ? character : '_';
+	}
+	return name;
 }
 
 int findMirrorAxis(const double xOfLocalAxes[3])

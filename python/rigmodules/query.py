@@ -68,9 +68,10 @@ class ControlSpace:
     `constraint`. Switch either kind with setRigControlSpace on the control."""
 
     constraint: str        # the rigConstraint node of a constraint space, "" for a module-owned one
-    labels: tuple[str, ...]  # the space labels, in order. The `space` enum lists the same names
-    current: int           # the index in labels that the control is in now
+    labels: tuple[str, ...]  # the space labels, in order: a constraint's driver names, or the pole's `space` enum labels
+    current: int           # a module-owned space: the index in labels the control is in now. A constraint space: -1
     module: str = ""       # the module node of a module-owned space, "" for a constraint space
+    weights: tuple[float, ...] = ()  # a constraint space: each driver's weight, in the order of labels. Empty for a module-owned one
 
 
 @dataclasses.dataclass(frozen=True)
@@ -143,7 +144,13 @@ def find_control_space(control: str) -> ControlSpace | None:
     if not text:
         return None
     data = json.loads(text)
-    return ControlSpace(constraint=data["constraint"], labels=tuple(data["labels"]), current=data["current"], module=data["module"])
+    return ControlSpace(
+        constraint=data["constraint"],
+        labels=tuple(data["labels"]),
+        current=data["current"],
+        module=data["module"],
+        weights=tuple(data["weights"]),
+    )
 
 
 def get_rig_controls(

@@ -727,6 +727,19 @@ MStatus CommandUtils::readStringList(const MArgDatabase& argData, const char* fl
 	return MStatus::kSuccess;
 }
 
+MStatus CommandUtils::readDoubleList(const MArgDatabase& argData, const char* flag, std::vector<double>& outValues)
+{
+	const unsigned int uses = argData.numberOfFlagUses(flag);
+	for (unsigned int i = 0; i < uses; ++i)
+	{
+		MArgList flagArgs;
+		MStatus status = argData.getFlagArgumentList(flag, i, flagArgs);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		outValues.push_back(flagArgs.asDouble(0));
+	}
+	return MStatus::kSuccess;
+}
+
 MStatus CommandUtils::readFilePath(const MArgDatabase& argData, const char* flag, const char* commandName, MString& outPath)
 {
 	if (!argData.isFlagSet(flag) || argData.getFlagArgument(flag, 0, outPath) != MStatus::kSuccess || outPath.length() == 0)

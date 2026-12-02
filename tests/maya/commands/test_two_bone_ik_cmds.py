@@ -25,6 +25,8 @@ MODULE = "arm_01_L_MOD"
 LAYOUT_CONTROL = "layout_02_M_CTRL"
 MATCHED = (UPPER, LOWER, END, HANDLE, POLE)
 LIMB_JOINTS = ("upperArm_00_M_JNT", "lowerArm_00_M_JNT", "hand_00_M_JNT")
+# The handle's constraint weights for the Hips space: the Chest driver off, the Hips driver on.
+HANDLE_IN_HIPS = {HANDLE + ".space_Chest": 0, HANDLE + ".space_Hips": 1}
 
 
 class SwitchTestCase(SolveTestCase):
@@ -384,7 +386,7 @@ class TwoBoneIkPoleSpace(SwitchTestCase):
 
     def test_the_pole_reports_the_module_its_labels_and_the_current_space(self):
         found = json.loads(self.space())
-        self.assertEqual(found, {"constraint": "", "module": rig_name(MODULE).lstrip(":"), "labels": ["Parent", "Ik"], "current": 0})
+        self.assertEqual(found, {"constraint": "", "module": rig_name(MODULE).lstrip(":"), "labels": ["Parent", "Ik"], "weights": [], "current": 0})
         cmds.setAttr(rig_name(POLE + ".space"), 1)
         self.assertEqual(json.loads(self.space())["current"], 1)
 
@@ -582,7 +584,7 @@ class TwoBoneIkSwitchSpaces(SwitchTestCase):
 
     def test_the_handle_in_a_space_that_moved(self):
         # The chest moves and the handle's space is Hips, which stays: the handle's local carries the difference.
-        self.set_plugs({LAYOUT_CONTROL + ".translateZ": 3, HANDLE + ".space": 1})
+        self.set_plugs({LAYOUT_CONTROL + ".translateZ": 3, **HANDLE_IN_HIPS})
         self.assertSwitchKeepsJoints(0.0, {UPPER + ".rotateZ": 20, LOWER + ".rotateZ": 35})
         self.assertSwitchKeepsJoints(1.0, {HANDLE + ".translateY": 1})
 
@@ -592,19 +594,20 @@ class TwoBoneIkSwitchSpaces(SwitchTestCase):
         self.assertSwitchKeepsJoints(1.0, {HANDLE + ".translateX": -1})
 
     def test_the_handle_in_a_space_with_the_pole_in_ik_space(self):
-        self.set_plugs({LAYOUT_CONTROL + ".translateX": 1.5, HANDLE + ".space": 1, POLE + ".space": 1})
+        self.set_plugs({LAYOUT_CONTROL + ".translateX": 1.5, **HANDLE_IN_HIPS, POLE + ".space": 1})
         self.assertSwitchKeepsJoints(0.0, {UPPER + ".rotateZ": 20, LOWER + ".rotateZ": 35})
         self.assertSwitchKeepsJoints(1.0, {HANDLE + ".translateY": 1, HANDLE + ".translateX": -1})
 
     def test_the_handles_constraint_space_reports_the_constraint(self):
         found = json.loads(cmds.getRigControlSpace(rig_name(HANDLE)))
-        self.assertEqual(found, {"constraint": rig_name("armIkSpace_00_L_CON").lstrip(":"), "module": "", "labels": ["Chest", "Hips"], "current": 0})
+        self.assertEqual(found, {"constraint": rig_name("armIkSpace_00_L_CON").lstrip(":"), "module": "", "labels": ["Chest", "Hips"],
+                         "weights": [1.0, 0.0], "current": -1})
 
     def test_the_handle_switches_by_control_and_keeps_its_world(self):
         self.set_plugs({LAYOUT_CONTROL + ".translateZ": 3})
         before = cmds.xform(rig_name(HANDLE), query=True, worldSpace=True, matrix=True)
         cmds.setRigControlSpace(rig_name(HANDLE), label="Hips")
-        self.assertEqual(cmds.getAttr(rig_name(HANDLE + ".space")), 1)
+        self.assertEqual([cmds.getAttr(rig_name(HANDLE + ".space_Chest")), cmds.getAttr(rig_name(HANDLE + ".space_Hips"))], [0, 1])
         after = cmds.xform(rig_name(HANDLE), query=True, worldSpace=True, matrix=True)
         for a, b in zip(before, after):
             self.assertAlmostEqual(a, b, places=4)
@@ -612,7 +615,7 @@ class TwoBoneIkSwitchSpaces(SwitchTestCase):
     def test_the_pole_in_ik_space_follows_a_handle_in_a_constraint_space(self):
         # Hips stays at rest while the chest moves (0,0,3). The handle in Hips space stays, and the pole in Ik space follows
         # the handle, so it stays at (2.5,5,0).
-        self.set_plugs({HANDLE + ".space": 1})
+        self.set_plugs(HANDLE_IN_HIPS)
         cmds.setRigControlSpace(rig_name(POLE), space=1)
         self.set_plugs({LAYOUT_CONTROL + ".translateZ": 3})
         self.assertWorldTranslation(rig_name(POLE), [2.5, 5, 0], 1e-4)

@@ -1,0 +1,20 @@
+{
+  "description": "A mirrored constraint with several drivers needs explicit labels: the default label is the socket's name, which carries the side, so the two sides' weight channels would differ",
+  "base": "layout_rig",
+  "skeleton": "layout_rig",
+  "edits": [
+    {
+      "set": "/constraints/0/mirror",
+      "value": true
+    },
+    {
+      "set": "/constraints/0/drivers/0/label",
+      "value": "fkchain_01_M_MOD.start"
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "needs an explicit label"
+    }
+  ]
+}

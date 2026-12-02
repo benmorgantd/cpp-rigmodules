@@ -1,13 +1,16 @@
-"""Rig constraints: createRigConstraint, setRigConstraintSpace, setRigControlSpace and getRigControlSpace,
-the constraint types and constraintWeight.
+"""Rig constraints: createRigConstraint, setRigConstraintWeights, setRigControlSpace and getRigControlSpace,
+the constraint types and the drivers' weights.
 
-- Parent constraints and the commands: arguments, space switching, undo, and how driver ids and constraint names resolve across
+- Parent constraints and the commands: arguments, switching, undo, and how driver ids and constraint names resolve across
   namespaces.
 - The types: the driver gives only its rotation (Orient), translation (Point), translation and rotation without its twist
   (Swing) or translation and twist (Twist), and the rest comes from the child plug's parentStructure parent.
-- constraintWeight: a baked 0..1 blend from "the control follows its parent" (0) to the type's full result (1). A pose that
-  turns a_00_M_CTRL moves the parent alone and leaves the driver at rest, so the full constraint and the parent's own motion
-  (weight 0) differ, and the answers are worked by hand. The pivot is c's joint, rotated about the origin by the parent's motion.
+- Driver weights: each driver has a weight 0..1. The share the weights leave under 1 goes to the control's own parent, and
+  weights over 1 are scaled to 1. A constraint with one driver keeps its weight on the node (not keyable); two or more drivers
+  give the control a keyable `space_<label>` channel each. A pose that turns a_00_M_CTRL moves the parent alone and leaves the
+  driver at rest, so the full constraint and the parent's own motion (weight 0) differ, and the answers are worked by hand. The
+  pivot is c's joint, rotated about the origin by the parent's motion.
+- A driver may be a control, which a module's own control may not be.
 
 fk_two_chains (the types and the weight): a_00_M_JNT (0,0,0) and b_00_M_JNT (0,2,0) are fkchain_1, under layout_00_M_MOD.end.
 c_00_M_JNT (1,3,0) is fkchain_2, whose start plug is parented to fkchain_01_M_MOD.end. Every constraint there is on that plug, so
@@ -55,18 +58,47 @@ class ConstraintTestCase(RigTestCase):
 
 class Create(ConstraintTestCase):
 
-    def test_labels_become_space_enum(self):
-        self.create(label=["World", "Arm"])
-        self.assertEqual(cmds.attributeQuery("space", node=CONTROL, listEnum=True), ["World:Arm"])
+    def test_labels_become_weight_channels(self):
+        con = self.create(label=["World", "Arm"])
+        for channel in ("space_World", "space_Arm"):
+            self.assertTrue(cmds.attributeQuery(channel, node=CONTROL, exists=True), channel)
+            self.assertTrue(cmds.getAttr(CONTROL + "." + channel, keyable=True), channel)
+        self.assertFalse(cmds.attributeQuery("space", node=CONTROL, exists=True))
+        self.assertSource(con + ".drivers[0].driverWeight", CONTROL + ".space_World")
+        self.assertSource(con + ".drivers[1].driverWeight", CONTROL + ".space_Arm")
+        self.assertEqual([cmds.getAttr(con + ".drivers[%d].driverLabel" % i) for i in (0, 1)], ["World", "Arm"])
 
     def test_default_labels_are_the_driver_ids(self):
         self.create()
-        self.assertEqual(cmds.attributeQuery("space", node=CONTROL, listEnum=True), ["layout_00_M_MOD.end:fkchain_01_M_MOD.end"])
+        # A label that is not a valid attribute name has its other characters made underscores in the channel name only.
+        self.assertTrue(cmds.attributeQuery("space_layout_00_M_MOD_end", node=CONTROL, exists=True))
+        self.assertTrue(cmds.attributeQuery("space_fkchain_01_M_MOD_end", node=CONTROL, exists=True))
 
-    def test_initial_sets_active_driver(self):
-        con = self.create(initial=1)
-        self.assertEqual(cmds.getAttr(con + ".activeDriver"), 1)
-        self.assertEqual(cmds.getAttr(CONTROL + ".space"), 1)
+    def test_the_first_driver_is_the_whole_constraint_by_default(self):
+        con = self.create(label=["World", "Arm"])
+        self.assertEqual([cmds.getAttr(con + ".drivers[%d].driverWeight" % i) for i in (0, 1)], [1.0, 0.0])
+        self.assertEqual((cmds.getAttr(CONTROL + ".space_World"), cmds.getAttr(CONTROL + ".space_Arm")), (1.0, 0.0))
+
+    def test_weights_at_creation(self):
+        con = self.create(label=["World", "Arm"], weight=[0.25, 0.5])
+        self.assertEqual([cmds.getAttr(con + ".drivers[%d].driverWeight" % i) for i in (0, 1)], [0.25, 0.5])
+        self.assertEqual((cmds.getAttr(CONTROL + ".space_World"), cmds.getAttr(CONTROL + ".space_Arm")), (0.25, 0.5))
+
+    def test_a_weight_channels_rest_is_its_built_weight(self):
+        # Zeroing a control (a rest pose) returns it to the space the rig was built in.
+        self.create(label=["World", "Arm"], weight=[0.25, 0.5])
+        self.assertEqual(cmds.addAttr(CONTROL + ".space_Arm", query=True, defaultValue=True), 0.5)
+        self.assertEqual(cmds.addAttr(CONTROL + ".space_World", query=True, defaultValue=True), 0.25)
+
+    def test_the_weight_channels_are_0_to_1(self):
+        self.create(label=["World", "Arm"])
+        self.assertEqual(cmds.attributeQuery("space_Arm", node=CONTROL, range=True), [0.0, 1.0])
+
+    def test_one_driver_keeps_its_weight_on_the_node(self):
+        con = self.create(driver=["layout_00_M_MOD.end"], weight=[0.25])
+        self.assertAlmostEqual(cmds.getAttr(con + ".drivers[0].driverWeight"), 0.25)
+        self.assertFalse(cmds.getAttr(con + ".drivers[0].driverWeight", keyable=True))
+        self.assertEqual([a for a in cmds.listAttr(CONTROL, userDefined=True) or [] if a.startswith("space")], [])
 
     def test_default_name_is_control_space(self):
         con = self.create()
@@ -76,13 +108,13 @@ class Create(ConstraintTestCase):
         con = self.create()
         cmds.undo()
         self.assertNotExists(con)
-        self.assertFalse(cmds.attributeQuery("space", node=CONTROL, exists=True), "undo left the space attribute")
+        self.assertFalse(cmds.attributeQuery("space_layout_00_M_MOD_end", node=CONTROL, exists=True), "undo left a weight channel")
         cmds.redo()
         self.assertExists(con)
 
     def test_does_not_move_control(self):
         before = cmds.xform(CONTROL, q=True, ws=True, t=True)
-        self.create(initial=1)
+        self.create(weight=[0.0, 1.0])
         self.assertWorldTranslation(CONTROL, before)
 
     def test_create_on_posed_rig_does_not_move_control(self):
@@ -102,7 +134,7 @@ class Create(ConstraintTestCase):
         self.assertWorldMatrix(CONTROL, rest, "not at rest after zeroing every control")
 
     def test_create_at_rest_leaves_control_values(self):
-        self.create(initial=1)
+        self.create(weight=[0.0, 1.0])
         self.assertEqual(cmds.getAttr(CONTROL + ".translate")[0], (0.0, 0.0, 0.0))
         self.assertEqual(cmds.getAttr(CONTROL + ".rotate")[0], (0.0, 0.0, 0.0))
 
@@ -121,11 +153,28 @@ class CreateRejected(ConstraintTestCase):
     def test_label_count_mismatch(self):
         self.assertMayaError(lambda: self.create(OTHER_CONTROL, label=["A"]))
 
-    def test_negative_initial(self):
-        self.assertMayaError(lambda: self.create(OTHER_CONTROL, initial=-1))
+    def test_weight_count_mismatch(self):
+        self.assertMayaError(lambda: self.create(weight=[1.0]), "-weight")
 
-    def test_initial_past_last_driver(self):
-        self.assertMayaError(lambda: self.create(OTHER_CONTROL, initial=2))
+    def test_weight_outside_0_to_1(self):
+        self.assertMayaError(lambda: self.create(weight=[1.5, 0.0]), "between 0 and 1")
+        self.assertMayaError(lambda: self.create(weight=[-0.1, 0.0]), "between 0 and 1")
+
+    def test_two_labels_that_make_one_channel_name(self):
+        self.assertMayaError(lambda: self.create(label=["a.b", "a_b"]), "weight channel")
+
+    def test_a_label_that_is_already_a_channel(self):
+        cmds.addAttr(CONTROL, longName="space_World", attributeType="double", keyable=True)
+        self.assertMayaError(lambda: self.create(label=["World", "Arm"]), "space_World")
+
+    def test_a_driver_control_on_the_targets_own_module(self):
+        # up_00_R_CTRL is on the aim module, and so is target_00_R_CTRL: a control reads what its module computes, which reads
+        # this constraint, so it would be a cycle.
+        self.assertMayaError(lambda: self.create(driver=["layout_00_M_MOD.end", rig_name("target_00_R_CTRL")]),
+                             "A module cannot drive its own child plug")
+
+    def test_a_driver_that_is_not_a_rig_control(self):
+        self.assertMayaError(lambda: self.create(driver=["layout_00_M_MOD.end", "persp"]), "not a rig control")
 
     def test_unknown_socket(self):
         self.assertMayaError(lambda: self.create(OTHER_CONTROL, driver=["layout_00_M_MOD.nope"]), "nope", "layout_00_M_MOD")
@@ -148,78 +197,91 @@ class SpaceSwitch(ConstraintTestCase):
         super().setUp()
         self.con = self.create(label=["World", "Arm"])
 
-    def test_by_index(self):
-        cmds.setRigConstraintSpace(self.con, space=1)
-        self.assertEqual(cmds.getAttr(self.con + ".activeDriver"), 1)
-        self.assertEqual(cmds.getAttr(CONTROL + ".space"), 1)
+    def weights(self, con=None):
+        con = con or self.con
+        return [cmds.getAttr("%s.drivers[%d].driverWeight" % (con, i)) for i in range(cmds.getAttr(con + ".drivers", size=True))]
 
-    def test_by_label(self):
-        cmds.setRigConstraintSpace(self.con, label="Arm")
-        self.assertEqual(cmds.getAttr(self.con + ".activeDriver"), 1)
+    def test_set_weights(self):
+        cmds.setRigConstraintWeights(self.con, weight=[0.0, 1.0])
+        self.assertEqual(self.weights(), [0.0, 1.0])
+        self.assertEqual((cmds.getAttr(CONTROL + ".space_World"), cmds.getAttr(CONTROL + ".space_Arm")), (0.0, 1.0))
+
+    def test_any_weights_not_only_a_whole_switch(self):
+        cmds.setRigConstraintWeights(self.con, weight=[0.25, 0.5])
+        self.assertEqual(self.weights(), [0.25, 0.5])
 
     def test_switch_does_not_move_control(self):
         # Pose the new driver away from rest first, so a missing match would show as a jump.
         cmds.setAttr(OTHER_CONTROL + ".rotateZ", 90)
         before = world_matrix(CONTROL)
-        cmds.setRigConstraintSpace(self.con, label="Arm")
+        cmds.setRigConstraintWeights(self.con, weight=[0.0, 1.0])
         self.assertWorldMatrix(CONTROL, before, "moved when its space was switched on a posed rig")
+
+    def test_a_blend_does_not_move_control(self):
+        cmds.setAttr(OTHER_CONTROL + ".rotateZ", 90)
+        before = world_matrix(CONTROL)
+        cmds.setRigConstraintWeights(self.con, weight=[0.5, 0.5])
+        self.assertWorldMatrix(CONTROL, before, "moved when its weights were blended on a posed rig")
 
     def test_switch_on_posed_rig_writes_control_values(self):
         # the match is in the control's channels, and the constraint stores nothing per switch.
         cmds.setAttr(OTHER_CONTROL + ".rotateZ", 90)
-        cmds.setRigConstraintSpace(self.con, label="Arm")
+        cmds.setRigConstraintWeights(self.con, weight=[0.0, 1.0])
         self.assertNotEqual(cmds.getAttr(CONTROL + ".translate")[0], (0.0, 0.0, 0.0))
         self.assertFalse(cmds.attributeQuery("driverOffset", node=self.con, exists=True))
 
     def test_zero_after_switch_on_posed_rig_returns_to_rest(self):
         rest = world_matrix(CONTROL)
         cmds.setAttr(OTHER_CONTROL + ".rotateZ", 90)
-        cmds.setRigConstraintSpace(self.con, label="Arm")
+        cmds.setRigConstraintWeights(self.con, weight=[0.0, 1.0])
         zero_controls(OTHER_CONTROL, CONTROL)
         self.assertWorldMatrix(CONTROL, rest, "not at rest after zeroing every control")
 
     def test_every_space_gives_rest_at_rest(self):
-        # Setting the enum directly (as a key would) does no matching. At rest every space must agree.
+        # Setting the weights directly (as keys would) does no matching. At rest every blend must agree.
         rest = world_matrix(CONTROL)
-        for space in (1, 0):
-            cmds.setAttr(CONTROL + ".space", space)
-            self.assertWorldMatrix(CONTROL, rest, "space %d does not give the rest pose" % space)
+        for world, arm in ((0.0, 1.0), (1.0, 0.0), (0.5, 0.5), (0.3, 0.0)):
+            cmds.setAttr(CONTROL + ".space_World", world)
+            cmds.setAttr(CONTROL + ".space_Arm", arm)
+            self.assertWorldMatrix(CONTROL, rest, "weights %s/%s do not give the rest pose" % (world, arm))
 
     def test_undo_switch_restores_control_values(self):
         cmds.setAttr(OTHER_CONTROL + ".rotateZ", 90)
         before = world_matrix(CONTROL)
-        cmds.setRigConstraintSpace(self.con, label="Arm")
+        cmds.setRigConstraintWeights(self.con, weight=[0.0, 1.0])
         cmds.undo()
-        self.assertEqual(cmds.getAttr(CONTROL + ".space"), 0)
+        self.assertEqual(self.weights(), [1.0, 0.0])
         self.assertEqual(cmds.getAttr(CONTROL + ".translate")[0], (0.0, 0.0, 0.0))
         self.assertWorldMatrix(CONTROL, before, "moved after undoing the switch")
 
     def test_locked_channel_keeps_its_value(self):
         cmds.setAttr(CONTROL + ".translateX", lock=True)
         cmds.setAttr(OTHER_CONTROL + ".rotateZ", 90)
-        cmds.setRigConstraintSpace(self.con, label="Arm")
+        cmds.setRigConstraintWeights(self.con, weight=[0.0, 1.0])
         self.assertEqual(cmds.getAttr(CONTROL + ".translateX"), 0.0)
         self.assertNotEqual(cmds.getAttr(CONTROL + ".translateY"), 0.0)
 
     def test_switch_does_not_set_keys(self):
         cmds.setAttr(OTHER_CONTROL + ".rotateZ", 90)
-        cmds.setRigConstraintSpace(self.con, label="Arm")
+        cmds.setRigConstraintWeights(self.con, weight=[0.0, 1.0])
         self.assertFalse(cmds.keyframe(CONTROL, query=True, keyframeCount=True))
 
     def test_control_follows_new_space_after_switch(self):
-        cmds.setRigConstraintSpace(self.con, label="Arm")
+        cmds.setRigConstraintWeights(self.con, weight=[0.0, 1.0])
         before = cmds.xform(CONTROL, q=True, ws=True, t=True)
         cmds.setAttr(rig_name("fkchain1_00_M_CTRL") + ".translateX", 3)
         self.assertWorldTranslation(CONTROL, [before[0] + 3, before[1], before[2]])
 
     def test_undo_switch(self):
-        cmds.setRigConstraintSpace(self.con, label="Arm")
+        cmds.setRigConstraintWeights(self.con, weight=[0.0, 1.0])
         cmds.undo()
-        self.assertEqual(cmds.getAttr(self.con + ".activeDriver"), 0)
+        self.assertEqual(self.weights(), [1.0, 0.0])
 
-    def test_template_constraint_by_label(self):
-        cmds.setRigConstraintSpace(rig_name("fkchain2Space_00_M_CON"), label="Aim")
-        self.assertEqual(cmds.getAttr(rig_name("fkchain2Space_00_M_CON") + ".activeDriver"), 1)
+    def test_template_constraint(self):
+        con = rig_name("fkchain2Space_00_M_CON")
+        self.assertEqual(self.weights(con), [1.0, 0.0])   # a template's weights are unset: the first driver is the whole constraint
+        cmds.setRigConstraintWeights(con, weight=[0.0, 1.0])
+        self.assertEqual(self.weights(con), [0.0, 1.0])
 
 
 class RotatedSpaceSwitch(RigTestCase):
@@ -232,7 +294,7 @@ class RotatedSpaceSwitch(RigTestCase):
         self.parents = (rig_name("a_00_M_CTRL"), rig_name("b_00_M_CTRL"))
         cmds.setAttr(self.child + ".rotateOrder", lock=False)   # the module locks it; this case needs another order
         cmds.setAttr(self.child + ".rotateOrder", 2)   # zxy
-        # The child's current parent is fkchain_01_M_MOD.end, so the initial driver needs no match.
+        # The child's current parent is fkchain_01_M_MOD.end, so the first driver (weight 1) needs no match.
         self.con = cmds.createRigConstraint(self.child, driver=["fkchain_01_M_MOD.end", "fkchain_01_M_MOD.start"])
         cmds.setAttr(self.parents[0] + ".rotateY", 40)
         cmds.setAttr(self.parents[1] + ".rotate", 30, 0, -25)
@@ -240,12 +302,18 @@ class RotatedSpaceSwitch(RigTestCase):
 
     def test_switch_does_not_move_control(self):
         before = world_matrix(self.child)
-        cmds.setRigConstraintSpace(self.con, space=1)
+        cmds.setRigConstraintWeights(self.con, weight=[0.0, 1.0])
         self.assertTrue(world_matrix(self.child).isEquivalent(before, 1e-4),
                         "%s moved when its space was switched on a posed rig" % self.child)
 
+    def test_a_blend_does_not_move_control(self):
+        before = world_matrix(self.child)
+        cmds.setRigConstraintWeights(self.con, weight=[0.5, 0.5])
+        self.assertTrue(world_matrix(self.child).isEquivalent(before, 1e-4),
+                        "%s moved when its weights were blended on a posed rig" % self.child)
+
     def test_zero_after_switch_returns_to_rest(self):
-        cmds.setRigConstraintSpace(self.con, space=1)
+        cmds.setRigConstraintWeights(self.con, weight=[0.0, 1.0])
         zero_controls(self.child, *self.parents)
         # Rest values come from the fk_two_chains_rotated skeleton.
         self.assertWorldTranslation(rig_name("c_00_M_JNT"), [1, 3, 0])
@@ -258,43 +326,54 @@ class SpaceSwitchRejected(ConstraintTestCase):
         super().setUp()
         self.con = self.create(label=["World", "Arm"])
 
-    def test_both_space_and_label(self):
-        self.assertMayaError(lambda: cmds.setRigConstraintSpace(self.con, space=0, label="World"))
+    def test_no_weights(self):
+        self.assertMayaError(lambda: cmds.setRigConstraintWeights(self.con), "-weight")
 
-    def test_neither_space_nor_label(self):
-        self.assertMayaError(lambda: cmds.setRigConstraintSpace(self.con))
+    def test_too_few_weights(self):
+        self.assertMayaError(lambda: cmds.setRigConstraintWeights(self.con, weight=[1.0]), "2 drivers")
 
-    def test_unknown_label(self):
-        self.assertMayaError(lambda: cmds.setRigConstraintSpace(self.con, label="Nope"), "Nope")
+    def test_too_many_weights(self):
+        self.assertMayaError(lambda: cmds.setRigConstraintWeights(self.con, weight=[1.0, 0.0, 0.0]), "2 drivers")
 
-    def test_index_past_last_driver(self):
-        self.assertMayaError(lambda: cmds.setRigConstraintSpace(self.con, space=7))
+    def test_a_weight_outside_0_to_1(self):
+        self.assertMayaError(lambda: cmds.setRigConstraintWeights(self.con, weight=[1.5, 0.0]), "between 0 and 1")
+        self.assertMayaError(lambda: cmds.setRigConstraintWeights(self.con, weight=[-0.5, 0.0]), "between 0 and 1")
 
-    def test_negative_index(self):
-        self.assertMayaError(lambda: cmds.setRigConstraintSpace(self.con, space=-1))
+    def test_a_failed_call_changes_nothing(self):
+        with self.assertRaises(RuntimeError):
+            cmds.setRigConstraintWeights(self.con, weight=[0.0, 7.0])
+        self.assertEqual((cmds.getAttr(CONTROL + ".space_World"), cmds.getAttr(CONTROL + ".space_Arm")), (1.0, 0.0))
 
     def test_not_a_constraint(self):
-        self.assertMayaError(lambda: cmds.setRigConstraintSpace(CONTROL, space=0))
+        self.assertMayaError(lambda: cmds.setRigConstraintWeights(CONTROL, weight=[0.0, 1.0]), "not a rigConstraint")
 
     def test_no_constraint_given(self):
-        self.assertMayaError(lambda: cmds.setRigConstraintSpace(space=0))
+        self.assertMayaError(lambda: cmds.setRigConstraintWeights(weight=[0.0, 1.0]))
 
 
 class SetRigControlSpace(ConstraintTestCase):
-    """setRigControlSpace on a constrained control: it matches as setRigConstraintSpace does, by control."""
+    """setRigControlSpace on a constrained control: it switches to one driver (that one at 1, the others at 0) and matches as
+    setRigConstraintWeights does, by control."""
 
     def setUp(self):
         super().setUp()
         self.con = self.create(label=["World", "Arm"])
 
+    def weights(self):
+        return (cmds.getAttr(CONTROL + ".space_World"), cmds.getAttr(CONTROL + ".space_Arm"))
+
     def test_by_index_and_by_label(self):
         cmds.setRigControlSpace(CONTROL, space=1)
-        self.assertEqual(cmds.getAttr(self.con + ".activeDriver"), 1)
-        self.assertEqual(cmds.getAttr(CONTROL + ".space"), 1)
+        self.assertEqual(self.weights(), (0.0, 1.0))
         cmds.setRigControlSpace(CONTROL, label="World")
-        self.assertEqual(cmds.getAttr(CONTROL + ".space"), 0)
+        self.assertEqual(self.weights(), (1.0, 0.0))
         cmds.setRigControlSpace(CONTROL, label="Arm")
-        self.assertEqual(cmds.getAttr(CONTROL + ".space"), 1)
+        self.assertEqual(self.weights(), (0.0, 1.0))
+
+    def test_a_blend_goes_to_one_driver(self):
+        cmds.setRigConstraintWeights(self.con, weight=[0.5, 0.5])
+        cmds.setRigControlSpace(CONTROL, label="World")
+        self.assertEqual(self.weights(), (1.0, 0.0))
 
     def test_a_posed_rig_keeps_the_control_where_it_was(self):
         cmds.setAttr(OTHER_CONTROL + ".rotateZ", 90)
@@ -304,13 +383,13 @@ class SetRigControlSpace(ConstraintTestCase):
         cmds.setRigControlSpace(CONTROL, label="World")
         self.assertWorldMatrix(CONTROL, before, "moved when its space was switched back")
 
-    def test_it_writes_what_setRigConstraintSpace_writes(self):
+    def test_it_writes_what_setRigConstraintWeights_writes(self):
         cmds.setAttr(OTHER_CONTROL + ".rotateZ", 90)
         cmds.setAttr(CONTROL + ".translate", 0.5, 1, 0)
         cmds.setRigControlSpace(CONTROL, label="Arm")
         by_control = {a: cmds.getAttr(CONTROL + "." + a) for a in ("translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ")}
         cmds.undo()
-        cmds.setRigConstraintSpace(self.con, label="Arm")
+        cmds.setRigConstraintWeights(self.con, weight=[0.0, 1.0])
         for attribute, value in by_control.items():
             self.assertAlmostEqual(cmds.getAttr(CONTROL + "." + attribute), value, places=5, msg=attribute)
 
@@ -322,10 +401,10 @@ class SetRigControlSpace(ConstraintTestCase):
         after = cmds.getAttr(CONTROL + ".translate")[0]
         self.assertNotEqual(after, (0.0, 0.0, 0.0))
         cmds.undo()
-        self.assertEqual(cmds.getAttr(CONTROL + ".space"), 0)
+        self.assertEqual(self.weights(), (1.0, 0.0))
         self.assertEqual(cmds.getAttr(CONTROL + ".translate")[0], (0.0, 0.0, 0.0))
         cmds.redo()
-        self.assertEqual(cmds.getAttr(CONTROL + ".space"), 1)
+        self.assertEqual(self.weights(), (0.0, 1.0))
         self.assertEqual(cmds.getAttr(CONTROL + ".translate")[0], after)
         self.assertWorldMatrix(CONTROL, before, "moved after redo")
 
@@ -379,7 +458,7 @@ class SetRigControlSpace(ConstraintTestCase):
     def test_a_failed_call_changes_nothing(self):
         with self.assertRaises(RuntimeError):
             cmds.setRigControlSpace(CONTROL, space=5)
-        self.assertEqual(cmds.getAttr(CONTROL + ".space"), 0)
+        self.assertEqual(self.weights(), (1.0, 0.0))
 
 
 class CommandIdResolution(RigTestCase):
@@ -441,35 +520,42 @@ class CommandIdResolution(RigTestCase):
 
 
 class GetRigControlSpace(ConstraintTestCase):
-    """getRigControlSpace and rigmodules.query.find_control_space: a control's constraint, labels and current space."""
+    """getRigControlSpace and rigmodules.query.find_control_space: a control's constraint, labels and weights."""
 
-    def test_reports_the_constraint_the_labels_and_the_current_space(self):
-        con = self.create(label=["World", "Arm"], initial=1)
+    def test_reports_the_constraint_the_labels_and_the_weights(self):
+        con = self.create(label=["World", "Arm"], weight=[0.0, 1.0])
         found = json.loads(cmds.getRigControlSpace(CONTROL))
-        self.assertEqual(found, {"constraint": con.lstrip(":"), "module": "", "labels": ["World", "Arm"], "current": 1})
+        self.assertEqual(found, {"constraint": con.lstrip(":"), "module": "", "labels": ["World", "Arm"], "weights": [0.0, 1.0], "current": -1})
 
     def test_labels_default_to_the_driver_ids(self):
         self.create()
         self.assertEqual(json.loads(cmds.getRigControlSpace(CONTROL))["labels"], ["layout_00_M_MOD.end", "fkchain_01_M_MOD.end"])
 
-    def test_current_follows_a_space_switch(self):
+    def test_weights_follow_a_switch_and_a_blend(self):
         con = self.create(label=["World", "Arm"])
-        cmds.setRigConstraintSpace(con, label="Arm")
-        self.assertEqual(json.loads(cmds.getRigControlSpace(CONTROL))["current"], 1)
-        cmds.setRigConstraintSpace(con, space=0)
-        self.assertEqual(json.loads(cmds.getRigControlSpace(CONTROL))["current"], 0)
+        cmds.setRigConstraintWeights(con, weight=[0.0, 1.0])
+        self.assertEqual(json.loads(cmds.getRigControlSpace(CONTROL))["weights"], [0.0, 1.0])
+        cmds.setRigConstraintWeights(con, weight=[0.25, 0.5])
+        self.assertEqual(json.loads(cmds.getRigControlSpace(CONTROL))["weights"], [0.25, 0.5])
 
-    def test_the_constraint_it_returns_is_the_one_setRigConstraintSpace_takes(self):
+    def test_weights_follow_a_keyed_channel(self):
+        self.create(label=["World", "Arm"])
+        cmds.setKeyframe(CONTROL + ".space_Arm", time=1, value=0)
+        cmds.setKeyframe(CONTROL + ".space_Arm", time=11, value=1)
+        cmds.currentTime(6)
+        self.assertAlmostEqual(json.loads(cmds.getRigControlSpace(CONTROL))["weights"][1], 0.5, places=2)
+
+    def test_the_constraint_it_returns_is_the_one_setRigConstraintWeights_takes(self):
         self.create(label=["World", "Arm"])
         found = json.loads(cmds.getRigControlSpace(CONTROL))
-        cmds.setRigConstraintSpace(found["constraint"], label="Arm")
-        self.assertEqual(cmds.getAttr(CONTROL + ".space"), 1)
+        cmds.setRigConstraintWeights(found["constraint"], weight=[0.0, 1.0])
+        self.assertEqual(cmds.getAttr(CONTROL + ".space_Arm"), 1.0)
 
     def test_a_control_with_no_space_switch_gives_an_empty_string(self):
         self.assertEqual(cmds.getRigControlSpace(OTHER_CONTROL), "")
 
     def test_a_single_driver_constraint_has_no_space_switch(self):
-        """With one driver there is no `space` enum, so the control has nothing to switch."""
+        """With one driver the weight is the rig-builder's, on the node: the control has nothing to switch."""
         self.create(driver=["layout_00_M_MOD.end"])
         self.assertEqual(cmds.getRigControlSpace(CONTROL), "")
 
@@ -488,9 +574,9 @@ class GetRigControlSpace(ConstraintTestCase):
         self.assertMayaError(lambda: cmds.getRigControlSpace())
 
     def test_the_python_query(self):
-        con = self.create(label=["World", "Arm"], initial=1)
+        con = self.create(label=["World", "Arm"], weight=[0.0, 1.0])
         space = rigmodules.query.find_control_space(CONTROL)
-        self.assertEqual(space, rigmodules.query.ControlSpace(constraint=con.lstrip(":"), labels=("World", "Arm"), current=1))
+        self.assertEqual(space, rigmodules.query.ControlSpace(constraint=con.lstrip(":"), labels=("World", "Arm"), current=-1, weights=(0.0, 1.0)))
         self.assertIsNone(rigmodules.query.find_control_space(OTHER_CONTROL))
         with self.assertRaises(RuntimeError):
             rigmodules.query.find_control_space(rig_name("fkchain_01_M_MOD"))
@@ -881,13 +967,13 @@ class TypedSpaceSwitch(ConstraintTypeCase):
                 con = self.constrain(constraint_type, ["layout_00_M_MOD.end", "fkchain_01_M_MOD.start"])
                 self.pose()
                 before = world_matrix(CHILD_CTRL)
-                cmds.setRigConstraintSpace(con, space=1)
+                cmds.setRigConstraintWeights(con, weight=[0.0, 1.0])
                 self.assertWorldMatrix(CHILD_CTRL, before, "moved on a %s space switch" % constraint_type)
 
     def test_orient_switch_writes_only_rotate(self):
         con = self.constrain("Orient", ["layout_00_M_MOD.end", "fkchain_01_M_MOD.start"])
         self.pose()
-        cmds.setRigConstraintSpace(con, space=1)
+        cmds.setRigConstraintWeights(con, weight=[0.0, 1.0])
         for value in cmds.getAttr(CHILD_CTRL + ".translate")[0]:
             self.assertAlmostEqual(value, 0.0, places=4)
         self.assertNotEqual(cmds.getAttr(CHILD_CTRL + ".rotate")[0], (0.0, 0.0, 0.0))
@@ -895,7 +981,7 @@ class TypedSpaceSwitch(ConstraintTypeCase):
     def test_point_switch_writes_only_translate(self):
         con = self.constrain("Point", ["layout_00_M_MOD.end", "fkchain_01_M_MOD.start"])
         self.pose()
-        cmds.setRigConstraintSpace(con, space=1)
+        cmds.setRigConstraintWeights(con, weight=[0.0, 1.0])
         for value in cmds.getAttr(CHILD_CTRL + ".rotate")[0]:
             self.assertAlmostEqual(value, 0.0, places=4)
         self.assertNotEqual(cmds.getAttr(CHILD_CTRL + ".translate")[0], (0.0, 0.0, 0.0))
@@ -909,9 +995,10 @@ class TypedSpaceSwitch(ConstraintTypeCase):
     def test_every_space_gives_rest_at_rest(self):
         rest = world_matrix(CHILD_CTRL)
         self.constrain("Orient", ["layout_00_M_MOD.end", "fkchain_01_M_MOD.start"])
-        for space in (1, 0):
-            cmds.setAttr(CHILD_CTRL + ".space", space)
-            self.assertWorldMatrix(CHILD_CTRL, rest, "space %d does not give the rest pose" % space)
+        for start, middle in ((0.0, 1.0), (1.0, 0.0), (0.5, 0.5)):
+            cmds.setAttr(CHILD_CTRL + ".space_layout_00_M_MOD_end", start)
+            cmds.setAttr(CHILD_CTRL + ".space_fkchain_01_M_MOD_start", middle)
+            self.assertWorldMatrix(CHILD_CTRL, rest, "weights %s/%s do not give the rest pose" % (start, middle))
 
 
 class MatchesMayaConstraints(ConstraintTypeCase):
@@ -992,23 +1079,31 @@ class ConstraintWeightCase(RigTestCase):
         self.build_standard("fkchain_two_chains", self.SKELETON)
 
     def constrain(self, constraint_type, weight=None, driver=("layout_00_M_MOD.end",)):
-        flags = {} if weight is None else {"constraintWeight": weight}
+        """weight is one driver's weight (the first driver's, with the others at 0) or a list of weights, one per driver."""
+        flags = {}
+        if weight is not None:
+            weights = list(weight) if isinstance(weight, (list, tuple)) else [weight] + [0.0] * (len(driver) - 1)
+            flags["weight"] = weights
         return cmds.createRigConstraint(CHILD_CTRL, driver=list(driver), type=constraint_type, **flags)
 
     def world(self):
         return om.MMatrix(cmds.xform(CHILD_JNT, q=True, ws=True, matrix=True))
 
+    def weight_of(self, con, driver=0):
+        return cmds.getAttr("%s.drivers[%d].driverWeight" % (con, driver))
+
 
 class Weight(ConstraintWeightCase):
 
     def test_default_is_one_and_is_stored_on_the_node(self):
-        self.assertAlmostEqual(cmds.getAttr(self.constrain("Orient") + ".constraintWeight"), 1.0)
+        self.assertAlmostEqual(self.weight_of(self.constrain("Orient")), 1.0)
         self.setUp()
-        self.assertAlmostEqual(cmds.getAttr(self.constrain("Orient", 0.25) + ".constraintWeight"), 0.25)
+        self.assertAlmostEqual(self.weight_of(self.constrain("Orient", 0.25)), 0.25)
 
     def test_it_is_not_an_animator_channel(self):
         con = self.constrain("Twist", 0.5)
-        self.assertFalse(cmds.getAttr(con + ".constraintWeight", keyable=True))
+        self.assertFalse(cmds.getAttr(con + ".drivers[0].driverWeight", keyable=True))
+        self.assertEqual([a for a in cmds.listAttr(CHILD_CTRL, userDefined=True) or [] if a.startswith("space")], [])
 
     def test_weight_one_is_the_full_constraint(self):
         self.constrain("Twist", 1.0)
@@ -1065,23 +1160,125 @@ class Weight(ConstraintWeightCase):
         self.assertWorldRotation(CHILD_JNT, [0, 0, 45])
         self.assertWorldTranslation(CHILD_JNT, [-1, 2, 0])
 
-    def test_weight_can_be_changed_after_the_build(self):
+    def test_weight_can_be_changed_after_the_build_by_setAttr(self):
         con = self.constrain("Twist")
         cmds.setAttr(A_CTRL + ".rotateX", 60)
         self.assertWorldRotation(CHILD_JNT, [0, 0, 0])
-        cmds.setAttr(con + ".constraintWeight", 0.0)
+        cmds.setAttr(con + ".drivers[0].driverWeight", 0.0)
         self.assertWorldRotation(CHILD_JNT, [60, 0, 0])
         self.assertWorldTranslation(CHILD_JNT, [1, 1.5, SIN60])
 
+    def test_weight_can_be_changed_after_the_build_by_command_and_holds_the_world_matrix(self):
+        con = self.constrain("Twist")
+        cmds.setAttr(A_CTRL + ".rotateX", 60)
+        before = self.world()
+        cmds.setRigConstraintWeights(con, weight=[0.0])
+        self.assertEqual(self.weight_of(con), 0.0)
+        self.assertTrue(self.world().isEquivalent(before, 1e-4), "moved when its weight was set")
+        cmds.undo()
+        self.assertEqual(self.weight_of(con), 1.0)
+
     def test_template_key(self):
         template = fixtures.load_template("fkchain_two_chains")
-        template["constraints"] = [{"name": "cTwist_00_M_CON", "type": "Twist", "target": "fkchain_02_L_MOD.start", "constraintWeight": 0.5,
-                                    "drivers": [{"socket": "layout_00_M_MOD.end", "label": "World", "weight": 1.0}]}]
+        template["constraints"] = [{"name": "cTwist_00_M_CON", "type": "Twist", "target": "fkchain_02_L_MOD.start",
+                                    "drivers": [{"socket": "layout_00_M_MOD.end", "label": "World", "weight": 0.5}]}]
         cmds.file(new=True, force=True)
         self.build(template, self.make_skeleton(self.SKELETON))
-        self.assertAlmostEqual(cmds.getAttr(rig_name("cTwist_00_M_CON") + ".constraintWeight"), 0.5)
+        self.assertAlmostEqual(self.weight_of(rig_name("cTwist_00_M_CON")), 0.5)
         cmds.setAttr(A_CTRL + ".rotateX", 60)
         self.assertWorldRotation(CHILD_JNT, [30, 0, 0])
+
+    def test_unset_template_weights_make_the_first_driver_the_whole_constraint(self):
+        template = fixtures.load_template("fkchain_two_chains")
+        template["constraints"] = [{"name": "cSpace_00_M_CON", "target": "fkchain_02_L_MOD.start",
+                                    "drivers": [{"socket": "layout_00_M_MOD.end", "label": "World"},
+                                                {"socket": "fkchain_01_M_MOD.start", "label": "Arm"}]}]
+        cmds.file(new=True, force=True)
+        self.build(template, self.make_skeleton(self.SKELETON))
+        con = rig_name("cSpace_00_M_CON")
+        self.assertEqual((self.weight_of(con, 0), self.weight_of(con, 1)), (1.0, 0.0))
+
+    def test_a_template_weight_of_the_second_driver(self):
+        template = fixtures.load_template("fkchain_two_chains")
+        template["constraints"] = [{"name": "cSpace_00_M_CON", "target": "fkchain_02_L_MOD.start",
+                                    "drivers": [{"socket": "layout_00_M_MOD.end", "label": "World", "weight": 0.25},
+                                                {"socket": "fkchain_01_M_MOD.start", "label": "Arm", "weight": 0.75}]}]
+        cmds.file(new=True, force=True)
+        self.build(template, self.make_skeleton(self.SKELETON))
+        con = rig_name("cSpace_00_M_CON")
+        self.assertEqual((self.weight_of(con, 0), self.weight_of(con, 1)), (0.25, 0.75))
+
+    def test_three_twist_weights_take_the_drivers_share(self):
+        """0.2, 0.5 and 1.0 of the twist up a forearm. This rig has one constrainable plug, so the three controls are three builds.
+
+        The parent twists 60 about X and the driver none, so the control keeps the parent's share of the twist, 1 minus the
+        weight: 48, 30 and 0 degrees. The pivot is the parent's at every weight."""
+        for weight, twist in ((0.2, 48.0), (0.5, 30.0), (1.0, 0.0)):
+            with self.subTest(weight=weight):
+                self.setUp()
+                self.constrain("Twist", weight)
+                cmds.setAttr(A_CTRL + ".rotateX", 60)
+                self.assertWorldRotation(CHILD_JNT, [twist, 0, 0])
+                self.assertWorldTranslation(CHILD_JNT, [1, 1.5, SIN60])
+
+    def test_weights_that_add_up_to_under_one_leave_the_rest_to_the_parent(self):
+        """Two drivers at 0.25 and 0.25: the parent has 0.5. a turns 90 about Z and carries b and the parent with it, the layout
+        driver stays at rest. Blended in order: the parent and a agree at 90, then the layout joins at a quarter, 90 to 67.5."""
+        self.constrain("Parent", [0.25, 0.25], [A_CTRL, "layout_00_M_MOD.end"])
+        cmds.setAttr(A_CTRL + ".rotateZ", 90)
+        self.assertWorldRotation(CHILD_JNT, [0, 0, 67.5])
+        self.assertWorldTranslation(CHILD_JNT, [-2, 1.5, 0])
+
+    def test_weights_over_one_are_scaled_to_one(self):
+        results = []
+        for weights in ([0.5, 0.5], [1.0, 1.0], [2.0 / 3.0, 2.0 / 3.0]):
+            self.setUp()
+            self.constrain("Parent", weights, [A_CTRL, "layout_00_M_MOD.end"])
+            cmds.setAttr(A_CTRL + ".rotateZ", 90)
+            results.append(self.world())
+        self.assertTrue(results[0].isEquivalent(results[1], 1e-4), "weights 1/1 are not the same as 0.5/0.5")
+        self.assertTrue(results[0].isEquivalent(results[2], 1e-4), "weights 2/3 and 2/3 are not the same as 0.5/0.5")
+
+    def test_two_drivers_at_half_blend_to_the_midpoint(self):
+        self.constrain("Parent", [0.5, 0.5], [A_CTRL, "layout_00_M_MOD.end"])
+        cmds.setAttr(A_CTRL + ".rotateZ", 90)
+        self.assertWorldRotation(CHILD_JNT, [0, 0, 45])
+        self.assertWorldTranslation(CHILD_JNT, [-1, 2, 0])
+
+    def test_a_driver_that_is_a_control_is_followed(self):
+        """a_00_M_CTRL is on the first chain and drives c on the second. Weight 1, Parent type: c takes a's motion, a quarter turn
+        about the origin takes c's pivot (1, 3, 0) to (-3, 1, 0)."""
+        self.constrain("Parent", None, [A_CTRL])
+        cmds.setAttr(A_CTRL + ".rotateZ", 90)
+        self.assertWorldRotation(CHILD_JNT, [0, 0, 90])
+        self.assertWorldTranslation(CHILD_JNT, [-3, 1, 0])
+
+    def test_a_control_driver_that_is_unqualified_resolves_in_the_rig(self):
+        self.constrain("Parent", None, ["a_00_M_CTRL"])
+        cmds.setAttr(A_CTRL + ".rotateZ", 90)
+        self.assertWorldTranslation(CHILD_JNT, [-3, 1, 0])
+
+    def test_a_driver_on_the_targets_own_module_is_refused(self):
+        self.assertMayaError(lambda: self.constrain("Parent", None, [CHILD_CTRL]), "A module cannot drive its own child plug")
+
+    def test_a_driver_that_is_not_a_rig_control_is_refused(self):
+        self.assertMayaError(lambda: self.constrain("Parent", None, ["persp"]), "not a rig control")
+
+    def test_keyed_weight_channels_animate_the_control(self):
+        """Two drivers with a keyable channel each: keyed from a to the layout over ten frames, the control is halfway at the middle."""
+        cmds.setAttr(A_CTRL + ".rotateZ", 90)
+        cmds.createRigConstraint(CHILD_CTRL, driver=[A_CTRL, "layout_00_M_MOD.end"], label=["A", "Layout"], type="Parent")
+        for frame, a, layout in ((1, 1.0, 0.0), (11, 0.0, 1.0)):
+            cmds.setKeyframe(CHILD_CTRL + ".space_A", time=frame, value=a, inTangentType="linear", outTangentType="linear")
+            cmds.setKeyframe(CHILD_CTRL + ".space_Layout", time=frame, value=layout, inTangentType="linear", outTangentType="linear")
+        cmds.currentTime(1)
+        self.assertWorldRotation(CHILD_JNT, [0, 0, 90])
+        cmds.currentTime(6)
+        self.assertWorldRotation(CHILD_JNT, [0, 0, 45])
+        self.assertWorldTranslation(CHILD_JNT, [-1, 2, 0])
+        cmds.currentTime(11)
+        self.assertWorldRotation(CHILD_JNT, [0, 0, 0])
+        self.assertWorldTranslation(CHILD_JNT, [1, 3, 0])
 
 
 class WeightSpaceSwitch(ConstraintWeightCase):
@@ -1098,7 +1295,7 @@ class WeightSpaceSwitch(ConstraintWeightCase):
                 con = self.constrain(constraint_type, 0.4, ["layout_00_M_MOD.end", "fkchain_01_M_MOD.start"])
                 self.pose()
                 before = self.world()
-                cmds.setRigConstraintSpace(con, space=1)
+                cmds.setRigConstraintWeights(con, weight=[0.0, 0.4])
                 self.assertTrue(self.world().isEquivalent(before, 1e-4), "moved on a %s space switch at weight 0.4" % constraint_type)
 
     def test_creating_on_a_posed_rig_does_not_move_the_control(self):
@@ -1112,7 +1309,7 @@ class WeightSpaceSwitch(ConstraintWeightCase):
         self.pose()
         before = self.world()
         values = cmds.getAttr(CHILD_CTRL + ".rotate")[0]
-        cmds.setRigConstraintSpace(con, space=1)
+        cmds.setRigConstraintWeights(con, weight=[0.0, 0.0])
         self.assertTrue(self.world().isEquivalent(before, 1e-4))
         self.assertEqual(cmds.getAttr(CHILD_CTRL + ".rotate")[0], values)
 
@@ -1120,10 +1317,10 @@ class WeightSpaceSwitch(ConstraintWeightCase):
 class WeightRejected(ConstraintWeightCase):
 
     def test_weight_above_one(self):
-        self.assertMayaError(lambda: self.constrain("Orient", 1.5), "constraintWeight", "between 0 and 1")
+        self.assertMayaError(lambda: self.constrain("Orient", 1.5), "weight", "between 0 and 1")
 
     def test_negative_weight(self):
-        self.assertMayaError(lambda: self.constrain("Orient", -0.1), "constraintWeight", "between 0 and 1")
+        self.assertMayaError(lambda: self.constrain("Orient", -0.1), "weight", "between 0 and 1")
 
     def test_parent_below_one_needs_a_parent(self):
         cmds.disconnectAttr(rig_name("fkchain_01_M_MOD") + ".outputSocketMatrix[1]",

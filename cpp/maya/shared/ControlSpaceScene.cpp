@@ -28,8 +28,8 @@ namespace
 		ModuleSpaceDeltaFn spaceDelta = nullptr;
 	};
 
-	// A module-owned space is a `space` enum wired into a module whose descriptor has a spaceDelta. A constraint's enum
-	// is wired into a rigConstraint instead, so the two never overlap.
+	// A module-owned space is a `space` enum wired into a module whose descriptor has a spaceDelta. A constraint has no
+	// `space` enum (its drivers have weights), so the two never overlap.
 	bool findModuleOwnedSpace(const MObject& oControl, ModuleOwnedSpace& outSpace)
 	{
 		MStatus status;
@@ -119,7 +119,15 @@ MStatus ControlSpaceScene::setControlSpace(const MObject& oControl, unsigned int
 	MObject oConstraint;
 	if (RigConstraintNode::getControlSpace(oControl, space, &oConstraint))
 	{
-		return RigConstraintNode::matchSwitchSpace(oConstraint, newSpace, dagMod);
+		// Switching to one space is that driver at 1 and the others at 0.
+		if (newSpace >= space.labels.size())
+		{
+			MGlobal::displayError(controlName + " has " + static_cast<unsigned int>(space.labels.size()) + " spaces, so there is no space " + newSpace + ".");
+			return MStatus::kInvalidParameter;
+		}
+		std::vector<double> weights(space.labels.size(), 0.0);
+		weights[newSpace] = 1.0;
+		return RigConstraintNode::matchToWeights(oConstraint, weights, dagMod);
 	}
 
 	ModuleOwnedSpace owned;

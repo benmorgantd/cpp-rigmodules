@@ -773,7 +773,7 @@ The ControlAnim file for `sidecar` is the one `saveRigAnimation` writes ([format
     "endFrame": 3,
     "controls": {
         "Center": { "layout_0": { "translateX": { "keys": [[1, 0.0, "linear", "linear"], [3, 1.0, "linear", "linear"]] } } },
-        "Left": { "upperArm": { "space": { "keys": [[1, 0, "auto", "step"]] } } }
+        "Left": { "upperArm": { "space_World": { "keys": [[1, 0, "auto", "step"]] } } }
     }
 }
 ```

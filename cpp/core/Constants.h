@@ -544,7 +544,8 @@ namespace ControlSpaceKey
 	inline constexpr const char* Constraint{ "constraint" };
 	inline constexpr const char* Module{ "module" };
 	inline constexpr const char* Labels{ "labels" };
-	inline constexpr const char* Current{ "current" };
+	inline constexpr const char* Current{ "current" };   // a module-owned space's enum value, -1 for a constraint
+	inline constexpr const char* Weights{ "weights" };   // a constraint's driver weights, in the order of labels. Empty for a module-owned space
 }
 
 // Keys of one control in getRigControlInfo's JSON result. Public API, read through the rigmodules Python package.
@@ -643,10 +644,10 @@ namespace TemplateKey
 	inline constexpr const char* ConstraintType{ "type" };
 	inline constexpr const char* ConstraintTarget{ "target" };
 	inline constexpr const char* ConstraintDrivers{ "drivers" };
-	inline constexpr const char* ConstraintWeight{ "constraintWeight" };   // 0..1, default 1. Not the driver's `weight`.
-	inline constexpr const char* DriverSocket{ "socket" };
+	inline constexpr const char* ConstraintWeight{ "constraintWeight" };   // a collision's weight, 0..1, default 1
+	inline constexpr const char* DriverSocket{ "socket" };   // a "module.socket", or a control's name (no dot) for a control driver
 	inline constexpr const char* DriverLabel{ "label" };
-	inline constexpr const char* DriverWeight{ "weight" };
+	inline constexpr const char* DriverWeight{ "weight" };   // 0..1, the driver's weight when the rig is built. Unset: 1 for the first driver, 0 for the rest
 
 	// Collisions: the key of the list, then the keys of one entry. The name, type, target, mirror and weight reuse the
 	// constraint keys above.
@@ -708,9 +709,8 @@ namespace ConstraintAttr
 	inline constexpr const char* DriverMatrix{ "driverMatrix" };
 	inline constexpr const char* DriverRest{ "driverRest" };
 	inline constexpr const char* DriverLabel{ "driverLabel" };
-	inline constexpr const char* ActiveDriver{ "activeDriver" };
+	inline constexpr const char* DriverWeight{ "driverWeight" };
 	inline constexpr const char* ConstraintType{ "constraintType" };
-	inline constexpr const char* ConstraintWeight{ "constraintWeight" };
 	inline constexpr const char* ParentMatrix{ "parentMatrix" };
 	inline constexpr const char* ParentRest{ "parentRest" };
 	inline constexpr const char* ChildRest{ "childRest" };

@@ -1,6 +1,7 @@
 #include "RigTemplateValidation.h"
 #include "AssetId.h"
 #include "Constants.h"
+#include "ControlChannels.h"
 #include "JointMarkup.h"
 #include "NamingConvention.h"
 #include "PushOutSolve.h"
@@ -450,11 +451,6 @@ namespace
 				report.addError(where + "." + TemplateKey::ConstraintType, "unknown constraint type '" + constraint.type + "' (has: " + namesOrNone(ConstraintTypes::All) + ")");
 			}
 
-			if (!(constraint.constraintWeight >= 0.0 && constraint.constraintWeight <= 1.0))
-			{
-				report.addError(where + "." + TemplateKey::ConstraintWeight, "must be between 0 and 1");
-			}
-
 			// Target child plug
 			std::string targetModule;
 			std::string targetPlug;
@@ -494,8 +490,6 @@ namespace
 			}
 
 			std::set<std::string> labels;
-			double bestWeight = 0.0;
-			unsigned int bestCount = 0;
 
 			for (std::size_t d = 0; d < constraint.drivers.size(); ++d)
 			{
@@ -506,24 +500,25 @@ namespace
 				{
 					report.addError(driverPath + "." + TemplateKey::DriverLabel, "label is empty");
 				}
-				else if (!labels.insert(driver.label).second)
+				else if (!labels.insert(driverWeightChannelName(driver.label)).second)
 				{
-					// Labels become the space enum's fields, so two equal labels are indistinguishable to the animator.
-					report.addError(driverPath + "." + TemplateKey::DriverLabel, "label '" + driver.label + "' is used by another driver of this constraint");
+					// A label names the driver's weight channel, so two labels that make the same channel name are indistinguishable
+					// to the animator.
+					report.addError(driverPath + "." + TemplateKey::DriverLabel, "label '" + driver.label + "' makes the same weight channel name as another driver of this constraint");
 				}
 
-				if (driver.weight < 0.0)
+				// A label that is the socket's own name (the default) carries the side, so the two sides' weight channels would have
+				// different names and a pose could not copy across.
+				if (constraint.mirror && constraint.drivers.size() > 1 && driver.label == driver.socket)
 				{
-					report.addError(driverPath + "." + TemplateKey::DriverWeight, "weight must be 0 or more");
+					report.addError(driverPath + "." + TemplateKey::DriverLabel, "a mirrored constraint with several drivers needs an explicit label, so both sides' weight channels have the same name");
 				}
-				else if (driver.weight > bestWeight)
+
+				// Unset (NaN) is allowed: the build makes the first driver 1 and the rest 0. Any weight 0 to 1 is valid, and the
+				// weights need not add up to 1: the control's own parent takes what is left.
+				if (driver.weight < 0.0 || driver.weight > 1.0)
 				{
-					bestWeight = driver.weight;
-					bestCount = 1;
-				}
-				else if (driver.weight > 0.0 && driver.weight == bestWeight)
-				{
-					++bestCount;
+					report.addError(driverPath + "." + TemplateKey::DriverWeight, "weight must be between 0 and 1");
 				}
 
 				const std::string socketPath = driverPath + "." + TemplateKey::DriverSocket;
@@ -559,10 +554,6 @@ namespace
 				}
 			}
 
-			if (bestCount > 1)
-			{
-				report.addWarning(where + "." + TemplateKey::ConstraintDrivers, "several drivers share the highest weight, the first one starts active");
-			}
 		}
 	}
 
@@ -913,7 +904,7 @@ namespace RigTemplateValidation
 				const nlohmann::json& constraint = constraints[c];
 				const std::string name = constraint.is_object() ? constraint.value(Name, std::string()) : std::string();
 				const std::string where = constraintPath(c, name);
-				checkKeys(constraint, { Name, ConstraintTarget, ConstraintDrivers }, { ConstraintType, ConstraintWeight, Mirror }, where, report);
+				checkKeys(constraint, { Name, ConstraintTarget, ConstraintDrivers }, { ConstraintType, Mirror }, where, report);
 
 				if (!constraint.is_object() || !constraint.contains(ConstraintDrivers))
 				{

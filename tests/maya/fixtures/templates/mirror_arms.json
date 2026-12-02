@@ -11,6 +11,6 @@
   ],
   "constraints": [
     { "name": "armSpace_00_L_CON", "target": "arm_00_L_MOD.start", "mirror": true,
-      "drivers": [ { "socket": "clavicle_00_L_MOD.end", "weight": 1.0 }, { "socket": "layout_00_M_MOD.end", "label": "World" } ] }
+      "drivers": [ { "socket": "clavicle_00_L_MOD.end", "label": "Clavicle", "weight": 1.0 }, { "socket": "layout_00_M_MOD.end", "label": "World" } ] }
   ]
 }

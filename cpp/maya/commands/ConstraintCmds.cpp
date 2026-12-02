@@ -22,14 +22,12 @@ namespace
 {
 	// Code reads flags by long name only. MSyntax::addFlag requires a short name of at most 3 letters
 	// (a long name there is rejected and the flag silently never registers), so short names appear only in newSyntax().
-	// -label means one driver's label in createRigConstraint and the space to switch to in setRigConstraintSpace.
+	// -weight is one driver's weight in createRigConstraint and every driver's in setRigConstraintWeights.
 	constexpr const char* kNameFlag{ "-name" };
 	constexpr const char* kDriverFlag{ "-driver" };
 	constexpr const char* kLabelFlag{ "-label" };
-	constexpr const char* kInitialFlag{ "-initial" };
-	constexpr const char* kSpaceFlag{ "-space" };
+	constexpr const char* kWeightFlag{ "-weight" };
 	constexpr const char* kTypeFlag{ "-type" };
-	constexpr const char* kConstraintWeightFlag{ "-constraintWeight" };
 
 	// Fills everything createConstraint needs from the control and the flags. Resolves every driver socket
 	// before anything is queued, so a bad name leaves the scene untouched.
@@ -66,24 +64,15 @@ namespace
 			return MStatus::kFailure;
 		}
 
-		if (argData.isFlagSet(kConstraintWeightFlag))
-		{
-			status = argData.getFlagArgument(kConstraintWeightFlag, 0, outArgs.constraintWeight);
-			CHECK_MSTATUS_AND_RETURN_IT(status);
-		}
-		if (!(outArgs.constraintWeight >= 0.0 && outArgs.constraintWeight <= 1.0))
-		{
-			MGlobal::displayError("-constraintWeight must be between 0 and 1.");
-			return MStatus::kFailure;
-		}
-
 		std::vector<std::string> driverIds;
 		std::vector<std::string> labels;
+		std::vector<double> weights;
 		CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringList(argData, kDriverFlag, driverIds));
 		CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringList(argData, kLabelFlag, labels));
-		if (driverIds.empty() || (!labels.empty() && labels.size() != driverIds.size()))
+		CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readDoubleList(argData, kWeightFlag, weights));
+		if (driverIds.empty() || (!labels.empty() && labels.size() != driverIds.size()) || (!weights.empty() && weights.size() != driverIds.size()))
 		{
-			MGlobal::displayError("Give at least one -driver, and either no -label or one -label per -driver.");
+			MGlobal::displayError("Give at least one -driver, and either no -label or one -label per -driver, and either no -weight or one -weight per -driver.");
 			return MStatus::kFailure;
 		}
 
@@ -95,27 +84,19 @@ namespace
 				driver.label = labels[i];
 			}
 
-			status = RigConstraintNode::resolveSocket(driverIds[i], rigNamespace, driver);
+			// A socket is "module.socket" and a control is its name, which has no dot.
+			status = driverIds[i].find('.') == std::string::npos
+				? RigConstraintNode::resolveControlDriver(driverIds[i], rigNamespace, driver)
+				: RigConstraintNode::resolveSocket(driverIds[i], rigNamespace, driver);
 			if (!status)
 			{
 				return status;   // helper already reported which driver failed
 			}
+
+			// Not given: the first driver is the whole constraint, as in a template.
+			driver.weight = weights.empty() ? (i == 0 ? 1.0 : 0.0) : weights[i];
 			outArgs.drivers.push_back(driver);
 		}
-
-		// createConstraint rejects an index past the last driver. A negative one is rejected here, before the unsigned cast.
-		int initialDriver = 0;
-		if (argData.isFlagSet(kInitialFlag))
-		{
-			status = argData.getFlagArgument(kInitialFlag, 0, initialDriver);
-			CHECK_MSTATUS_AND_RETURN_IT(status);
-		}
-		if (initialDriver < 0)
-		{
-			MGlobal::displayError("-initial must be a driver index of 0 or more.");
-			return MStatus::kFailure;
-		}
-		outArgs.initialDriver = static_cast<unsigned int>(initialDriver);
 
 		// The default is the control's name with the constraint kind: arm_00_L_CTRL gives arm_00_L_CON.
 		NamingConvention::Name parsedControl;
@@ -154,50 +135,6 @@ namespace
 		return MStatus::kSuccess;
 	}
 
-	// The logical driver index for -space or -label. Exactly one of the two must be given.
-	MStatus readTargetDriver(const MArgDatabase& argData, const MObject& oConstraint, unsigned int& outDriver)
-	{
-		MStatus status;
-		const bool hasSpace = argData.isFlagSet(kSpaceFlag);
-		const bool hasLabel = argData.isFlagSet(kLabelFlag);
-		if (hasSpace == hasLabel)
-		{
-			MGlobal::displayError("setRigConstraintSpace needs exactly one of -space or -label.");
-			return MStatus::kFailure;
-		}
-
-		if (hasSpace)
-		{
-			int space = -1;
-			status = argData.getFlagArgument(kSpaceFlag, 0, space);
-			CHECK_MSTATUS_AND_RETURN_IT(status);
-			if (space < 0)
-			{
-				MGlobal::displayError("-space must be a driver index of 0 or more.");
-				return MStatus::kFailure;
-			}
-			outDriver = static_cast<unsigned int>(space);   // matchSwitchSpace rejects an index with no driver
-			return MStatus::kSuccess;
-		}
-
-		MString label;
-		status = argData.getFlagArgument(kLabelFlag, 0, label);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-
-		MPlug pDrivers(oConstraint, RigConstraintNode::aDrivers);
-		for (unsigned int e = 0; e < pDrivers.numElements(); ++e)
-		{
-			MPlug pElement = pDrivers.elementByPhysicalIndex(e);
-			if (pElement.child(RigConstraintNode::aDriverLabel).asString() == label)
-			{
-				outDriver = pElement.logicalIndex();
-				return MStatus::kSuccess;
-			}
-		}
-
-		MGlobal::displayError(MString("Constraint ") + MFnDependencyNode(oConstraint).name() + " has no driver labelled '" + label + "'.");
-		return MStatus::kFailure;
-	}
 }
 
 // ------------------------------------------------------------------
@@ -231,9 +168,9 @@ MSyntax CreateRigConstraintCmd::newSyntax()
 	CHECK_MSTATUS(syntax.makeFlagMultiUse(kDriverFlag));
 	CHECK_MSTATUS(syntax.addFlag("-l", kLabelFlag, MSyntax::kString));
 	CHECK_MSTATUS(syntax.makeFlagMultiUse(kLabelFlag));
-	CHECK_MSTATUS(syntax.addFlag("-i", kInitialFlag, MSyntax::kLong));
+	CHECK_MSTATUS(syntax.addFlag("-w", kWeightFlag, MSyntax::kDouble));
+	CHECK_MSTATUS(syntax.makeFlagMultiUse(kWeightFlag));
 	CHECK_MSTATUS(syntax.addFlag("-t", kTypeFlag, MSyntax::kString));
-	CHECK_MSTATUS(syntax.addFlag("-cw", kConstraintWeightFlag, MSyntax::kDouble));
 	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
 	syntax.useSelectionAsDefault(false);
 	return syntax;
@@ -286,45 +223,45 @@ MStatus CreateRigConstraintCmd::undoIt()
 }
 
 // ------------------------------------------------------------------
-// setRigConstraintSpace
+// setRigConstraintWeights
 // ------------------------------------------------------------------
-const char* SetConstraintSpaceCmd::aCommandString = "setRigConstraintSpace";
+const char* SetConstraintWeightsCmd::aCommandString = "setRigConstraintWeights";
 
-SetConstraintSpaceCmd::SetConstraintSpaceCmd()
+SetConstraintWeightsCmd::SetConstraintWeightsCmd()
 {
 }
 
-SetConstraintSpaceCmd::~SetConstraintSpaceCmd()
+SetConstraintWeightsCmd::~SetConstraintWeightsCmd()
 {
 }
 
-void* SetConstraintSpaceCmd::creator()
+void* SetConstraintWeightsCmd::creator()
 {
-	return new SetConstraintSpaceCmd();
+	return new SetConstraintWeightsCmd();
 }
 
-bool SetConstraintSpaceCmd::isUndoable() const
+bool SetConstraintWeightsCmd::isUndoable() const
 {
 	return true;
 }
 
-MSyntax SetConstraintSpaceCmd::newSyntax()
+MSyntax SetConstraintWeightsCmd::newSyntax()
 {
 	MSyntax syntax;
-	CHECK_MSTATUS(syntax.addFlag("-s", kSpaceFlag, MSyntax::kLong));
-	CHECK_MSTATUS(syntax.addFlag("-l", kLabelFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-w", kWeightFlag, MSyntax::kDouble));
+	CHECK_MSTATUS(syntax.makeFlagMultiUse(kWeightFlag));
 	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
 	syntax.useSelectionAsDefault(false);
 	return syntax;
 }
 
-MStatus SetConstraintSpaceCmd::doIt(const MArgList& args)
+MStatus SetConstraintWeightsCmd::doIt(const MArgList& args)
 {
 	MStatus status;
 	MArgDatabase argData(syntax(), args, &status);
 	if (!status)
 	{
-		MGlobal::displayError("Error parsing setRigConstraintSpace arguments.");
+		MGlobal::displayError("Error parsing setRigConstraintWeights arguments.");
 		return status;
 	}
 
@@ -343,22 +280,23 @@ MStatus SetConstraintSpaceCmd::doIt(const MArgList& args)
 		return MStatus::kFailure;
 	}
 
-	unsigned int newDriver = 0;
-	status = readTargetDriver(argData, oConstraint, newDriver);
-	if (!status)
+	std::vector<double> weights;
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readDoubleList(argData, kWeightFlag, weights));
+	if (weights.empty())
 	{
-		return status;
+		MGlobal::displayError("setRigConstraintWeights needs one -weight per driver.");
+		return MStatus::kFailure;
 	}
 
-	return RigConstraintNode::matchSwitchSpace(oConstraint, newDriver, fDagMod);
+	return RigConstraintNode::matchToWeights(oConstraint, weights, fDagMod);
 }
 
-MStatus SetConstraintSpaceCmd::redoIt()
+MStatus SetConstraintWeightsCmd::redoIt()
 {
 	return fDagMod.doIt();
 }
 
-MStatus SetConstraintSpaceCmd::undoIt()
+MStatus SetConstraintWeightsCmd::undoIt()
 {
 	return fDagMod.undoIt();
 }

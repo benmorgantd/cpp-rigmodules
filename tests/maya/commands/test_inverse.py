@@ -432,20 +432,29 @@ class LayoutRoundTrip(SolveTestCase):
 
 
 class SpaceRoundTrip(SolveTestCase):
-    """The arm's space switch: clavicle (0) or the world (1). The sidecar says which, and the sweep builds the same
-    delta the constraint does."""
+    """The arm's space switch: clavicle (0) or the world (1), which are the weights of its two drivers. The sidecar gives
+    the weights, and the sweep builds the same delta the constraint does."""
 
     ARM = "upperArm_00_L_CTRL"
+    SPACES = {0: {"space_Clavicle": 1.0, "space_World": 0.0}, 1: {"space_Clavicle": 0.0, "space_World": 1.0}}
     POSE = {"clavicle_00_L_CTRL.rotateZ": 25, ARM + ".rotateZ": 35, "lowerArm_00_L_CTRL.rotateZ": -10, "chest_00_M_CTRL.rotateZ": 10}
 
     def setUp(self):
         super().setUp()
         self.build_standard("mirror_arms", "mirror_arms")
 
+    def set_space(self, space):
+        for channel, weight in self.SPACES[space].items():
+            cmds.setAttr(rig_name(self.ARM + "." + channel), weight)
+
+    def assertSpace(self, space):
+        for channel, weight in self.SPACES[space].items():
+            self.assertAlmostEqual(cmds.getAttr(rig_name(self.ARM + "." + channel)), weight, places=6, msg=channel)
+
     def pose_and_capture(self, space):
         """Poses the rig in the given space and writes its joints. Returns (clip path, posed joints, posed controls)."""
         rest = self.snapshot()
-        cmds.setAttr(rig_name(self.ARM + ".space"), space)
+        self.set_space(space)
         for plug, value in self.POSE.items():
             cmds.setAttr(rig_name(plug), value)
         posed_joints = self.snapshot()
@@ -455,10 +464,10 @@ class SpaceRoundTrip(SolveTestCase):
     def check_space(self, space):
         clip, posed_joints, controls = self.pose_and_capture(space)
         cmds.zeroRigControls(rig_root())
-        sidecar = self.write_sidecar({"Left": {"upperArm": {"space": space}}})
+        sidecar = self.write_sidecar({"Left": {"upperArm": self.SPACES[space]}})
         cmds.poseRigFromJointPose(rig_root(), jointPose=clip, sidecar=sidecar)
         self.assertJointsAt(posed_joints)
-        self.assertEqual(cmds.getAttr(rig_name(self.ARM + ".space")), space)
+        self.assertSpace(space)
         for control, expected in controls.items():
             self.assertValues(control, expected)
 
@@ -471,22 +480,22 @@ class SpaceRoundTrip(SolveTestCase):
     def test_the_two_spaces_give_different_control_values_for_the_same_joints(self):
         clip, posed_joints, _ = self.pose_and_capture(1)
         cmds.zeroRigControls(rig_root())
-        cmds.poseRigFromJointPose(rig_root(), jointPose=clip, sidecar=self.write_sidecar({"Left": {"upperArm": {"space": 1}}}))
+        cmds.poseRigFromJointPose(rig_root(), jointPose=clip, sidecar=self.write_sidecar({"Left": {"upperArm": self.SPACES[1]}}))
         in_world = values_of(rig_name(self.ARM))
         cmds.zeroRigControls(rig_root())
-        cmds.poseRigFromJointPose(rig_root(), jointPose=clip, sidecar=self.write_sidecar({"Left": {"upperArm": {"space": 0}}}))
+        cmds.poseRigFromJointPose(rig_root(), jointPose=clip, sidecar=self.write_sidecar({"Left": {"upperArm": self.SPACES[0]}}))
         in_clavicle = values_of(rig_name(self.ARM))
         self.assertJointsAt(posed_joints)
         # In the world the arm's own rotateZ is the whole 25 + 35 + 10 degrees the clavicle and chest give it.
         self.assertNotAlmostEqual(in_world["rotateZ"], in_clavicle["rotateZ"], places=1)
 
-    def test_a_missing_space_keeps_the_constraints_current_driver(self):
+    def test_missing_weights_keep_the_constraints_current_weights(self):
         clip, posed_joints, _ = self.pose_and_capture(1)
         cmds.zeroRigControls(rig_root())
-        cmds.setAttr(rig_name(self.ARM + ".space"), 1)
+        self.set_space(1)
         cmds.poseRigFromJointPose(rig_root(), jointPose=clip)
         self.assertJointsAt(posed_joints)
-        self.assertEqual(cmds.getAttr(rig_name(self.ARM + ".space")), 1)
+        self.assertSpace(1)
 
 
 class PushOutRoundTrip(SolveTestCase):
@@ -509,11 +518,14 @@ class OrientConstraintRoundTrip(SolveTestCase):
     """The other constraint types go through the same delta function the constraint node uses."""
 
     CONTROL = rig_name("c_00_L_CTRL")
+    DRIVERS = ["fkchain_01_M_MOD.end", "layout_00_M_MOD.end"]
+    CHAIN_CHANNEL = "space_fkchain_01_M_MOD_end"
+    LAYOUT_CHANNEL = "space_layout_00_M_MOD_end"
+    IN_LAYOUT = {CHAIN_CHANNEL: 0.0, LAYOUT_CHANNEL: 1.0}   # the layout's end is the driver, with the whole weight
 
     def test_an_orient_space_round_trip(self):
         self.build_standard("fkchain_two_chains", "fk_two_chains")
-        cmds.createRigConstraint(self.CONTROL, driver=["fkchain_01_M_MOD.end", "layout_00_M_MOD.end"], type="Orient")
-        cmds.setAttr(self.CONTROL + ".space", 1)
+        cmds.createRigConstraint(self.CONTROL, driver=self.DRIVERS, type="Orient", weight=[0.0, 1.0])
         rest = self.snapshot()
         cmds.setAttr(rig_name("a_00_M_CTRL.rotateZ"), 40)
         cmds.setAttr(self.CONTROL + ".rotateZ", 15)
@@ -521,17 +533,16 @@ class OrientConstraintRoundTrip(SolveTestCase):
         clip = self.write_clip(rest, [posed_joints])
         cmds.zeroRigControls(rig_root())
         control = rigmodules.query.get_control(self.CONTROL)
-        sidecar = self.write_sidecar({control.side: {control.usage: {"space": 1}}})
+        sidecar = self.write_sidecar({control.side: {control.usage: self.IN_LAYOUT}})
         cmds.poseRigFromJointPose(rig_root(), jointPose=clip, sidecar=sidecar)
         self.assertJointsAt(posed_joints)
         self.assertValues(self.CONTROL, {"rotateZ": 15})
 
 
     def test_a_partial_weight_orient_round_trip(self):
-        """The sweep passes the constraint's constraintWeight to the same delta function."""
+        """The sweep blends the driver with the natural parent by the driver's weight, as the constraint does."""
         self.build_standard("fkchain_two_chains", "fk_two_chains")
-        cmds.createRigConstraint(self.CONTROL, driver=["fkchain_01_M_MOD.end", "layout_00_M_MOD.end"], type="Orient", constraintWeight=0.4)
-        cmds.setAttr(self.CONTROL + ".space", 1)
+        cmds.createRigConstraint(self.CONTROL, driver=self.DRIVERS, type="Orient", weight=[0.0, 0.4])
         rest = self.snapshot()
         cmds.setAttr(rig_name("a_00_M_CTRL.rotateZ"), 40)
         cmds.setAttr(rig_name("layout_02_M_CTRL.rotateY"), 30)
@@ -542,7 +553,7 @@ class OrientConstraintRoundTrip(SolveTestCase):
         control = rigmodules.query.get_control(self.CONTROL)
         layout_end = rigmodules.query.get_control(rig_name("layout_02_M_CTRL"))
         sidecar = self.write_sidecar({
-            control.side: {control.usage: {"space": 1}},
+            control.side: {control.usage: {self.CHAIN_CHANNEL: 0.0, self.LAYOUT_CHANNEL: 0.4}},
             layout_end.side: {layout_end.usage: {"rotateY": 30}}})
         cmds.poseRigFromJointPose(rig_root(), jointPose=clip, sidecar=sidecar)
         self.assertJointsAt(posed_joints)
@@ -552,8 +563,7 @@ class OrientConstraintRoundTrip(SolveTestCase):
         """A Swing driver is the layout's end, which no joint can give, so its twist and swing come from the sidecar. The control's
         own rotation comes back from the joints through the same delta function."""
         self.build_standard("fkchain_two_chains", "fk_two_chains")
-        cmds.createRigConstraint(self.CONTROL, driver=["fkchain_01_M_MOD.end", "layout_00_M_MOD.end"], type="Swing")
-        cmds.setAttr(self.CONTROL + ".space", 1)
+        cmds.createRigConstraint(self.CONTROL, driver=self.DRIVERS, type="Swing", weight=[0.0, 1.0])
         rest = self.snapshot()
         cmds.setAttr(rig_name("layout_02_M_CTRL.rotateX"), 50)
         cmds.setAttr(rig_name("layout_02_M_CTRL.rotateZ"), 30)
@@ -564,7 +574,7 @@ class OrientConstraintRoundTrip(SolveTestCase):
         control = rigmodules.query.get_control(self.CONTROL)
         layout_end = rigmodules.query.get_control(rig_name("layout_02_M_CTRL"))
         sidecar = self.write_sidecar({
-            control.side: {control.usage: {"space": 1}},
+            control.side: {control.usage: self.IN_LAYOUT},
             layout_end.side: {layout_end.usage: {"rotateX": 50, "rotateZ": 30}}})
         cmds.poseRigFromJointPose(rig_root(), jointPose=clip, sidecar=sidecar)
         self.assertJointsAt(posed_joints)
@@ -574,8 +584,7 @@ class OrientConstraintRoundTrip(SolveTestCase):
         """As for Swing: the driver's twist and the parent's swing come from the sidecar, and the control's own rotation comes back
         through the same delta function."""
         self.build_standard("fkchain_two_chains", "fk_two_chains")
-        cmds.createRigConstraint(self.CONTROL, driver=["fkchain_01_M_MOD.end", "layout_00_M_MOD.end"], type="Twist")
-        cmds.setAttr(self.CONTROL + ".space", 1)
+        cmds.createRigConstraint(self.CONTROL, driver=self.DRIVERS, type="Twist", weight=[0.0, 1.0])
         rest = self.snapshot()
         cmds.setAttr(rig_name("layout_02_M_CTRL.rotateX"), 50)
         cmds.setAttr(rig_name("a_00_M_CTRL.rotateZ"), 30)
@@ -586,7 +595,7 @@ class OrientConstraintRoundTrip(SolveTestCase):
         control = rigmodules.query.get_control(self.CONTROL)
         layout_end = rigmodules.query.get_control(rig_name("layout_02_M_CTRL"))
         sidecar = self.write_sidecar({
-            control.side: {control.usage: {"space": 1}},
+            control.side: {control.usage: self.IN_LAYOUT},
             layout_end.side: {layout_end.usage: {"rotateX": 50}}})
         cmds.poseRigFromJointPose(rig_root(), jointPose=clip, sidecar=sidecar)
         self.assertJointsAt(posed_joints)
@@ -773,20 +782,24 @@ class AnimateWithSidecar(SolveTestCase):
         self.assertEqual(cmds.keyTangent(plug, query=True, outTangentType=True), ["linear", "linear"])
         self.assertJointsFollow(snapshots)
 
-    def test_a_space_switch_keeps_its_stepped_keys_and_the_joints_follow(self):
+    def test_a_space_switch_keeps_its_stepped_weight_keys_and_the_joints_follow(self):
         arm = self.ARM
-        for frame, value in ((1, 0), (3, 1)):
-            cmds.setKeyframe(arm + ".space", time=frame, value=value, inTangentType="auto", outTangentType="step")
+        chain = "space_Clavicle"
+        for frame, world in ((1, 0), (3, 1)):
+            cmds.setKeyframe(arm + ".space_World", time=frame, value=world, inTangentType="auto", outTangentType="step")
+            cmds.setKeyframe(arm + "." + chain, time=frame, value=1 - world, inTangentType="auto", outTangentType="step")
         for frame, value in zip(self.FRAMES, (0, 20, 40)):
             cmds.setKeyframe(rig_name("clavicle_00_L_CTRL.rotateZ"), time=frame, value=value)
         snapshots = self.capture()
-        space = {"Left": {"upperArm": {"space": {"keys": [[1, 0, "auto", "step"], [3, 1, "auto", "step"]]}}}}
+        space = {"Left": {"upperArm": {
+            "space_World": {"keys": [[1, 0, "auto", "step"], [3, 1, "auto", "step"]]},
+            chain: {"keys": [[1, 1, "auto", "step"], [3, 0, "auto", "step"]]}}}}
 
         self.restore(snapshots, space)
 
-        self.assertEqual(self.times(arm + ".space"), [1, 3])
-        self.assertEqual(self.values(arm + ".space"), [0, 1])
-        self.assertEqual(cmds.keyTangent(arm + ".space", query=True, outTangentType=True), ["step", "step"])
+        self.assertEqual(self.times(arm + ".space_World"), [1, 3])
+        self.assertEqual(self.values(arm + ".space_World"), [0, 1])
+        self.assertEqual(cmds.keyTangent(arm + ".space_World", query=True, outTangentType=True), ["step", "step"])
         self.assertEqual(self.times(arm + ".rotateZ"), [1, 2, 3], "what the joints gave is baked")
         self.assertJointsFollow(snapshots)
 

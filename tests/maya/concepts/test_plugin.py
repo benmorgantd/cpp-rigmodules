@@ -13,8 +13,8 @@ NODE_TYPES = ["rigRootModule","layoutModule", "fkChainModule", "fkHierarchyModul
 COMMAND_FLAGS = {
     "createRigFromTemplate": ["template", "namespace", "checkMirrorPositions"],
     "rigJointMarkup": ["usage", "side", "export", "skin", "remove", "query", "edit"],
-    "createRigConstraint": ["name", "driver", "label", "initial", "type"],
-    "setRigConstraintSpace": ["space", "label"],
+    "createRigConstraint": ["name", "driver", "label", "weight", "type"],
+    "setRigConstraintWeights": ["weight"],
     "getRigControls": ["moduleType", "side", "usage"],
     "saveRigControlShapes": ["file"],
     "loadRigControlShapes": ["file"],

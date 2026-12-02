@@ -202,10 +202,13 @@ class TwoBoneIkBehaviour(RigTestCase):
         ]
         self.build_with_constraints(constraints)
         for control in (ARM[0], HANDLE):
-            self.assertEqual(cmds.attributeQuery("space", node=rig_name(control), listEnum=True)[0], "Chest:Hips")
+            for channel in ("space_Chest", "space_Hips"):
+                self.assertTrue(cmds.attributeQuery(channel, node=rig_name(control), exists=True), control)
+            self.assertFalse(cmds.attributeQuery("space", node=rig_name(control), exists=True), control)
         set_attr("layout_02_M_CTRL", "translateY", 2)
         self.assertWorldTranslation(rig_name("hand_00_M_JNT"), [5, 2, 0])
-        set_attr(HANDLE, "space", 1)
+        set_attr(HANDLE, "space_Chest", 0)
+        set_attr(HANDLE, "space_Hips", 1)
         self.assertWorldTranslation(rig_name("hand_00_M_JNT"), [5, 0, 0])
 
     def test_the_pole_owns_its_space_and_the_settings_control_has_none(self):

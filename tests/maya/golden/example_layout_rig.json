@@ -39,9 +39,8 @@
         "markup": ["Center", "fkchain3"]
       },
       "fkchain4_00_L_CTRL": {
-        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ", "space"],
-        "markup": ["Left", "fkchain4"],
-        "spaces": ["FkChain", "Aim"]
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ", "space_FkChain", "space_Aim"],
+        "markup": ["Left", "fkchain4"]
       },
       "layout_00_M_CTRL": {
         "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],

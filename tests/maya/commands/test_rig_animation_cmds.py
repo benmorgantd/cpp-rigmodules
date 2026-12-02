@@ -2,7 +2,7 @@
 setRigKeys, now with tangents and curve flags.
 
 The files are written by hand, and every expected value is worked out here, never recorded from a save.
-mirror_arms has Center chest, the Left and Right arms and the `space` enum on the upper arms. Every joint is world
+mirror_arms has Center chest, the Left and Right arms and the `space_World` constraint weight on the upper arms. Every joint is world
 aligned, so a Center control flips about its local X: translateX, rotateY and rotateZ negate.
 """
 import json
@@ -13,6 +13,7 @@ import tempfile
 from maya import cmds
 
 import rigmodules.pose
+import rigmodules.query
 from rigtest.case import RigTestCase, rig_name
 
 ARM_L = rig_name("upperArm_00_L_CTRL")
@@ -34,10 +35,12 @@ def anim(controls, start=1, end=20, rate=24.0, version=1):
 
 class AnimTestCase(RigTestCase):
 
+    RIG = "mirror_arms"
+
     def setUp(self):
         super().setUp()
         cmds.currentUnit(time="film")
-        self.build_standard("mirror_arms", "mirror_arms")
+        self.build_standard(self.RIG, self.RIG)
         self.folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.folder, True)
 
@@ -111,11 +114,12 @@ class LoadFormat(AnimTestCase):
         self.load(anim({"Left": {"upperArm": {"rotateZ": [[1, 0.0], [10, 5.0]]}}}))
         self.assertKeys(ARM_L + ".rotateZ", [1, 10], [0, 5])
 
-    def test_an_enum_channel_keys_stepped_whatever_the_tangents_say(self):
-        self.load(anim({"Left": {"upperArm": {"space": curve([[1, 0, "linear", "linear"], [10, 1, "spline", "spline"]])}}}))
-        self.assertEqual((self.tangent(ARM_L + ".space", 1, "out"), self.tangent(ARM_L + ".space", 10, "out")), ("step", "step"))
-        cmds.currentTime(9)
-        self.assertEqual(cmds.getAttr(ARM_L + ".space"), 0)
+    def test_a_constraint_weight_channel_keys_like_any_float(self):
+        self.load(anim({"Left": {"upperArm": {"space_World": curve([[1, 0, "linear", "linear"], [10, 1, "linear", "linear"]])}}}))
+        self.assertEqual((self.tangent(ARM_L + ".space_World", 1, "out"), self.tangent(ARM_L + ".space_World", 10, "out")), ("linear", "linear"))
+        cmds.currentTime(5.5)
+        self.assertAlmostEqual(cmds.getAttr(ARM_L + ".space_World"), 0.5, places=3)
+
 
     def test_a_key_replaces_an_existing_one_at_its_frame_and_others_stay(self):
         cmds.setKeyframe(ARM_L + ".rotateZ", time=1, value=7)
@@ -245,13 +249,13 @@ class SaveAndLoad(AnimTestCase):
         cmds.setKeyframe(plug, time=10, value=90, inTangentType="clamped", outTangentType="linear")
         cmds.setKeyframe(plug, time=20, value=45, inTangentType="auto", outTangentType="step")
         cmds.setInfinity(plug, preInfinite="linear", postInfinite="cycle")
-        cmds.setKeyframe(ARM_L + ".space", time=1, value=0)
-        cmds.setKeyframe(ARM_L + ".space", time=20, value=1)
+        cmds.setKeyframe(ARM_L + ".space_World", time=1, value=0)
+        cmds.setKeyframe(ARM_L + ".space_World", time=20, value=1)
 
     def test_a_curve_round_trips_through_a_file(self):
         self.key_mixed_curve()
         cmds.saveRigAnimation(rig_root(), file=self.path(), startFrame=1, endFrame=20)
-        for channel in ("rotateZ", "space"):
+        for channel in ("rotateZ", "space_World"):
             cmds.cutKey(ARM_L, attribute=channel, clear=True)
         self.assertNothingKeyed()
         cmds.loadRigAnimation(rig_root(), file=self.path())
@@ -261,7 +265,7 @@ class SaveAndLoad(AnimTestCase):
         self.assertEqual([self.tangent(plug, f, "out") for f in (1, 10, 20)], ["auto", "linear", "step"])
         self.assertEqual(cmds.setInfinity(plug, query=True, preInfinite=True), ["linear"])
         self.assertEqual(cmds.setInfinity(plug, query=True, postInfinite=True), ["cycle"])
-        self.assertKeys(ARM_L + ".space", [1, 20], [0, 1])
+        self.assertKeys(ARM_L + ".space_World", [1, 20], [0, 1])
 
     def test_a_fixed_weighted_tangent_round_trips(self):
         plug = ARM_L + ".rotateZ"
@@ -288,7 +292,7 @@ class SaveAndLoad(AnimTestCase):
         self.assertEqual([[k[0], round(k[1], 4), k[2], k[3]] for k in saved["keys"]],
                          [[1, 0, "auto", "auto"], [10, 90, "clamped", "linear"], [20, 45, "auto", "step"]])
         self.assertEqual((saved["weighted"], saved["preInfinity"], saved["postInfinity"]), (False, "linear", "cycle"))
-        self.assertEqual(data["controls"]["Left"]["upperArm"]["space"]["keys"], [[1, 0, "auto", "auto"], [20, 1, "auto", "auto"]])
+        self.assertEqual(data["controls"]["Left"]["upperArm"]["space_World"]["keys"], [[1, 0, "auto", "auto"], [20, 1, "auto", "auto"]])
 
     def test_only_keys_inside_the_range_are_saved(self):
         self.key_mixed_curve()
@@ -296,7 +300,7 @@ class SaveAndLoad(AnimTestCase):
         data = self.read()
         self.assertEqual((data["startFrame"], data["endFrame"]), (5, 15))
         self.assertEqual([key[0] for key in data["controls"]["Left"]["upperArm"]["rotateZ"]["keys"]], [10])
-        self.assertNotIn("space", data["controls"]["Left"]["upperArm"], "a channel with no key in the range is left out")
+        self.assertNotIn("space_World", data["controls"]["Left"]["upperArm"], "a channel with no key in the range is left out")
 
     def test_the_range_defaults_to_the_playback_range(self):
         self.key_mixed_curve()
@@ -342,12 +346,12 @@ class SaveAndLoad(AnimTestCase):
         cmds.setKeyframe(ARM_L + ".rotateY", time=1, value=1, inTangentType="auto", outTangentType="flat")
         cmds.setKeyframe(ARM_L + ".rotateZ", time=1, value=1)
         cmds.setInfinity(ARM_L + ".rotateZ", preInfinite="cycle")
-        cmds.setKeyframe(ARM_L + ".space", time=1, value=1)
+        cmds.setKeyframe(ARM_L + ".space_World", time=1, value=1)
         data = json.loads(cmds.getRigKeys(rig_root()))["Left"]["upperArm"]
         self.assertEqual(data["rotateX"], [[1, 1], [5, 2]])
         self.assertEqual(data["rotateY"], [[1, 1, "auto", "flat"]], "a key with a non-auto tangent says so")
         self.assertEqual(data["rotateZ"]["preInfinity"], "cycle")
-        self.assertEqual(data["space"], [[1, 1]], "a stepped channel says nothing about tangents")
+        self.assertEqual(data["space_World"], [[1, 1]], "a default curve says nothing about tangents")
 
 
 class MirrorOnLoad(AnimTestCase):
@@ -408,3 +412,17 @@ class MirrorOnLoad(AnimTestCase):
     def test_an_entry_with_no_control_in_the_rig_is_skipped_with_a_warning(self):
         self.load(anim({"Left": {"nothing": {"rotateZ": curve([[1, 7.0]])}}}), mirror=True)
         self.assertNothingKeyed()
+
+
+class LoadEnumFormat(AnimTestCase):
+    """The pole's `space` is an enum, so it is the one channel here that keys stepped."""
+
+    RIG = "twoboneik_basic"
+    POLE = rig_name("armPole_00_L_CTRL")
+
+    def test_an_enum_channel_keys_stepped_whatever_the_tangents_say(self):
+        usage = rigmodules.query.get_control(self.POLE).usage
+        self.load(anim({"Left": {usage: {"space": curve([[1, 0, "linear", "linear"], [10, 1, "spline", "spline"]])}}}))
+        self.assertEqual((self.tangent(self.POLE + ".space", 1, "out"), self.tangent(self.POLE + ".space", 10, "out")), ("step", "step"))
+        cmds.currentTime(9)
+        self.assertEqual(cmds.getAttr(self.POLE + ".space"), 0)

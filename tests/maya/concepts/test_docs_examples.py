@@ -85,31 +85,33 @@ class ReadmeQuickStart(RigTestCase):
     def test_space_switch(self):
         con = cmds.createRigConstraint(ARM_CTRL, driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"])
         self.assertEqual(con.lstrip(":"), "hero_body:arm_00_L_CON")
-        self.assertEqual(cmds.attributeQuery("space", node=ARM_CTRL, listEnum=True), ["World:Chest"])
+        self.assertEqual(cmds.getAttr(ARM_CTRL + ".space_World"), 1)
+        self.assertEqual(cmds.getAttr(ARM_CTRL + ".space_Chest"), 0)
 
-        # World is the first driver, so it starts active and the spine no longer carries the arm.
+        # World is the first driver, so it starts at weight 1 and the spine no longer carries the arm.
         self.rotate_spine3_z(90)
         self.assertWorldTranslation(ARM_JNT, ARM_REST)
         self.rotate_spine3_z(0)
 
-        cmds.setRigConstraintSpace(con, label="Chest")
-        self.assertEqual(cmds.getAttr(ARM_CTRL + ".space"), 1)
+        cmds.setRigConstraintWeights(con, weight=[0.0, 1.0])
+        self.assertEqual(cmds.getAttr(ARM_CTRL + ".space_Chest"), 1)
         self.assertWorldTranslation(ARM_JNT, ARM_REST)
         self.rotate_spine3_z(90)
         self.assertWorldTranslation(ARM_JNT, ARM_AFTER_SPINE3_ROTATE_Z_90)
 
     def test_get_rig_control_space_example(self):
         """The example under '## getRigControlSpace' in docs/commands.md."""
-        cmds.createRigConstraint(ARM_CTRL, driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"], initial=1)
+        cmds.createRigConstraint(ARM_CTRL, driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"], weight=[0.0, 1.0])
         self.assertEqual(json.loads(cmds.getRigControlSpace(ARM_CTRL)),
-                         {"constraint": "hero_body:arm_00_L_CON", "module": "", "labels": ["World", "Chest"], "current": 1})
+                         {"constraint": "hero_body:arm_00_L_CON", "module": "", "labels": ["World", "Chest"],
+                          "weights": [0.0, 1.0], "current": -1})
         self.assertEqual(cmds.getRigControlSpace(SPINE3_CTRL), "")
 
     def test_set_rig_control_space_example(self):
         """The first example under '## setRigControlSpace' in docs/commands.md."""
         cmds.createRigConstraint(ARM_CTRL, driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"])
         cmds.setRigControlSpace(ARM_CTRL, label="Chest")
-        self.assertEqual(json.loads(cmds.getRigControlSpace(ARM_CTRL))["current"], 1)
+        self.assertEqual(json.loads(cmds.getRigControlSpace(ARM_CTRL))["weights"], [0.0, 1.0])
 
 
 def templates_doc_orient_constraint():
@@ -146,10 +148,10 @@ class OrientConstraintExamples(RigTestCase):
         self.assertPivotFollowsChestRotationDoesNot()
 
     def test_constraint_weight_example(self):
-        """The docs/commands.md constraintWeight example: half the Orient's effect, so the arm turns halfway with the chest."""
+        """The docs/commands.md weight example: World at 0.5 leaves the other half to the natural parent, so the arm turns halfway with the chest."""
         import maya.api.OpenMaya as om
         self.build(readme_quick_start_template(), self.make_skeleton("readme_quick_start"), asset=DOC_ASSET, namespace=None)
-        cmds.createRigConstraint("hero_body:arm_00_L_CTRL", driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"], type="Orient", constraintWeight=0.5)
+        cmds.createRigConstraint("hero_body:arm_00_L_CTRL", driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"], type="Orient", weight=[0.5, 0.0])
         rest = om.MMatrix(cmds.xform(ARM_JNT, q=True, ws=True, matrix=True))
         cmds.setAttr(SPINE3_CTRL + ".rotateZ", 90)
         self.assertWorldTranslation(ARM_JNT, ARM_AFTER_SPINE3_ROTATE_Z_90)
@@ -278,7 +280,8 @@ class TemplatesDocMirroring(RigTestCase):
         for name in ("clavicle_00_R_MOD", "arm_00_R_MOD", "armSpace_00_R_CON"):
             self.assertExists(rig_name(name))
         self.assertOpmDrivenBy(rig_name("upperArm_00_R_JNT"), "arm_00_R_MOD")
-        self.assertEqual(cmds.attributeQuery("space", node=rig_name("upperArm_00_R_CTRL"), listEnum=True), ["Clavicle:World"])
+        for channel in ("space_Clavicle", "space_World"):
+            self.assertTrue(cmds.attributeQuery(channel, node=rig_name("upperArm_00_R_CTRL"), exists=True))
 
 
 PYTHON_DOC = os.path.join(config.REPO_DIR, "docs", "python.md")
@@ -458,7 +461,7 @@ class AnimationSidecarDocExample(RigTestCase):
         layout = rig_name("layout_00_M_CTRL")
         self.assertEqual(cmds.keyframe(layout + ".translateX", query=True, timeChange=True), [1, 3])
         self.assertEqual(cmds.keyframe(layout + ".translateX", query=True, valueChange=True), [0, 1.0])
-        self.assertEqual(cmds.keyframe(rig_name("upperArm_00_L_CTRL") + ".space", query=True, valueChange=True), [0])
+        self.assertEqual(cmds.keyframe(rig_name("upperArm_00_L_CTRL") + ".space_World", query=True, valueChange=True), [0])
 
 
 class LibraryMetaDocExample(RigTestCase):
@@ -542,7 +545,8 @@ class TwoBoneIkDocExamples(RigTestCase):
         self.build_entry(template)
         self.assertExists(rig_name("armIkSpace_00_R_CON"))
         for control in ("armIK_00_L_CTRL", "armIK_00_R_CTRL"):
-            self.assertEqual(cmds.attributeQuery("space", node=rig_name(control), listEnum=True)[0], "World:Hips")
+            for channel in ("space_World", "space_Hips"):
+                self.assertTrue(cmds.attributeQuery(channel, node=rig_name(control), exists=True))
 
 
 class AnchoredRibbonDocExample(RigTestCase):

@@ -25,7 +25,7 @@ const std::vector<CommandDescriptor>& CommandRegistry::all()
 	{
 		{ CreateRigCmd::aCommandString, CreateRigCmd::creator, CreateRigCmd::newSyntax },
 		{ CreateRigConstraintCmd::aCommandString, CreateRigConstraintCmd::creator, CreateRigConstraintCmd::newSyntax },
-		{ SetConstraintSpaceCmd::aCommandString, SetConstraintSpaceCmd::creator, SetConstraintSpaceCmd::newSyntax },
+		{ SetConstraintWeightsCmd::aCommandString, SetConstraintWeightsCmd::creator, SetConstraintWeightsCmd::newSyntax },
 		{ JointMarkupCmd::aCommandString, JointMarkupCmd::creator, JointMarkupCmd::newSyntax },
 		{ GetRigControlsCmd::aCommandString, GetRigControlsCmd::creator, GetRigControlsCmd::newSyntax },
 		{ SaveRigControlShapesCmd::aCommandString, SaveRigControlShapesCmd::creator, SaveRigControlShapesCmd::newSyntax },
