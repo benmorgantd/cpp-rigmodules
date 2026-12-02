@@ -83,14 +83,18 @@ class SingleJointBehaviour(RigTestCase):
         self.assertWorldTranslation(rig_name("pelvis_00_M_JNT"), [2, 1, 0])
         self.assertWorldTranslation(rig_name("spine_00_M_JNT"), [2, 2, 0])
 
-    def test_no_lead_controls_is_an_error(self):
+    def test_lead_controls_default_to_none_so_the_joint_has_one_control(self):
         joints = self.make_skeleton("single_joint")
         template = {
             "rigVersion": 1, "rigAuthor": "tests", "rigTemplateName": "SingleJointNoLeads",
             "rigModules": [{"moduleType": "SingleJoint", "name": "pelvis_00_M_MOD", "shapeType": "Box", "side": "Center",
-                            "moduleArgs": {"joint": ["Center", "pelvis"], "leadControls": []}}],
+                            "moduleArgs": {"joint": ["Center", "pelvis"]}}],
         }
-        self.assertMayaError(lambda: self.build(template, joints), "leadControls", "FkChain")
+        self.build(template, joints)
+        module = rig_name("pelvis_00_M_MOD")
+        self.assertEqual(cmds.getAttr(module + ".socketNames", multiIndices=True), [0])
+        self.assertEqual(_parent_of("pelvis_00_M_CTRL"), "layout_02_M_CTRL")
+        self.assertWorldTranslation(rig_name("pelvis_00_M_JNT"), [0, 1, 0])
 
     def test_a_lead_name_must_be_camel_case(self):
         joints = self.make_skeleton("single_joint")
