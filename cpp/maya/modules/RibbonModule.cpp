@@ -143,8 +143,10 @@ namespace
 				endFollow.blindSockets.push_back(std::string(PlugAndSocketNames::Fk) + std::to_string(k));
 			}
 			moduleInterface.childPlugs.push_back(endFollow);
-			// The optional ikStart plug: no control, not constrainable, no blind sockets. Its source is above the ribbon, so a loop through it is a template error.
-			moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::IkStart, false, false, "", "", true, {} });
+			// The optional ikStart plug: no control, not constrainable, no blind sockets. Its source is above the ribbon,
+			// so a loop through it is a template error.
+			const ModulePlugInfo ikStart{ PlugAndSocketNames::IkStart, false, false, "", "", true, {} };
+			moduleInterface.childPlugs.push_back(ikStart);
 		}
 		// Every bind joint and every fk control is a socket too, so each is a constraint driver and a child plug's parent.
 		for (unsigned int i = 0; i < bindCount; ++i)

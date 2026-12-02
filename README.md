@@ -4,7 +4,7 @@ A C++ rigging plugin for Autodesk Maya 2026+. You mark up a skeleton, describe t
 
 The rig it builds is aimed at animation and game export: predictable controls, stable names, and a clean split between controls and export joints.
 
-> **Status:** early development. Seven modules exist (Layout, FkChain, FkHierarchy, Aim, TwoBoneIk, Ribbon and ReverseFoot). An arm or leg is a TwoBoneIk and an anchored Ribbon (D80). The build is Windows and Visual Studio only. The Python package (`python/rigmodules`) has the rig queries, display layers and selection sets, skin weight helpers, `rigmodules.pose` (key controls), and JointClip capture with FBX files and bone maps. Beyond building, the plugin has a pose and animation library (poses, keys, animation files, mirror and flip), skin weight files, and a solve that restores control values from joint data.
+> **Status:** early development. Eight modules exist (Layout, FkChain, FkHierarchy, SingleJoint, Aim, TwoBoneIk, Ribbon and ReverseFoot). An arm or leg is a TwoBoneIk and an anchored Ribbon (D80). The build is Windows and Visual Studio only. The Python package (`python/rigmodules`) has the rig queries, display layers and selection sets, skin weight helpers, `rigmodules.pose` (key controls), and JointClip capture with FBX files and bone maps. Beyond building, the plugin has a pose and animation library (poses, keys, animation files, mirror and flip), skin weight files, and a solve that restores control values from joint data.
 
 ## How it works
 
