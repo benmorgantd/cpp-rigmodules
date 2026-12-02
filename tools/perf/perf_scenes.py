@@ -632,7 +632,9 @@ def build_template(fk_style=False):
             constraints.append(_constraint_entry(constraint_name(ribbon["base"] + "Swing", "Left"), "Swing", "%s.start" % module_name(ribbon["base"], side),
                                                  [(parent_base, parent_socket, "Clavicle")], side, side_of))
         if ribbon.get("twist"):
-            # A Twist constraint (D31) on the end, driven by the wrist: the end keeps the start's parent's swing and takes the wrist's twist.
+            # A Twist constraint (D31) on the end, driven by the wrist: the end keeps the start's parent's swing and position and takes
+            # the wrist's twist. It stays here as the Twist cost sample, not as a wrist wiring: an end that reaches the wrist is the
+            # anchored form.
             twist_base, twist_socket = ribbon["twist"]
             constraints.append(_constraint_entry(constraint_name(ribbon["base"] + "Twist", "Left"), "Twist", "%s.end" % module_name(ribbon["base"], side),
                                                  [(twist_base, twist_socket, "Wrist")], side, side_of))

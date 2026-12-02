@@ -224,8 +224,11 @@ void RibbonSolve::anchorFrames(const MMatrix* mRest, const MMatrix* mWorld, shor
 	outFrames[1] = mWorld[1];
 	if (endRotation == AnchorRotation::Twist)
 	{
-		outFrames[2] = mRest[2] * RigConstraintNode::computeDelta(
-			TwistType, mRest[2], MathUtils::computeDeltaFromRest(mRest[1], mWorld[1]), MathUtils::computeDeltaFromRest(mRest[2], mWorld[2]));
+		// The Twist constraint keeps the parent's position, but the curve's end sits on the end anchor, so the position is put back.
+		MTransformationMatrix tEnd(mRest[2] * RigConstraintNode::computeDelta(
+			TwistType, mRest[2], MathUtils::computeDeltaFromRest(mRest[1], mWorld[1]), MathUtils::computeDeltaFromRest(mRest[2], mWorld[2])));
+		tEnd.setTranslation(MTransformationMatrix(mWorld[2]).getTranslation(MSpace::kTransform), MSpace::kTransform);
+		outFrames[2] = tEnd.asMatrix();
 	}
 	else
 	{

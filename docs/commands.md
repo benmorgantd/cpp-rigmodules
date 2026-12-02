@@ -167,7 +167,7 @@ cmds.createRigConstraint("hero_body:arm_00_L_CTRL", driver=["layout_00_M_MOD.end
 | `label` | string, multi-use | The driver's enum label. Give none, or one per `driver` in the same order. Defaults to the socket id. |
 | `initial` | int | Index of the driver that starts active. Defaults to 0. |
 | `name` | string | The constraint node's name. Defaults to the control's name with `CON`, `arm_00_L_CTRL` giving `arm_00_L_CON`. A name must be in the [naming convention](naming.md), ending in `CON`. |
-| `type` | string | `Parent` (the default), `Orient`, `Point`, `Swing` or `Twist`. Orient takes only the driver's rotation, Point only its translation, Swing its translation and its rotation without the twist about X, and Twist its translation and its twist about X on the parent's swing. The rest comes from the child plug's parent ([templates.md](templates.md#constraint-types)). |
+| `type` | string | `Parent` (the default), `Orient`, `Point`, `Swing` or `Twist`. Orient takes only the driver's rotation, Point only its translation, Swing its translation and its rotation without the twist about X, and Twist only its twist about X, on the parent's swing (the position and scale stay the parent's). The rest comes from the child plug's parent ([templates.md](templates.md#constraint-types)). |
 | `constraintWeight` | float | 0 to 1, default 1. How much of the constraint's effect the control gets: 0 makes the control just follow its parent, whatever the type, and 1 is the full constraint. In between, positions blend and rotations slerp. It is set at build time and is not an animation channel ([templates.md](templates.md#constraint-weight)). |
 
 Object: the control, which must be the control of a module's child plug.

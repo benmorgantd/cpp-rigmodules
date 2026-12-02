@@ -273,6 +273,64 @@ HANDLE = "armIK_00_L_CTRL"
 POLE = "armPole_00_L_CTRL"
 
 
+class AnchoredForearmWrist(RigTestCase):
+    """The hand's effect on the forearm's bind joints (bind5 at the elbow to bind9 at the wrist), moved from the removed TwistWrist cases:
+    the end anchor takes the hand's twist and position, never its swing, so the twist eases in along the forearm and a swing leaves the
+    forearm alone. With rotate order xyz, rotateX on the hand is the twist about the bone and rotateZ the swing."""
+
+    FOREARM = ["bind%d_00_L_JNT" % i for i in range(5, 10)]
+    HAND_JOINT = "hand_00_L_JNT"
+
+    def setUp(self):
+        super().setUp()
+        self.build_standard("ribbon_anchored_arm", "limb_arm")
+        cmds.setAttr(rig_name(SETTINGS + ".ikFkBlend"), 0)
+        self.rest = {joint: world_matrix(rig_name(joint)) for joint in self.FOREARM}
+
+    def pose(self, twist, swing):
+        cmds.setAttr(rig_name(HAND + ".rotateX"), twist)
+        cmds.setAttr(rig_name(HAND + ".rotateZ"), swing)
+
+    def motion(self, joint):
+        """The joint's motion in its own rest frame, world * rest^-1."""
+        return world_matrix(rig_name(joint)) * self.rest[joint].inverse()
+
+    def twist_of(self, joint):
+        q = om.MTransformationMatrix(self.motion(joint)).rotation(asQuaternion=True)
+        return math.degrees(2.0 * math.atan2(q.x, q.w))
+
+    def assertTurnedBy(self, joint, twist, swing):
+        expected = om.MEulerRotation(math.radians(twist), 0, math.radians(swing)).asMatrix()
+        relative = om.MTransformationMatrix(self.motion(joint) * expected.inverse()).rotation(asQuaternion=True)
+        angle = math.degrees(2.0 * math.acos(min(1.0, abs(relative.w))))
+        self.assertLess(angle, 2.0, "%s is %.2f degrees from twist %s then swing %s" % (joint, angle, twist, swing))
+
+    def test_the_hands_twist_eases_in_from_the_elbow_to_the_wrist(self):
+        for twist in (60, 170, -170):
+            self.pose(twist, 0)
+            for joint, share in zip(self.FOREARM, (0.0, 0.25, 0.5, 0.75, 1.0)):
+                self.assertAlmostEqual(math.remainder(self.twist_of(joint) - twist * share, 360.0), 0.0, delta=2.0,
+                                       msg="twist %s, %s" % (twist, joint))
+
+    def test_the_hands_swing_does_not_move_the_forearm_bind_joints(self):
+        self.pose(0, 40)
+        for joint in self.FOREARM:
+            self.assertTrue(world_matrix(rig_name(joint)).isEquivalent(self.rest[joint], 1e-3), "%s moved with the hand's swing" % joint)
+
+    def test_the_hands_swing_with_a_twist_leaves_only_the_twist(self):
+        self.pose(60, 40)
+        self.assertTurnedBy("bind5_00_L_JNT", 0, 0)
+        self.assertTurnedBy("bind7_00_L_JNT", 30, 0)
+        self.assertTurnedBy("bind9_00_L_JNT", 60, 0)
+
+    def test_a_moved_ik_hand_drags_the_forearms_end_onto_the_wrist(self):
+        cmds.setAttr(rig_name(SETTINGS + ".ikFkBlend"), 1)
+        cmds.setAttr(rig_name(HANDLE + ".translateX"), -1)
+        cmds.setAttr(rig_name(HANDLE + ".translateY"), -1)
+        wrist = translation(self.HAND_JOINT)
+        self.assertGreater(math.dist(wrist, [4, 4, 0]), 0.5, "the handle did not move the hand")
+        self.assertLess(math.dist(translation(self.FOREARM[-1]), wrist), 1e-3)
+
 class AnchoredArmElbowAndRamp(RigTestCase):
     """The split arm's elbow and twist ramp, moved from the Limb's tests (D80 phase 3): limb_arm is upper arm (0,0,0), lower arm (4,0,0),
     hand (4,4,0), with bind joints at whole units along the two bones."""
