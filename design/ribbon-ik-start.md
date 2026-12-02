@@ -1,6 +1,6 @@
 # Ribbon `ikStart`: a separate matrix parent for the first ik control
 
-Status: signed off by the author's request to build it (2026-12-01), design and plan in this page, decision D86. Built in the steps of section 8.
+Status: signed off by the author's request to build it (2026-12-01), design and plan in this page, decision D86. Built 2026-12-01 in the steps of section 8. Afterwards the source's twist about the ribbon's axis was added to the start twist, so it runs along the ribbon (the D86 amendment): the motion turns ik 0's offset parent matrix, which the start twist, read from the local matrix, did not see.
 
 ## 1. Animator-facing problem
 

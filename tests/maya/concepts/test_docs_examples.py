@@ -642,6 +642,17 @@ class RibbonDocExamples(RigTestCase):
         self.assertAlmostEqual(abs(cmds.xform(rig_name("tailIK_01_M_CTRL"), query=True, worldSpace=True, rotation=True)[0]), 30.0, delta=0.01)
         self.assertWorldRotation(rig_name("tailIK_02_M_CTRL"), [0, 0, 0], 1e-4)
 
+    def test_modules_doc_single_joint_example_is_the_tested_fixture_and_the_cog_turns_the_spine_about_the_pelvis(self):
+        """The SingleJoint snippet is the single_joint_spine fixture. The cog turned 90 about Z turns the pelvis in place and swings
+        the spine joint above it from (0, 2, 0) to (-1, 1, 0)."""
+        snippet = json.loads(doc_code_block(MODULES_DOC, "## SingleJoint", "json"))
+        self.assertEqual(snippet["rigModules"], fixtures.load_template("single_joint_spine")["rigModules"])
+        self.build({"rigVersion": 1, "rigTemplateName": "Doc", "rigAuthor": "you", "rigModules": snippet["rigModules"]},
+                   self.make_skeleton("single_joint"))
+        cmds.setAttr("rig:cog_00_M_CTRL.rotateZ", 90)
+        self.assertWorldTranslation(rig_name("pelvis_00_M_JNT"), [0, 1, 0])
+        self.assertWorldTranslation(rig_name("spine_00_M_JNT"), [-1, 1, 0])
+
     def test_modules_doc_ik_start_example_is_the_tested_fixture_and_lifts_the_first_ik_control(self):
         """The 'ikStart' snippet is the ribbon_fk_ik_start fixture. Lifting the module above the ribbon 1 along Y lifts the first ik
         control by 1 and leaves the end control alone."""

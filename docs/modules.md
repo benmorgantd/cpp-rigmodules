@@ -83,6 +83,38 @@ The rules:
 - **One root per module.** A second root is a second `FkHierarchy`.
 - **Mirroring** follows [templates.md](templates.md): `"mirror": true` copies the module to the other side with the selectors swapped. The other side's hierarchy may differ below the root. A mirrored terminator that matches no joint on the other side is dropped, with a warning, and that side then walks to every leaf. To give the other side its own terminators, write that module out yourself, without `mirror`.
 
+## SingleJoint
+
+One joint driven by a stack of controls: any number of lead controls above it, then the joint's own control last. A pelvis is the usual case, a COG above the pelvis control with the spine and legs hung from the pelvis control alone, so the COG moves the whole body and the pelvis moves only what hangs from it. Each control is carried by the one before it, as in an FkChain, and all of them rest at the joint.
+
+```json
+{
+  "rigModules": [
+    { "moduleType": "SingleJoint", "name": "pelvis_00_M_MOD", "shapeType": "Box", "side": "Center",
+      "moduleArgs": { "joint": ["Center", "pelvis"], "leadControls": ["cog"] } },
+    { "moduleType": "FkChain", "name": "spine_00_M_MOD", "shapeType": "Box", "side": "Center",
+      "moduleArgs": { "joints": [["Center", "spine"], ["Center", "spine_01"]] },
+      "parentStructure": { "start": "pelvis_00_M_MOD.end" } }
+  ]
+}
+```
+
+Turning the COG 90 degrees about Z turns the pelvis in place and swings the spine about it. Moving the pelvis control moves the pelvis and the spine, and the COG not at all.
+
+| `moduleArgs` key | Required | Value |
+|---|---|---|
+| `joint` | yes | Selector for the joint the last control drives |
+| `leadControls` | no | Names of the controls above the joint's own, top first, each in camelCase. Defaults to none, so the joint has one control. |
+
+| | |
+|---|---|
+| Node type | `singleJointModule` |
+| Controls | The leads, named from their usage (`cog_00_M_CTRL`) and drawn larger than the last so the stack stays reachable, then the joint's control, named from the joint with its markup |
+| Child plugs | `start`: the first control's parent |
+| Sockets | `index_<n>` for control *n* (from 0). The first is also `start`, the last also `end`. |
+
+A lead has no joint, so a restore from joints cannot split a joint's motion between the leads and the joint's control: the leads come from the pose sidecar, else rest, and the joint's control takes the rest. Hang a module from `end` to follow the joint's control only, or from `start` to follow the whole stack. With no leads, `index_0`, `start` and `end` are the same socket.
+
 ## Aim
 
 Points a joint at a target control, with an up control setting its roll. The aim joint's +X points at the target, and its +Z points toward the up control. The joint keeps its rest orientation at rest.
@@ -292,7 +324,7 @@ With three ik controls (at 0, 0.5 and 1) that is 0, 0.35 and 1 of the roll. Roll
 
 With three ik controls, turning the head 60 about X leaves the end control where it is and rolls the middle ik control 30. The follow is the head's twist only: a head tilting sideways does not twist the neck, and past a half turn it wraps like any other twist, so key `endTwist` to the turn. Naming `endFollow` on a ribbon without `fkStyle` fails the build (use `end`). A rig with no `endFollow` entry behaves as it did. It adds no control, channel or socket, and the `blindSocketMatrix` array it uses is node data, so a scene made before it exists must be rebuilt.
 
-**`ikStart`: the first ik control follows its own parent.** With `fkStyle` the whole ribbon, the first ik control too, follows the `start` plug. An optional `ikStart` input has no control and names another socket, usually the module above the ribbon, whose motion the first ik control follows instead. The fk chain, the base curve, the other ik controls and the end keep following `start`, so moving that socket bends the ribbon near its start without turning the whole ribbon from the bottom up: a pelvis that wiggles the lower spine while the chest stays. Here the module above the ribbon is an FkChain, and lifting its control 1 along Y lifts the first ik control and the first bind joint by 1 and leaves the end alone:
+**`ikStart`: the first ik control follows its own parent.** With `fkStyle` the whole ribbon, the first ik control too, follows the `start` plug. An optional `ikStart` input has no control and names another socket, usually the module above the ribbon, whose motion the first ik control follows instead. The fk chain, the base curve, the other ik controls and the end keep following `start`, so moving that socket bends the ribbon near its start without turning the whole ribbon from the bottom up: a pelvis that wiggles the lower spine while the chest stays. Here the module above the ribbon is an FkChain, and lifting its control 1 along Y lifts the first ik control and the first bind joint by 1 and leaves the end alone. Twist travels the same way: turning the source about the ribbon's axis turns the first ik control by the same angle, and the twist eases along the ribbon like the start control's own, so with three ik controls a 60 degree turn gives the first 60, the middle 30 and the last none:
 
 ```json
 {

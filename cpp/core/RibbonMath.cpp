@@ -216,8 +216,8 @@ namespace RibbonMath
 
 		// The twist of the ik start's motion about the first ik control's X. The motion turns the control's offset parent matrix, so
 		// the control's own local matrix has none of it, and without it the ramp and the bind joints would stay untwisted while the
-		// control turns. The control's world is the unmoved world times the motion, so the motion in the control's axes is
-		// world * motion * world^-1.
+		// control turns. Takes the control's moved world, which is its unmoved world times the motion, so
+		// world * motion * world^-1 equals unmoved * motion * unmoved^-1: the motion in the control's own axes.
 		double ikStartTwist(const Input& input, const Mat4& startWorld)
 		{
 			if (!input.hasIkStart)
@@ -1073,7 +1073,9 @@ namespace RibbonMath
 		Base base;
 		evaluateEndControls(setup, params, input, output, base);
 		const int last = setup.controlCount - 1;
-		const EndTwists twists = endTwists(params, input, setup.controlCount, ikStartTwist(input, output.controlWorld[0]), followTwist(input, output.controlWorld[last], input.endOPM));
+		const double startMotionTwist = ikStartTwist(input, output.controlWorld[0]);
+		const double endFollowTwist = followTwist(input, output.controlWorld[last], input.endOPM);
+		const EndTwists twists = endTwists(params, input, setup.controlCount, startMotionTwist, endFollowTwist);
 		evaluateInteriorControls(setup, input, twists, output, base);
 
 		Detail detail;

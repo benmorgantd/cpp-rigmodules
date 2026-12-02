@@ -1,0 +1,11 @@
+{
+  "description": "Every control rests at the pelvis (0, 1, 0), so the cog turned 90 degrees about Z turns the pelvis in place and swings the spine about it. A quarter turn about Z sends an offset (x, y) from the pelvis to (-y, x): spine_00 is (0, 1) above the pelvis and goes to (-1, 0), spine_01 is (0, 2) and goes to (-2, 0). The joints are at (-1, 1, 0) and (-2, 1, 0)",
+  "skeleton": "single_joint",
+  "template": "single_joint_spine",
+  "set": { "cog_00_M_CTRL.rotateZ": 90 },
+  "expect": {
+    "pelvis_00_M_JNT": { "translate": [0, 1, 0], "rotate": [0, 0, 90] },
+    "spine_00_M_JNT": { "translate": [-1, 1, 0], "rotate": [0, 0, 90] },
+    "spine_01_M_JNT": { "translate": [-2, 1, 0], "rotate": [0, 0, 90] }
+  }
+}

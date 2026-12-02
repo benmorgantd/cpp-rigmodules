@@ -1,0 +1,14 @@
+{
+  "description": "The extra control is on the ribbon's axis (4, 0, 0), so turning it 60 degrees about X turns the first ik control 60 about the axis and moves nothing. As the start's twist runs along the whole ribbon to the end's, the interior ik control at u = 0.5 takes half, 30, and the last ik control, which the source has no part in, none. The first bind joint turns with the first control and the last bind joint stays",
+  "skeleton": "ribbon_bind_child",
+  "template": "ribbon_fk_ik_start",
+  "set": { "extra_00_M_CTRL.rotateX": 60 },
+  "tolerance": 1e-3,
+  "expect": {
+    "tailIK_00_M_CTRL": { "translate": [0, 0, 0], "rotate": [60, 0, 0] },
+    "tailIK_01_M_CTRL": { "translate": [4, 0, 0], "rotate": [30, 0, 0] },
+    "tailIK_02_M_CTRL": { "translate": [8, 0, 0], "rotate": [0, 0, 0] },
+    "tail1_00_M_JNT": { "translate": [0, 0, 0], "rotate": [60, 0, 0] },
+    "tail5_00_M_JNT": { "translate": [8, 0, 0], "rotate": [0, 0, 0] }
+  }
+}
