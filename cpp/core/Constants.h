@@ -575,34 +575,35 @@ namespace PlugAndSocketNames
 	inline constexpr const char* Bind{ "bind_" };
 	// A Ribbon's fk control sockets: fk_0, fk_1, ... in chain order.
 	inline constexpr const char* Fk{ "fk_" };
-	// A ReverseFoot's two controls as sockets: the foot (channel) control and the toe FK control. The solved toe joint is `toe`.
-	inline constexpr const char* Foot{ "foot" };
+	// A ReverseFoot's toe FK control as a socket. The solved toe joint is `toe`.
 	inline constexpr const char* ToeFk{ "toeFk" };
 }
 
-// A ReverseFoot's slots. The foot control is control slot 0, and the ik child plug is childPlugs[0]. The ankle socket is element 0 of the
+// A ReverseFoot's slots. The ik child plug is childPlugs[0]. The ankle socket is element 0 of the
 // foot's own AnkleSocketMatrix array, which getSocketMatrixPlug finds there, the way a TwoBoneIk's handle sockets are found on HandleSocketMatrix.
 namespace ReverseFootSlot
 {
-	inline constexpr unsigned int Foot{ 0 };
 	inline constexpr unsigned int IkPlug{ 0 };
 	// The ankle plug is not an element of childPlugs, so this only says which plug the pass 2 callback is connecting.
 	inline constexpr unsigned int AnklePlug{ 1 };
 	inline constexpr unsigned int AnkleSocket{ 0 };
 	inline constexpr unsigned int PivotCap{ 5 };   // one pivot per FootSolve::Role
-	// Stage 2 (phase 4). The toe FK control is control slot 1, and the toe and toe tip bind joints are joint slots 0 and 1. The sockets other than
-	// ankle are on the base outputSocketMatrix from index 1 (index 0 of that array is never used: getSocketMatrixPlug sends index 0 to the ankle
-	// array): the toe, the toe tip, then one per pivot in chain order.
+	// The toe FK control is control slot 1. A child plug finds its control at the slot of its own index, so the ik plug's slot 0 holds none
+	// (its socket's control holds the channels) and the ankle plug (index 1) finds the toe FK control. ControlCount is how many controls the
+	// foot makes, and ToeFkListIndex is the toe FK control's place in the list getModuleControls returns, which has no empty slots.
 	inline constexpr unsigned int ToeFk{ 1 };
-	inline constexpr unsigned int ControlCount{ 2 };
+	inline constexpr unsigned int ControlCount{ 1 };
+	inline constexpr unsigned int ToeFkListIndex{ 0 };
+	// Stage 2 (phase 4). The toe and toe tip bind joints are joint slots 0 and 1. The sockets other than ankle are on the base
+	// outputSocketMatrix from index 1 (index 0 of that array is never used: getSocketMatrixPlug sends index 0 to the ankle array): the toe,
+	// the toe tip, then one per pivot in chain order.
 	inline constexpr unsigned int ToeJoint{ 0 };
 	inline constexpr unsigned int ToeTipJoint{ 1 };
 	inline constexpr unsigned int ToeSocket{ 1 };
 	inline constexpr unsigned int ToeTipSocket{ 2 };
 	inline constexpr unsigned int FirstPivotSocket{ 3 };
-	// The two controls' sockets, after the pivots' whole range so a foot with fewer pivots leaves a gap rather than moving them.
-	inline constexpr unsigned int FootSocket{ FirstPivotSocket + PivotCap };
-	inline constexpr unsigned int ToeFkSocket{ FootSocket + 1 };
+	// The toe FK control's socket, after the pivots' whole range so a foot with fewer pivots leaves a gap rather than moving it.
+	inline constexpr unsigned int ToeFkSocket{ FirstPivotSocket + PivotCap };
 	inline constexpr unsigned int SocketCount{ ToeFkSocket + 1 };
 }
 

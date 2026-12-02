@@ -49,7 +49,6 @@ MObject ReverseFootModuleNode::aLimbLengths;
 MObject ReverseFootModuleNode::aLimbSoft;
 MObject ReverseFootModuleNode::aLimbStretch;
 MObject ReverseFootModuleNode::aFkVisible;
-MObject ReverseFootModuleNode::aIkVisible;
 MObject ReverseFootModuleNode::aFkMatchLocal;
 MObject ReverseFootModuleNode::aIkMatchToeTap;
 MObject ReverseFootModuleNode::aMatchWarnings;
@@ -206,16 +205,13 @@ MStatus ReverseFootModuleNode::initialize()
 		CHECK_MSTATUS_AND_RETURN_IT(addAttribute(*pAttr));
 	}
 
-	// The outputs that drive the controls' visibility, a function of the blend alone.
-	for (MObject* pAttr : { &aFkVisible, &aIkVisible })
-	{
-		const char* name = pAttr == &aFkVisible ? RigAttr::FkVisible : RigAttr::IkVisible;
-		*pAttr = nAttr.create(name, name, MFnNumericData::kDouble, 1.0, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		CHECK_MSTATUS_AND_RETURN_IT(nAttr.setWritable(false));
-		CHECK_MSTATUS_AND_RETURN_IT(nAttr.setStorable(false));
-		CHECK_MSTATUS_AND_RETURN_IT(addAttribute(*pAttr));
-	}
+	// The output that drives the toe FK control's visibility, a function of the blend alone. The channels' control is the limb's handle, which
+	// the limb hides itself.
+	aFkVisible = nAttr.create(RigAttr::FkVisible, RigAttr::FkVisible, MFnNumericData::kDouble, 1.0, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(nAttr.setWritable(false));
+	CHECK_MSTATUS_AND_RETURN_IT(nAttr.setStorable(false));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aFkVisible));
 
 	// The match outputs. Nothing is connected to them, so Maya computes them only when setRigIkFkBlend pulls them.
 	aFkMatchLocal = mAttr.create(RigAttr::FkMatchLocal, RigAttr::FkMatchLocal, MFnMatrixAttribute::kDouble, &status);
@@ -243,7 +239,7 @@ MStatus ReverseFootModuleNode::initialize()
 	// is what lets the foot feed the Limb's ikTarget and take the Limb's end socket (blindSockets in makeInterface). The controls' offsets and
 	// the toe (stage 2) read the ankle plug too.
 	const MObject oAnklePlug[] = { aAnklePlugMatrix, aAnklePlugRestMatrix, aAnklePlugConnected };
-	for (const MObject& oInput : { aControlMatrix, aControlRestWorld, aChildPlugParentMatrix, aChildPlugParentRestMatrix })
+	for (const MObject& oInput : { aControlMatrix, aControlRestWorld })
 	{
 		attributeAffects(oInput, aControlOPM);
 	}
@@ -270,7 +266,6 @@ MStatus ReverseFootModuleNode::initialize()
 		attributeAffects(oInput, aMatchWarnings);
 	}
 	attributeAffects(aIkFkBlend, aFkVisible);
-	attributeAffects(aIkFkBlend, aIkVisible);
 	return MStatus::kSuccess;
 }
 
@@ -293,12 +288,11 @@ MStatus ReverseFootModuleNode::compute(const MPlug& plug, MDataBlock& data)
 	{
 		return computeMatch(plug, data);
 	}
-	if (oOutputAttr == aFkVisible || oOutputAttr == aIkVisible)
+	if (oOutputAttr == aFkVisible)
 	{
-		// The toe FK control hides at blend 1 and the foot control at blend 0, as the limb's controls do. The foot's
-		// channels have nothing to move at blend 0: the Limb ignores ikTarget, and the toe is the FK toe.
+		// The toe FK control hides at blend 1, as the limb's FK controls do.
 		const double blend = data.inputValue(aIkFkBlend).asDouble();
-		const bool isVisible = TwoBoneIkSolve::isBlendControlVisible(oOutputAttr == aFkVisible, blend);
+		const bool isVisible = TwoBoneIkSolve::isBlendControlVisible(true, blend);
 		data.outputValue(oOutputAttr).setDouble(isVisible ? 1.0 : 0.0);
 		data.setClean(plug);
 		return MStatus::kSuccess;
@@ -362,35 +356,28 @@ void ReverseFootModuleNode::addAutoRoll(MDataBlock& data, std::span<const FootSo
 	channels.breakAngle = channels.breakAngle + (turn.breakAngle - channels.breakAngle) * weight;
 }
 
-// Where the controls sit. The foot control is its rest carried by the handle's motion (the ik plug), the toe FK control its rest carried by
-// the actual ankle's motion (the ankle plug), each with its own local on top. Reads the controls, the ik plug and the ankle plug only.
+// Where the toe FK control sits: its rest carried by the actual ankle's motion (the ankle plug), with its own local on top. Reads the
+// control and the ankle plug only.
 MStatus ReverseFootModuleNode::computeControl(const MPlug& plug, MDataBlock& data)
 {
 	MStatus status;
 	MArrayDataHandle hControlInputData = data.inputArrayValue(aControlInputData, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
-	MMatrix mFootLocal = MMatrix::identity;
-	MMatrix mFootRest = MMatrix::identity;
 	MMatrix mToeLocal = MMatrix::identity;
 	MMatrix mToeRest = MMatrix::identity;
-	if (readControlInput(hControlInputData, ReverseFootSlot::Foot, mFootLocal, mFootRest) != MStatus::kSuccess
-		|| readControlInput(hControlInputData, ReverseFootSlot::ToeFk, mToeLocal, mToeRest) != MStatus::kSuccess)
+	if (readControlInput(hControlInputData, ReverseFootSlot::ToeFk, mToeLocal, mToeRest) != MStatus::kSuccess)
 	{
-		// Not built yet: the build creates the controls after the node.
+		// Not built yet: the build creates the control after the node.
 		data.setClean(plug);
 		return MStatus::kSuccess;
 	}
 
-	MArrayDataHandle hChildPlugs = data.inputArrayValue(aChildPlugs, &status);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	const MMatrix mHandleDelta = readChildPlugParentDelta(hChildPlugs, ReverseFootSlot::IkPlug);
 	const MMatrix mAnkleDelta = data.inputValue(aAnklePlugConnected).asBool()
 		? MathUtils::computeDeltaFromRest(data.inputValue(aAnklePlugRestMatrix).asMatrix(), data.inputValue(aAnklePlugMatrix).asMatrix())
 		: MMatrix::identity;
 
 	MArrayDataHandle hControlOPM = data.outputArrayValue(aControlOPM, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
-	writeOutputMatrix(hControlOPM, ReverseFootSlot::Foot, solveControlStep(mFootLocal, mFootRest, mHandleDelta).mOPM);
 	writeOutputMatrix(hControlOPM, ReverseFootSlot::ToeFk, solveControlStep(mToeLocal, mToeRest, mAnkleDelta).mOPM);
 	commitOutput(data, plug.node(), aControlOPM, hControlOPM);
 	data.setClean(plug);
@@ -454,12 +441,9 @@ MStatus ReverseFootModuleNode::solveToe(MDataBlock& data, ToeSolve& outSolve, bo
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	MMatrix mToeFkLocal = MMatrix::identity;
 	MMatrix mToeFkRest = MMatrix::identity;
-	MMatrix mFootLocal = MMatrix::identity;
-	MMatrix mFootRest = MMatrix::identity;
 	if (!readPivots(data, outSolve.pivots, outSolve.pivotCount)
 		|| hJointRest.jumpToElement(ReverseFootSlot::ToeJoint) != MStatus::kSuccess
-		|| readControlInput(hControlInputData, ReverseFootSlot::ToeFk, mToeFkLocal, mToeFkRest) != MStatus::kSuccess
-		|| readControlInput(hControlInputData, ReverseFootSlot::Foot, mFootLocal, mFootRest) != MStatus::kSuccess)
+		|| readControlInput(hControlInputData, ReverseFootSlot::ToeFk, mToeFkLocal, mToeFkRest) != MStatus::kSuccess)
 	{
 		// Not built yet: the build stores the pivots, the joints' rests and the controls after it creates the node.
 		return MStatus::kSuccess;
@@ -501,7 +485,6 @@ MStatus ReverseFootModuleNode::solveToe(MDataBlock& data, ToeSolve& outSolve, bo
 	// FK, then the blend.
 	const MMatrix mFkToe = solveControlStep(mToeFkLocal, mToeRest, outSolve.mAnkleDelta).mWorld;
 	outSolve.mToeFkWorld = mFkToe;
-	outSolve.mFootWorld = solveControlStep(mFootLocal, mFootRest, outSolve.mHandleDelta).mWorld;
 	const double blend = std::clamp(data.inputValue(aIkFkBlend).asDouble(), 0.0, 1.0);
 	outSolve.mToe = MathUtils::blendMatrices(mFkToe, mIkToe, blend);
 	outIsBuilt = true;
@@ -537,7 +520,6 @@ MStatus ReverseFootModuleNode::computeToe(const MPlug& plug, MDataBlock& data)
 	writeOutputMatrix(hJointOPM, ReverseFootSlot::ToeTipJoint, mToeTip);
 	writeOutputMatrix(hSocket, ReverseFootSlot::ToeSocket, mToe);
 	writeOutputMatrix(hSocket, ReverseFootSlot::ToeTipSocket, mToeTip);
-	writeOutputMatrix(hSocket, ReverseFootSlot::FootSocket, solve.mFootWorld);
 	writeOutputMatrix(hSocket, ReverseFootSlot::ToeFkSocket, solve.mToeFkWorld);
 	// A pivot's world: where its marker sits, turned by the pivots up to and including its own, and carried by the handle.
 	for (std::size_t i = 0; i < pivotCount; ++i)
@@ -637,7 +619,9 @@ std::vector<ModuleInverseChannel> ReverseFootModuleNode::inverseChannels()
 	std::vector<ModuleInverseChannel> channels;
 	for (const ChannelSpec& spec : kChannels)
 	{
-		channels.push_back({ spec.name, ReverseFootSlot::Foot, VectorMath::toRadians(spec.restDegrees) });
+		// The channels are hosted on the limb's handle control, which the inverse finds through the module's connected channel plug. The
+		// slot is the toe FK control's, which has none of them.
+		channels.push_back({ spec.name, ReverseFootSlot::ToeFk, VectorMath::toRadians(spec.restDegrees) });
 	}
 	return channels;
 }
@@ -716,11 +700,10 @@ ModuleInverseResult ReverseFootModuleNode::inverse(const ModuleInverseContext& c
 	result.channels[channelIndex(&FootSolve::Channels::footRoll)] = VectorMath::toRadians(solved.footRoll);
 	result.channels[channelIndex(&FootSolve::Channels::bank)] = VectorMath::toRadians(solved.bank);
 	result.socketWorld[ReverseFootSlot::AnkleSocket] = mAnkle;
-	// The controls' sockets, as computeToe writes them. The foot control has no local to give back, so it is its rest carried by the handle.
+	// The toe FK control's socket, as computeToe writes it.
 	const bool hasControlRests = ReverseFootSlot::ToeFk < context.controlRestWorld.size();
 	if (hasControlRests)
 	{
-		result.socketWorld[ReverseFootSlot::FootSocket] = context.controlRestWorld[ReverseFootSlot::Foot] * mHandleDelta;
 		result.socketWorld[ReverseFootSlot::ToeFkSocket] = context.controlRestWorld[ReverseFootSlot::ToeFk]
 			* MathUtils::computeDeltaFromRest(context.moduleRest[kAnklePlugRest], mAnkle);
 	}
@@ -773,10 +756,11 @@ std::string ReverseFootModuleNode::pivotSocketName(FootSolve::Role role)
 ModuleInterface ReverseFootModuleNode::makeInterface(const std::vector<FootSolve::Pivot>& chain)
 {
 	ModuleInterface moduleInterface;
-	// Each plug carries a control for the DAG only: ik the foot control, ankle the toe FK control, so the template's dagParent places them
-	// (the handle and the FK ankle). The module owns both inputs, so a template constraint on either is still an error (author, 2026-11-24).
-	// The ankle plug takes the Limb's end socket, which follows ikTarget, so it must not be seen by the ankle socket that feeds it.
-	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Ik, true, false });
+	// The ik plug has no control: its socket is the limb's IK handle, whose control holds the foot's channels (hostsChannels). The ankle plug
+	// carries the toe FK control for the DAG only, so the template's dagParent places it under the FK ankle. The module owns both inputs, so a
+	// template constraint on either is an error. The ankle plug takes the Limb's end socket, which follows ikTarget, so it must not be seen by
+	// the ankle socket that feeds it.
+	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Ik, false, false, "", "", false, {}, false, true });
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Ankle, true, false, "", "", false, { PlugAndSocketNames::Ankle } });
 	moduleInterface.sockets.push_back(PlugAndSocketNames::Ankle);
 	moduleInterface.sockets.push_back(PlugAndSocketNames::Toe);
@@ -785,12 +769,11 @@ ModuleInterface ReverseFootModuleNode::makeInterface(const std::vector<FootSolve
 	{
 		moduleInterface.sockets.push_back(pivotSocketName(pivot.role));
 	}
-	moduleInterface.sockets.push_back(PlugAndSocketNames::Foot);
 	moduleInterface.sockets.push_back(PlugAndSocketNames::ToeFk);
-	// The foot and toe FK sockets carry their controls' transforms. The rest are solved worlds with none.
+	// The toe FK socket carries its control's transform. The rest are solved worlds with none.
 	for (const std::string& name : moduleInterface.sockets)
 	{
-		if (name != PlugAndSocketNames::Foot && name != PlugAndSocketNames::ToeFk)
+		if (name != PlugAndSocketNames::ToeFk)
 		{
 			moduleInterface.matrixOnlySockets.push_back(name);
 		}
@@ -826,18 +809,14 @@ RigModuleBuildResult ReverseFootModuleNode::createModule(
 	DagUtils::setMatrixPlug(pAnkleRest, plan.mAnkleRestWorld, dagMod);
 	dagMod.newPlugValueString(MPlug(oModule, aIkFkDriver), plan.ikFkDriver.c_str());
 
-	// 2. The foot control: derived from the toe marker, with no joint, world aligned.
-	const MObject oControl = RigControlNode::createRigControl(dagMod, MString(plan.controlUsage.c_str()), shapeType, side, plan.controlMarkup, MEulerRotation::kXYZ);
-	status = wireControl(oModule, oControl, ReverseFootSlot::Foot, plan.mFootControlRest, dagMod);
-	CHECK_MSTATUS_AND_RETURN(status, result);
-
-	// The toe FK control (phase 4): rotate only, at the toe's rest, carried by the actual ankle. It is named from the toe's usage and FK, so it
+	// 2. The toe FK control (phase 4): rotate only, at the toe's rest, carried by the actual ankle. It is named from the toe's usage and FK, so it
 	// does not take the toe joint's own name, and its joints are the module's: the control has no joint of its own.
 	const MObject oToeFk = RigControlNode::createRigControl(dagMod, MString(plan.toeFkUsage.c_str()), shapeType, side, plan.toeFkMarkup, MEulerRotation::kXYZ);
 	status = wireControl(oModule, oToeFk, ReverseFootSlot::ToeFk, plan.mToeJointRests[0], dagMod);
 	CHECK_MSTATUS_AND_RETURN(status, result);
 
-	// 3. The ankle socket (no DAG transform: nothing hangs from it by DAG) and the two plugs, which carry the controls their dagParent places.
+	// 3. The ankle socket (no DAG transform: nothing hangs from it by DAG) and the two plugs. The ankle plug carries the toe FK control, which
+	// its dagParent places. The ik plug carries none.
 	RigModuleSocketInfo ankleSocket;
 	ankleSocket.mRestWorld = plan.mAnkleRestWorld;
 	ankleSocket.outputIndex = ReverseFootSlot::AnkleSocket;
@@ -859,46 +838,23 @@ RigModuleBuildResult ReverseFootModuleNode::createModule(
 	{
 		addSocket(pivotSocketName(plan.chain[i].role), ReverseFootSlot::FirstPivotSocket + static_cast<unsigned int>(i), MathUtils::translationMatrix(plan.chain[i].position));
 	}
-	// The two controls carry their transforms, so a child plug can name either as its DAG parent.
-	addSocket(PlugAndSocketNames::Foot, ReverseFootSlot::FootSocket, plan.mFootControlRest, oControl);
+	// The toe FK control carries its transform, so a child plug can name it as its DAG parent.
 	addSocket(PlugAndSocketNames::ToeFk, ReverseFootSlot::ToeFkSocket, plan.mToeJointRests[0], oToeFk);
-	result.childPlugs[PlugAndSocketNames::Ik] = RigModuleChildPlugInfo{ oControl, ReverseFootSlot::IkPlug };
+	result.childPlugs[PlugAndSocketNames::Ik] = RigModuleChildPlugInfo{ MObject::kNullObj, ReverseFootSlot::IkPlug };
 	DagPlugAndSocketUtils::setChildPlugName(oModule, ReverseFootSlot::IkPlug, PlugAndSocketNames::Ik, dagMod);
 	result.childPlugs[PlugAndSocketNames::Ankle] = RigModuleChildPlugInfo{ oToeFk, ReverseFootSlot::AnklePlug };
 
-	// 4. The channels, all on the foot control. The control must exist before an attribute can be added to it, and the attribute before it
-	// can be wired, so the build runs the modifier between the steps, as TwoBoneIk does.
+	// 4. The toe FK control turns and nothing else. The channels are added in pass 2, to the limb's IK handle (hostChannels). The control
+	// must exist before its attributes can be locked by name, so the build runs the modifier first, as TwoBoneIk does.
 	status = dagMod.doIt();
-	CHECK_MSTATUS_AND_RETURN(status, result);
-	for (const ChannelSpec& spec : kChannels)
-	{
-		status = RigPoseScene::addAngleChannel(oControl, spec.name, spec.negate, dagMod, spec.restDegrees);
-		CHECK_MSTATUS_AND_RETURN(status, result);
-	}
-	status = dagMod.doIt();
-	CHECK_MSTATUS_AND_RETURN(status, result);
-	const MFnDependencyNode fnControl(oControl);
-	for (std::size_t k = 0; k < kChannels.size(); ++k)
-	{
-		const MPlug pControlAttr = fnControl.findPlug(kChannels[k].name, false, &status);
-		CHECK_MSTATUS_AND_RETURN(status, result);
-		status = dagMod.connect(pControlAttr, MPlug(oModule, aChannels[k]));
-		CHECK_MSTATUS_AND_RETURN(status, result);
-	}
-	// The foot control carries channels only: its transform is locked and hidden. The toe FK control turns and nothing else.
-	status = DagUtils::queueLockAndHideTransform(oControl, dagMod);
 	CHECK_MSTATUS_AND_RETURN(status, result);
 	status = DagUtils::queueLockAndHideTransform(oToeFk, dagMod, { "rx", "ry", "rz" });
 	CHECK_MSTATUS_AND_RETURN(status, result);
 
-	// The blend decides which control is visible: the toe FK control below blend 1, the foot control above blend 0.
+	// The blend decides when the toe FK control is visible: below blend 1. The limb hides its own handle, which holds the channels.
 	status = dagMod.connect(MPlug(oModule, aFkVisible), MPlug(oToeFk, RigControlNode::aShown));
 	CHECK_MSTATUS_AND_RETURN(status, result);
-	status = dagMod.connect(MPlug(oModule, aIkVisible), MPlug(oControl, RigControlNode::aShown));
-	CHECK_MSTATUS_AND_RETURN(status, result);
 	status = DagUtils::queueLockAndHideVisibility(oToeFk, dagMod);
-	CHECK_MSTATUS_AND_RETURN(status, result);
-	status = DagUtils::queueLockAndHideVisibility(oControl, dagMod);
 	CHECK_MSTATUS_AND_RETURN(status, result);
 
 	// The toe and toe tip are the module's: it drives their offset parent matrices.
@@ -919,6 +875,18 @@ RigModuleBuildResult ReverseFootModuleNode::createModule(
 	{
 		// The ankle plug is not an element of childPlugs, so it takes its matrix on its own attributes. Its control, the toe FK, goes
 		// under the dagParent as any plug's does.
+		if (args.childPlug.plugIndex == ReverseFootSlot::IkPlug)
+		{
+			// The plug's socket is the limb's IK handle, which holds the channels, so it must carry a control.
+			if (!args.reparentDag || args.dagSocket.oTransform.isNull())
+			{
+				MGlobal::displayError(MString("The ik plug of '") + MFnDependencyNode(args.oChildModuleNode).name() + "' needs a socket of this rig with a control to hold the foot's channels: the TwoBoneIk's ik socket.");
+				return MStatus(MStatus::kFailure);
+			}
+			MStatus plugStatus = ReverseFootModuleNode::hostChannels(args.oChildModuleNode, args.dagSocket.oTransform, args.dagMod);
+			CHECK_MSTATUS_AND_RETURN_IT(plugStatus);
+			return ReverseFootModuleNode::reparentChildPlugToSocket(args);
+		}
 		if (args.childPlug.plugIndex == ReverseFootSlot::AnklePlug)
 		{
 			MStatus plugStatus = ReverseFootModuleNode::reparentChildPlugControl(args);
@@ -937,10 +905,38 @@ RigModuleBuildResult ReverseFootModuleNode::createModule(
 	return result;
 }
 
+MStatus ReverseFootModuleNode::hostChannels(const MObject& oModule, const MObject& oHost, MDagModifier& dagMod)
+{
+	MStatus status;
+	const MFnDependencyNode fnHost(oHost);
+	for (const ChannelSpec& spec : kChannels)
+	{
+		if (fnHost.hasAttribute(spec.name))
+		{
+			MGlobal::displayError(MString("'") + MFnDependencyNode(oModule).name() + "' cannot put its channel '" + spec.name + "' on '" + fnHost.name()
+				+ "', which already has one of that name: two modules cannot add the same channel to one control.");
+			return MStatus::kFailure;
+		}
+		status = RigPoseScene::addAngleChannel(oHost, spec.name, spec.negate, dagMod, spec.restDegrees);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+	}
+	// The attributes must exist before they can be wired, so the build runs the modifier here, as createModule does.
+	status = dagMod.doIt();
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	for (std::size_t k = 0; k < kChannels.size(); ++k)
+	{
+		const MPlug pHostAttr = fnHost.findPlug(kChannels[k].name, false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = dagMod.connect(pHostAttr, MPlug(oModule, aChannels[k]));
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+	}
+	return MStatus::kSuccess;
+}
+
 bool ReverseFootModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ctx, ModulePlan& outPlan)
 {
 	ReverseFootArgs footArgs;
-	if (!readModuleArgs(args, { "joints", RigAttr::IkFkDriver }, ctx, footArgs, { "controlName" }))
+	if (!readModuleArgs(args, { "joints", RigAttr::IkFkDriver }, ctx, footArgs))
 	{
 		return false;
 	}
@@ -1002,12 +998,6 @@ bool ReverseFootModuleNode::planFromJson(const nlohmann::json& args, PlanContext
 		ctx.report.addError(driverPath, "must name the TwoBoneIk module whose ikFkBlend the foot follows");
 		valid = false;
 	}
-	NamingConvention::Name controlName;
-	if (!NamingConvention::fromUsage(footArgs.controlName, ctx.moduleData.side, NamingConvention::Kind::Control, controlName))
-	{
-		ctx.report.addError(argsPath + ".controlName", "'" + footArgs.controlName + "' must be camelCase, with an optional _NN: it names the foot control");
-		valid = false;
-	}
 	// The toe FK control is named from the toe's usage and FK ("toe" gives "toeFK"), so it is a camelCase usage of its own.
 	// FK goes before a trailing _NN, so a joint usage of "ball_00" gives "ballFK_00" and the control ballFK_00_L_CTRL.
 	const std::string toeBase = StringUtils::stripNumberSuffix(footArgs.joints[1].usage);
@@ -1040,16 +1030,9 @@ bool ReverseFootModuleNode::planFromJson(const nlohmann::json& args, PlanContext
 		return false;
 	}
 
-	// The foot control sits at the ball of the foot, the toe pivot, where the roll turns.
-	const int toeIndex = FootSolve::findPivot(plan.chain, FootSolve::Role::Toe);
-	plan.mFootControlRest = MathUtils::translationMatrix(plan.chain[static_cast<std::size_t>(toeIndex)].position);
-	plan.controlUsage = footArgs.controlName;
-	plan.controlMarkup = makeControlMarkup(ctx.moduleData.side, footArgs.controlName);
-
 	plan.toeFkMarkup = makeControlMarkup(ctx.moduleData.side, plan.toeFkUsage);
 
 	outPlan.moduleInterface = makeInterface(plan.chain);
-	outPlan.moduleInterface.controls.push_back(plan.controlMarkup);
 	outPlan.moduleInterface.controls.push_back(plan.toeFkMarkup);
 	// The foot follows the blend of the module it hangs from, which validateBlendDrivers checks.
 	outPlan.moduleInterface.blendDriver = plan.ikFkDriver;

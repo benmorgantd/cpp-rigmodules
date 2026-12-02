@@ -4,7 +4,7 @@
   "template": "reverse_foot",
   "markers": "reverse_foot",
   "set": {
-    "foot_00_L_CTRL.toeSwivel": 30
+    "armIK_00_L_CTRL.toeSwivel": 30
   },
   "tolerance": 0.0001,
   "expect": {

@@ -5,7 +5,7 @@
   "markers": "reverse_foot",
   "set": {
     "armSettings_00_L_CTRL.ikFkBlend": 0,
-    "foot_00_L_CTRL.footRoll": 20,
+    "armIK_00_L_CTRL.footRoll": 20,
     "toeFK_00_L_CTRL.rotateZ": 30
   },
   "tolerance": 0.0001,

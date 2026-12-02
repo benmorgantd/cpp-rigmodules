@@ -2,6 +2,8 @@
 
 > **Since D80 (2026-11-27)** the foot is on a TwoBoneIk: the Limb module was removed, and TwoBoneIk took its `ikTarget`, handle sockets and blend. "The Limb" on this page is that TwoBoneIk.
 
+> **Since D85 (2026-12-01)** the foot has no control of its own. Its 11 channels are added to the TwoBoneIk's IK handle by the `ik` plug, as the Ribbon's `settings` plug hosts its channels (D80), so every mention below of `<base>Foot`, the foot control, `controlName`, the `foot` socket and `ikVisible` is history: they are gone, the toe FK control stays at control slot 1 and `toeFk` is `outputSocketMatrix[8]`. Section 3, point 10, and section 14, answer 6, gave the reason for a control of the foot's own (a cross-module channel, which nothing else did); D80 removed it. No new plug was added: the `ik` plug already has the handle as its DAG parent. A saved pose on the old foot control does not load (author accepted the break). The ReverseFoot's page in `docs/modules.md` says what it does now.
+
 **Status:** Signed off by the author, 2026-11-24 (D74). Written from the author's answers. The author answered the seven open questions the same day, and section 14 records the answers. Built 2026-11-24, and the inverse (phase 5) 2026-11-25, except the perf rig (phase 6): D74 records what phases 2 to 4 settled that this page left open (the chain's composition, the plugs without controls, `controlName`, the pivot socket names). Depends on markers (`markers.md`, D73).
 
 ## 1. Animator-facing problem

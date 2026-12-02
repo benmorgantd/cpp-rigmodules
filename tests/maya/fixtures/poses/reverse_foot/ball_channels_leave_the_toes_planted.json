@@ -4,9 +4,9 @@
   "template": "reverse_foot",
   "markers": "reverse_foot",
   "set": {
-    "foot_00_L_CTRL.footRoll": 25,
-    "foot_00_L_CTRL.ballRaise": 10,
-    "foot_00_L_CTRL.ballRoll": 12
+    "armIK_00_L_CTRL.footRoll": 25,
+    "armIK_00_L_CTRL.ballRaise": 10,
+    "armIK_00_L_CTRL.ballRoll": 12
   },
   "tolerance": 0.0001,
   "expect": {
