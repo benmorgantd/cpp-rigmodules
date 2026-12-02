@@ -108,8 +108,7 @@ namespace
 			scope.oControls.append(oFootControls[i]);
 		}
 
-		// The list holds the foot's controls only, so its one entry is the toe FK control, at slot ToeFk.
-		status = addMatchedLocal(oFootControls[0], readMatchLocal(oFoot, RigAttr::FkMatchLocal, ReverseFootSlot::ToeFk), pose, warnings);
+		status = addMatchedLocal(oFootControls[ReverseFootSlot::ToeFkListIndex], readMatchLocal(oFoot, RigAttr::FkMatchLocal, ReverseFootSlot::ToeFk), pose, warnings);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 
 		const MFnDependencyNode fnFoot(oFoot);

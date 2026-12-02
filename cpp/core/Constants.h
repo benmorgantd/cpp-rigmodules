@@ -579,7 +579,7 @@ namespace PlugAndSocketNames
 	inline constexpr const char* ToeFk{ "toeFk" };
 }
 
-// A ReverseFoot's slots. The toe FK control is control slot 1 (slot 0 is the ik plug's, with no control), and the ik child plug is childPlugs[0]. The ankle socket is element 0 of the
+// A ReverseFoot's slots. The ik child plug is childPlugs[0]. The ankle socket is element 0 of the
 // foot's own AnkleSocketMatrix array, which getSocketMatrixPlug finds there, the way a TwoBoneIk's handle sockets are found on HandleSocketMatrix.
 namespace ReverseFootSlot
 {
@@ -588,13 +588,15 @@ namespace ReverseFootSlot
 	inline constexpr unsigned int AnklePlug{ 1 };
 	inline constexpr unsigned int AnkleSocket{ 0 };
 	inline constexpr unsigned int PivotCap{ 5 };   // one pivot per FootSolve::Role
-	// Stage 2 (phase 4). The toe FK control is control slot 1, and the toe and toe tip bind joints are joint slots 0 and 1. The sockets other than
-	// ankle are on the base outputSocketMatrix from index 1 (index 0 of that array is never used: getSocketMatrixPlug sends index 0 to the ankle
-	// array): the toe, the toe tip, then one per pivot in chain order.
-	// A child plug finds its control at the slot of its own index, so the ik plug's slot 0 holds none (its socket's control holds the channels)
-	// and the ankle plug (index 1) finds the toe FK control at slot 1. ControlCount is the controls the foot makes, not slots.
+	// The toe FK control is control slot 1. A child plug finds its control at the slot of its own index, so the ik plug's slot 0 holds none
+	// (its socket's control holds the channels) and the ankle plug (index 1) finds the toe FK control. ControlCount is how many controls the
+	// foot makes, and ToeFkListIndex is the toe FK control's place in the list getModuleControls returns, which has no empty slots.
 	inline constexpr unsigned int ToeFk{ 1 };
 	inline constexpr unsigned int ControlCount{ 1 };
+	inline constexpr unsigned int ToeFkListIndex{ 0 };
+	// Stage 2 (phase 4). The toe and toe tip bind joints are joint slots 0 and 1. The sockets other than ankle are on the base
+	// outputSocketMatrix from index 1 (index 0 of that array is never used: getSocketMatrixPlug sends index 0 to the ankle array): the toe,
+	// the toe tip, then one per pivot in chain order.
 	inline constexpr unsigned int ToeJoint{ 0 };
 	inline constexpr unsigned int ToeTipJoint{ 1 };
 	inline constexpr unsigned int ToeSocket{ 1 };
