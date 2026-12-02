@@ -31,7 +31,6 @@ from rigtest.cases import add_pose_cases
 from rigtest.module_contract import ModuleContract, _compute_count
 
 
-FOOT = "foot_00_L_CTRL"
 FOOT_MODULE = "foot_00_L_MOD"
 LIMB = "arm_01_L_MOD"
 HAND = "hand_00_L_JNT"
@@ -80,7 +79,7 @@ class ReverseFootContract(modules.test_ribbon_anchored.AnchoredArmRoundTripRules
         cmds.evaluationManager(mode="off")
         cmds.getAttr(module + ".controlOPM[0]")
         cmds.getAttr(module + ".ankleSocketMatrix[0]")
-        cmds.setAttr(rig_name(FOOT + ".footRoll"), 7.0)
+        cmds.setAttr(rig_name(HANDLE + ".footRoll"), 7.0)
         cmds.dgtimer(on=True, reset=True)
         cmds.getAttr(module + ".ankleSocketMatrix[0]")
         cmds.dgtimer(off=True)
@@ -125,58 +124,43 @@ class ReverseFootBehaviour(RigTestCase):
     def _build(self):
         self.build_standard("reverse_foot", "reverse_foot", markers="reverse_foot")
 
-    def test_the_foot_control_has_the_eleven_channels_with_their_rests_and_mirror_modes(self):
+    def test_the_limbs_ik_handle_hosts_the_eleven_channels_with_their_rests_and_mirror_modes(self):
         self._build()
-        channels = {c.name: (c.rest, c.mirror) for c in rigmodules.query.get_control_channels(rig_name(FOOT)) if c.name != "visibility"}
-        self.assertEqual(set(channels), set(CHANNELS), "the control's keyable channels are the foot's channels and nothing else")
+        channels = {c.name: (c.rest, c.mirror) for c in rigmodules.query.get_control_channels(rig_name(HANDLE))}
         for name, expected in CHANNELS.items():
+            self.assertIn(name, channels)
             self.assertAlmostEqual(channels[name][0], expected[0], places=4, msg=name)
             self.assertEqual(channels[name][1], expected[1], name)
+        module = rig_name(FOOT_MODULE)
+        for name in CHANNELS:
+            self.assertSource(module + "." + name, rig_name(HANDLE + "." + name))
 
-    def test_the_foot_control_is_named_from_controlName_and_marked(self):
+    def test_the_foot_has_no_control_of_its_own_but_the_toe_fk(self):
         self._build()
-        control = rigmodules.query.get_control(rig_name(FOOT))
-        self.assertEqual((control.side, control.usage), ("Left", "foot"))
+        self.assertFalse(cmds.objExists(rig_name("foot_00_L_CTRL")))
+        self.assertTrue(cmds.objExists(rig_name(TOE_FK)))
+        self.assertEqual([c for c in cmds.ls(type="rigControlNode") or [] if "foot" in c.split(":")[-1].lower().split("_")[0]], [])
 
-    def test_a_controlName_gives_the_whole_usage(self):
-        data = copy.deepcopy(fixtures.load_template("reverse_foot"))
-        data["rigModules"][1]["moduleArgs"]["controlName"] = "sole"
-        self.build(data, self.make_skeleton("reverse_foot"), markers="reverse_foot")
-        control = rigmodules.query.get_control(rig_name("sole_00_L_CTRL"))
-        self.assertEqual((control.side, control.usage), ("Left", "sole"))
-
-    def test_the_foot_control_sits_at_the_toe_marker_and_is_world_aligned(self):
-        """The toe marker, the ball of the foot, is 1.8 ahead of and 0.7 below the hand at (4, 4, 0). The control keeps the world's axes."""
-        self._build()
-        self.assertEqual([round(v, 4) for v in translation(FOOT)], [4.0, 3.3, 1.8])
-        matrix = world_matrix(FOOT)
-        for got, want in zip(matrix[:12], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]):
-            self.assertAlmostEqual(got, want, places=5)
-
-    def test_the_foot_control_carries_channels_only(self):
-        self._build()
-        control = rig_name(FOOT)
-        self.assertEqual(sorted(a for a in cmds.listAttr(control, keyable=True) if a != "visibility"), sorted(CHANNELS))
-        for axis in "XYZ":
-            for channel in ("translate", "rotate", "scale"):
-                self.assertTrue(cmds.getAttr("%s.%s%s" % (control, channel, axis), lock=True), channel + axis)
-
-    def test_the_foot_control_follows_the_handle(self):
+    def test_the_handle_keeps_translating_and_the_foot_follows_it(self):
         self._build()
         cmds.setAttr(rig_name(HANDLE + ".translateY"), 1.0)
         # The handle's control frame is the hand's, turned 90 about Z, so its local Y is world -X.
-        handle = translation(HANDLE)
-        self.assertAlmostEqual(handle[0], 3.0, places=4)
-        foot = translation(FOOT)
-        self.assertAlmostEqual(foot[0], 3.0, places=4)
-        self.assertAlmostEqual(foot[1], 3.3, places=4)
-        self.assertAlmostEqual(foot[2], 1.8, places=4)
+        self.assertAlmostEqual(translation(HANDLE)[0], 3.0, places=4)
+        cmds.setAttr(rig_name(HANDLE + ".footRoll"), 20)
+        self.assertGreater(abs(translation(HAND)[1] - 4.0), 0.1, "the channels on the handle move the foot's ankle")
+
+    def test_a_foot_whose_ik_plug_has_no_control_fails_the_build(self):
+        data = copy.deepcopy(fixtures.load_template("reverse_foot"))
+        data["rigModules"][1]["parentStructure"]["ik"] = "layout_00_M_MOD.start"
+        with CapturedWarnings():
+            with self.assertRaises(RuntimeError):
+                self.build(data, self.make_skeleton("reverse_foot"), markers="reverse_foot")
 
     def test_a_roll_of_20_turns_the_hand_20_degrees_about_the_worlds_x(self):
         """The hand is turned 90 about Z at rest: its axes are (0, 1, 0), (-1, 0, 0), (0, 0, 1). The foot's roll turns them 20 about
         world X: y' = y cos - z sin, z' = y sin + z cos, so the rows become (0, c, s), (-1, 0, 0), (0, -s, c)."""
         self._build()
-        cmds.setAttr(rig_name(FOOT + ".footRoll"), 20)
+        cmds.setAttr(rig_name(HANDLE + ".footRoll"), 20)
         c, s = math.cos(math.radians(20)), math.sin(math.radians(20))
         expected = [0, c, s, 0, -1, 0, 0, 0, 0, -s, c, 0]
         for got, want in zip(world_matrix(HAND)[:12], expected):
@@ -184,7 +168,7 @@ class ReverseFootBehaviour(RigTestCase):
 
     def test_the_dummy_hung_from_the_end_socket_rides_the_hand(self):
         self._build()
-        cmds.setAttr(rig_name(FOOT + ".footRoll"), 20)
+        cmds.setAttr(rig_name(HANDLE + ".footRoll"), 20)
         hand = translation(HAND)
         dummy = translation(DUMMY)
         for axis in range(3):
@@ -246,7 +230,7 @@ class ReverseFootBehaviour(RigTestCase):
             cmds.createRigFromTemplate(*joints, template=fixtures.template_path("reverse_foot").replace("\\", "/"), asset=config.ASSET_ID,
                                        namespace=config.RIG_NAMESPACE, markers=path.replace("\\", "/"))
         self.assertFalse(warnings.contain("not world aligned"), warnings.messages)
-        self.assertAlmostEqual(translation(FOOT)[2], 1.8, places=5)   # the foot control still sits at the toe marker
+        self.assertAlmostEqual(translation(TOE_FK)[2], 1.8, places=5)   # the toe FK control still sits at the toe marker
 
     def test_the_mirrored_right_foots_markers_resolve_through_the_turned_right_hand(self):
         """The right hand is Rx(180) Rz(90): local = (wy, wx, -wz). The right foot's pivots are the left's mirrored across X = 0."""
@@ -275,7 +259,7 @@ class ReverseFootBehaviour(RigTestCase):
             with self.subTest(mode=evaluation):
                 cmds.evaluationManager(mode=evaluation)
                 with CapturedWarnings() as warnings:
-                    cmds.setAttr(rig_name(FOOT + ".footRoll"), 20 if evaluation == "off" else 25)
+                    cmds.setAttr(rig_name(HANDLE + ".footRoll"), 20 if evaluation == "off" else 25)
                     cmds.dgdirty(allPlugs=True)
                     hand = translation(HAND)
                     cmds.getAttr(rig_name(DUMMY + ".worldMatrix[0]"))
@@ -294,9 +278,9 @@ class ReverseFootBehaviour(RigTestCase):
         cmds.undo()
         self.assertEqual(cmds.ls(type="reverseFootModule"), [])
         cmds.redo()
-        self.assertTrue(cmds.objExists(rig_name(FOOT)))
+        self.assertTrue(cmds.objExists(rig_name(TOE_FK)))
         self.assertTrue(cmds.getAttr(rig_name(FOOT_MODULE + ".anklePlugConnected")))
-        cmds.setAttr(rig_name(FOOT + ".footRoll"), 20)
+        cmds.setAttr(rig_name(HANDLE + ".footRoll"), 20)
         self.assertWorldTranslation(rig_name(HAND), [4.0, 4.573421, 0.347967], 1e-4)   # about the toe pivot, as worked above
 
 
@@ -346,7 +330,7 @@ class ReverseFootInverse(RigTestCase):
     def _build_and_pose(self, channels, handle=None):
         self._build()
         for name, value in channels.items():
-            cmds.setAttr(rig_name(FOOT + "." + name), value)
+            cmds.setAttr(rig_name(HANDLE + "." + name), value)
         for name, value in (handle or {}).items():
             cmds.setAttr(rig_name(HANDLE + "." + name), value)
         return jointclips.snapshot()
@@ -376,7 +360,7 @@ class ReverseFootInverse(RigTestCase):
         posed = self._build_and_pose({"footRoll": -20.0, "bank": 8.0, "toeTap": 12.0}, {"translateY": 0.3, "translateZ": -0.2})
         self._restore(posed)
         self._assert_joints(posed)
-        restored = {name: cmds.getAttr(rig_name(FOOT + "." + name)) for name in ("footRoll", "bank", "toeTap")}
+        restored = {name: cmds.getAttr(rig_name(HANDLE + "." + name)) for name in ("footRoll", "bank", "toeTap")}
         for name, value in (("footRoll", -20.0), ("bank", 8.0), ("toeTap", 12.0)):
             self.assertAlmostEqual(restored[name], value, places=3, msg="%s: restored %s" % (name, restored))
         self.assertAlmostEqual(cmds.getAttr(rig_name(HANDLE + ".translateY")), 0.3, places=3)
@@ -392,22 +376,22 @@ class ReverseFootInverse(RigTestCase):
         for name, value in layout.items():
             cmds.setAttr(rig_name("layout_00_M_CTRL." + name), value)
         for name, value in (("footRoll", -20.0), ("bank", 8.0), ("toeTap", 12.0)):
-            cmds.setAttr(rig_name(FOOT + "." + name), value)
+            cmds.setAttr(rig_name(HANDLE + "." + name), value)
         cmds.setAttr(rig_name(HANDLE + ".translateY"), 0.3)
         posed = jointclips.snapshot()
         self._restore(posed, {"Center": {"layout_0": layout}})
         self._assert_joints(posed)
         for name, value in (("footRoll", -20.0), ("bank", 8.0), ("toeTap", 12.0)):
-            self.assertAlmostEqual(cmds.getAttr(rig_name(FOOT + "." + name)), value, places=3, msg=name)
+            self.assertAlmostEqual(cmds.getAttr(rig_name(HANDLE + "." + name)), value, places=3, msg=name)
         self.assertAlmostEqual(cmds.getAttr(rig_name(HANDLE + ".translateY")), 0.3, places=3)
 
     def test_a_sidecars_raise_is_not_counted_again_in_footRoll(self):
         # The author's gauge (2026-11-25): footRoll takes only the pitch the sidecar's channels miss, and the whole pose comes back.
         posed = self._build_and_pose({"footRoll": 25.0, "ballRaise": 10.0})
-        self._restore(posed, {"Left": {"foot": {"ballRaise": 10.0}}})
+        self._restore(posed, {"Left": {"armIK": {"ballRaise": 10.0}}})
         self._assert_joints(posed)
-        self.assertAlmostEqual(cmds.getAttr(rig_name(FOOT + ".footRoll")), 25.0, places=3)
-        self.assertAlmostEqual(cmds.getAttr(rig_name(FOOT + ".ballRaise")), 10.0, places=3)
+        self.assertAlmostEqual(cmds.getAttr(rig_name(HANDLE + ".footRoll")), 25.0, places=3)
+        self.assertAlmostEqual(cmds.getAttr(rig_name(HANDLE + ".ballRaise")), 10.0, places=3)
 
         # Without the sidecar the raise is folded into footRoll (35). That is past the break, so 5 of it turns the toe tip pivot instead
         # of the toe pivot: the ankle still lands exactly (the handle takes the difference), but the toe points a little differently, because
@@ -415,8 +399,8 @@ class ReverseFootInverse(RigTestCase):
         self._restore(posed)
         hand = next(joint for joint in posed if joint.endswith(HAND))
         self.assertTrue(jointclips.world(hand).isEquivalent(posed[hand], 1e-4), "the ankle lands exactly")
-        self.assertAlmostEqual(cmds.getAttr(rig_name(FOOT + ".footRoll")), 35.0, places=3)
-        self.assertAlmostEqual(cmds.getAttr(rig_name(FOOT + ".ballRaise")), 0.0, places=3)
+        self.assertAlmostEqual(cmds.getAttr(rig_name(HANDLE + ".footRoll")), 35.0, places=3)
+        self.assertAlmostEqual(cmds.getAttr(rig_name(HANDLE + ".ballRaise")), 0.0, places=3)
 
     def test_a_match_to_ik_with_a_raised_foot_puts_no_pop_in_the_ankle(self):
         # The open item of design/archive/limb.md section 8: the match places the handle so the foot's motion lands the ankle on the FK one.
@@ -428,7 +412,7 @@ class ReverseFootInverse(RigTestCase):
         cmds.setRigIkFkBlend(limb, blend=1)
         after = jointclips.world(rig_name(HAND))
         self.assertTrue(after.isEquivalent(before, 1e-4), "the ankle popped\n  FK %s\n  IK %s" % (list(before), list(after)))
-        self.assertAlmostEqual(cmds.getAttr(rig_name(FOOT + ".footRoll")), 20.0, places=4, msg="the match keeps the foot's channels")
+        self.assertAlmostEqual(cmds.getAttr(rig_name(HANDLE + ".footRoll")), 20.0, places=4, msg="the match keeps the foot's channels")
 
     def _assert_toe_holds(self, before, message):
         for joint in (TOE, TOE_TIP, HAND):
@@ -457,13 +441,13 @@ class ReverseFootInverse(RigTestCase):
         self._build_and_pose({"footRoll": 10.0, "toeTap": 20.0})
         limb = rig_name(LIMB)
         cmds.setRigIkFkBlend(limb, blend=0)
-        cmds.setAttr(rig_name(FOOT + ".toeTap"), 0.0)
+        cmds.setAttr(rig_name(HANDLE + ".toeTap"), 0.0)
         before = self._toe_worlds()
         with CapturedWarnings() as warnings:
             cmds.setRigIkFkBlend(limb, blend=1)
         self._assert_toe_holds(before, "popped in the match to IK")
-        self.assertAlmostEqual(cmds.getAttr(rig_name(FOOT + ".toeTap")), 20.0, places=3)
-        self.assertAlmostEqual(cmds.getAttr(rig_name(FOOT + ".footRoll")), 10.0, places=4, msg="the match keeps the other channels")
+        self.assertAlmostEqual(cmds.getAttr(rig_name(HANDLE + ".toeTap")), 20.0, places=3)
+        self.assertAlmostEqual(cmds.getAttr(rig_name(HANDLE + ".footRoll")), 10.0, places=4, msg="the match keeps the other channels")
         self.assertEqual(warnings.messages, [])
 
     def test_a_match_to_ik_warns_when_the_fk_toe_is_turned_off_its_pitch(self):
@@ -495,26 +479,22 @@ class ReverseFootToes(RigTestCase):
         actual = self.world(node)
         self.assertTrue(all(abs(a - e) <= tolerance for a, e in zip(actual, position)), "%s: expected %s, got %s" % (node, position, actual))
 
-    def test_the_foot_and_toe_fk_sockets_carry_their_controls_worlds(self):
-        """`foot` and `toeFk` (outputSocketMatrix elements 8 and 9) are the foot control's and the toe FK control's world matrices, with
-        the handle moved (the foot control rides it) and the toe FK control turned."""
+    def test_the_toe_fk_socket_carries_its_controls_world(self):
+        """`toeFk` (outputSocketMatrix element 8) is the toe FK control's world matrix, with the handle moved and the control turned."""
         self._build()
         cmds.setAttr(rig_name(HANDLE + ".translateX"), 1)
         cmds.setAttr(rig_name(TOE_FK + ".rotateX"), 20)
-        for control, element in ((FOOT, 8), (TOE_FK, 9)):
-            socket = cmds.getAttr(rig_name(FOOT_MODULE) + ".outputSocketMatrix[%d]" % element)
-            world = cmds.xform(rig_name(control), query=True, worldSpace=True, matrix=True)
-            for a, b in zip(socket, world):
-                self.assertAlmostEqual(a, b, places=4, msg=control)
+        socket = cmds.getAttr(rig_name(FOOT_MODULE) + ".outputSocketMatrix[8]")
+        world = cmds.xform(rig_name(TOE_FK), query=True, worldSpace=True, matrix=True)
+        for a, b in zip(socket, world):
+            self.assertAlmostEqual(a, b, places=4)
 
-    def test_the_plugs_dag_parents_place_the_foot_control_and_the_toe_fk_control(self):
-        """The ik plug carries the foot control and the ankle plug the toe FK control, so the template's dagParent places each in the
-        outliner: `"ik": "arm_01_L_MOD.ik"` puts the foot control under the IK handle, and `"ankle": "arm_01_L_MOD.end"` puts the toe FK
-        control under the FK hand (the end socket carries the FK end control's transform). The DAG is organization only (D1)."""
+    def test_the_ankle_plugs_dag_parent_places_the_toe_fk_control(self):
+        """The ankle plug carries the toe FK control, so the template's dagParent places it: `"ankle": "arm_01_L_MOD.end"` puts it under
+        the FK hand (the end socket carries the FK end control's transform). The ik plug has no control. The DAG is organization only (D1)."""
         self._build()
-        for control, parent in ((FOOT, HANDLE), (TOE_FK, "hand_00_L_CTRL")):
-            parents = cmds.listRelatives(rig_name(control), parent=True) or []
-            self.assertEqual([p.split(":")[-1] for p in parents], [parent], control)
+        parents = cmds.listRelatives(rig_name(TOE_FK), parent=True) or []
+        self.assertEqual([p.split(":")[-1] for p in parents], ["hand_00_L_CTRL"])
 
     def test_a_leg_that_cannot_reach_carries_the_foot_with_the_hand_and_keeps_the_bone_length(self):
         """The handle goes 10 up (its local X is the world's Y) with the foot at rest: the toe pivot would be at (4, 13.3, 1.8), far beyond the
@@ -583,11 +563,12 @@ class ReverseFootToes(RigTestCase):
             # `shown`, not visibility: visibility inherits through the DAG, and a control can be a DAG parent.
             return cmds.getAttr(rig_name(control + ".shown"))
 
-        self.assertEqual((visible(FOOT), visible(TOE_FK)), (True, False))   # IK: the channels drive and the toe FK control hides
+        # The channels' control is the limb's handle, which the limb hides above blend 0. The foot hides only its toe FK control.
+        self.assertEqual((visible(HANDLE), visible(TOE_FK)), (True, False))   # IK: the channels drive and the toe FK control hides
         cmds.setAttr(rig_name(SETTINGS + ".ikFkBlend"), 0.5)
-        self.assertEqual((visible(FOOT), visible(TOE_FK)), (True, True))
+        self.assertEqual((visible(HANDLE), visible(TOE_FK)), (True, True))
         cmds.setAttr(rig_name(SETTINGS + ".ikFkBlend"), 0)
-        self.assertEqual((visible(FOOT), visible(TOE_FK)), (False, True))   # FK: the foot's channels have nothing to move
+        self.assertEqual((visible(HANDLE), visible(TOE_FK)), (False, True))   # FK: the foot's channels have nothing to move
 
     def test_the_foot_follows_the_limbs_blend_and_an_animator_cannot_key_it(self):
         self._build()
@@ -597,7 +578,7 @@ class ReverseFootToes(RigTestCase):
         self.assertAlmostEqual(cmds.getAttr(module + ".ikFkBlend"), 0.25)
         self.assertFalse(cmds.getAttr(module + ".ikFkBlend", keyable=True))
         self.assertFalse(cmds.getAttr(module + ".ikFkBlend", channelBox=True))
-        self.assertNotIn("ikFkBlend", cmds.listAttr(rig_name(FOOT), keyable=True))
+        self.assertNotIn("ikFkBlend", cmds.listAttr(rig_name(HANDLE), keyable=True))
         self.assertNotIn("ikFkBlend", cmds.listAttr(rig_name(TOE_FK), keyable=True))
 
     def test_the_mirrored_foot_follows_the_other_sides_limb(self):
@@ -639,11 +620,11 @@ class ReverseFootToes(RigTestCase):
         the toe tip turns 20 about its own position, which does not move it. The roles toe and toeTip are named toePivot and toeTipPivot,
         because toe and toeTip are the bind joints' sockets. There is no ball socket (the ball pivot was removed on 2026-11-25)."""
         self._build()
-        cmds.setAttr(rig_name(FOOT + ".footRoll"), 20)
+        cmds.setAttr(rig_name(HANDLE + ".footRoll"), 20)
         module = rig_name(FOOT_MODULE)
-        names = [json.loads(cmds.getAttr("%s.socketNames[%d]" % (module, i)))[0] for i in range(10)]
-        self.assertEqual(names, ["ankle", "toe", "toeTip", "heel", "toeTipPivot", "bankOut", "bankIn", "toePivot", "foot", "toeFk"])
-        self.assertEqual(cmds.getAttr(module + ".socketNames", size=True), 10)
+        names = [json.loads(cmds.getAttr("%s.socketNames[%d]" % (module, i)))[0] for i in range(9)]
+        self.assertEqual(names, ["ankle", "toe", "toeTip", "heel", "toeTipPivot", "bankOut", "bankIn", "toePivot", "toeFk"])
+        self.assertEqual(cmds.getAttr(module + ".socketNames", size=True), 9)
 
         def socket(index):
             matrix = cmds.getAttr("%s.outputSocketMatrix[%d]" % (module, index))
@@ -659,10 +640,10 @@ class ReverseFootToes(RigTestCase):
         self.assertAlmostEqual(socket(7)[1][6], math.sin(math.radians(20)), places=4, msg="the toe pivot socket is turned 20 about X")
         assertAt(4, (4.0, 3.2, 2.4))
         self.assertAlmostEqual(socket(4)[1][5], 1.0, places=4, msg="the toe tip pivot socket is not turned below the break")
-        cmds.setAttr(rig_name(FOOT + ".footRoll"), 50)
+        cmds.setAttr(rig_name(HANDLE + ".footRoll"), 50)
         assertAt(4, (4.0, 3.2, 2.4))   # past the break the toe tip turns about itself and stays on the ground
         self.assertAlmostEqual(socket(4)[1][6], math.sin(math.radians(20)), places=4, msg="the toe tip pivot socket is turned 20 past the break")
-        cmds.setAttr(rig_name(FOOT + ".footRoll"), 20)
+        cmds.setAttr(rig_name(HANDLE + ".footRoll"), 20)
         # The toe and toe tip sockets are the joints' worlds.
         assertAt(1, self.world(TOE))
         assertAt(2, self.world(TOE_TIP))
@@ -679,8 +660,8 @@ class ReverseFootToes(RigTestCase):
         self._build()
         for evaluation in ("off", "parallel"):
             cmds.evaluationManager(mode=evaluation)
-            cmds.setAttr(rig_name(FOOT + ".footRoll"), 20)
+            cmds.setAttr(rig_name(HANDLE + ".footRoll"), 20)
             cmds.dgdirty(allPlugs=True)
             self.assertWorld(HAND, (4.0, 4.573421, 0.347967))   # worked in the toe_tap_25_with_roll_20 pose case
             self.assertWorld(TOE, TOE_REST)
-            cmds.setAttr(rig_name(FOOT + ".footRoll"), 0)
+            cmds.setAttr(rig_name(HANDLE + ".footRoll"), 0)

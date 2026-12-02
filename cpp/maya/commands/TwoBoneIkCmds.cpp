@@ -88,9 +88,9 @@ namespace
 		return MStatus::kSuccess;
 	}
 
-	// A foot that follows the limb's blend, matched as the limb is: its toe FK control from fkMatchLocal, and toeTap on the foot control
-	// from ikMatchToeTap, with the foot's other channels kept. Adds the foot's controls to the scope. The foot's matchWarnings are its IK
-	// side's, so they are reported only for a switch toward IK.
+	// A foot that follows the limb's blend, matched as the limb is: its toe FK control from fkMatchLocal, and toeTap on the limb's IK handle
+	// (which hosts the foot's channels, already in the scope) from ikMatchToeTap, with the foot's other channels kept. Adds the foot's own
+	// control to the scope. The foot's matchWarnings are its IK side's, so they are reported only for a switch toward IK.
 	MStatus addMatchedFoot(const MObject& oFoot, double blend, RigControlScope& scope, PoseMap& pose, std::vector<std::string>& warnings)
 	{
 		const MString footName = MFnDependencyNode(oFoot).name();
@@ -108,10 +108,20 @@ namespace
 			scope.oControls.append(oFootControls[i]);
 		}
 
-		status = addMatchedLocal(oFootControls[ReverseFootSlot::ToeFk], readMatchLocal(oFoot, RigAttr::FkMatchLocal, ReverseFootSlot::ToeFk), pose, warnings);
+		// The list holds the foot's controls only, so its one entry is the toe FK control, at slot ToeFk.
+		status = addMatchedLocal(oFootControls[0], readMatchLocal(oFoot, RigAttr::FkMatchLocal, ReverseFootSlot::ToeFk), pose, warnings);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 
-		const MObject& oFootControl = oFootControls[ReverseFootSlot::Foot];
+		const MFnDependencyNode fnFoot(oFoot);
+		const MPlug pToeTap = fnFoot.findPlug(RigAttr::ToeTap, false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		const MPlug pHostToeTap = pToeTap.source();
+		if (pHostToeTap.isNull())
+		{
+			warnings.push_back(std::string(footName.asChar()) + ": its channels are not on a control, so the IK toe was not matched.");
+			return MStatus::kSuccess;
+		}
+		const MObject oFootControl = pHostToeTap.node();
 		ControlMarkup markup;
 		std::vector<RigPoseScene::Channel> channels;
 		status = RigTraversal::getControlMarkup(oFootControl, markup);
@@ -124,7 +134,6 @@ namespace
 		{
 			return channel.info.name == RigAttr::ToeTap;
 		});
-		const MFnDependencyNode fnFoot(oFoot);
 		if (toeTap != channels.end())
 		{
 			const double radians = fnFoot.findPlug(RigAttr::IkMatchToeTap, false).asMAngle().asRadians();

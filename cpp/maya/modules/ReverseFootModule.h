@@ -67,7 +67,6 @@ public:
 	static MObject aLimbSoft;
 	static MObject aLimbStretch;
 	static MObject aFkVisible;          // 1 below blend 1: the toe FK control is visible
-	static MObject aIkVisible;          // 1 above blend 0: the foot control is visible
 	// The match outputs, pulled only by setRigIkFkBlend (never in playback), as the Limb's are: the toe FK control's local that puts the FK toe
 	// on the toe as it is (element ReverseFootSlot::ToeFk), the toeTap that puts the IK toe there with the other channels kept, and a JSON
 	// list of what the IK side can't hold.
@@ -86,10 +85,7 @@ public:
 		// The toe and toe tip joints the foot drives, and their rests.
 		MObject oToeJoints[2];
 		MMatrix mToeJointRests[2];
-		MMatrix mFootControlRest;              // world aligned, at the toe pivot
-		std::string controlUsage;              // also the control's base name
-		ControlMarkup controlMarkup;
-		std::string toeFkUsage;                // the toe's usage and FK, also the toe FK control's base name
+		std::string toeFkUsage;               // the toe's usage and FK, also the toe FK control's base name
 		ControlMarkup toeFkMarkup;
 		std::string ikFkDriver;
 	};
@@ -107,8 +103,11 @@ public:
 	// Limb the foot's motion F through ModuleInverseResult::ikTargetMotion; from the toe it solves toeTap and the toe FK control, exactly.
 	// Every other channel comes back as given. RigInverse runs it twice per frame: in the pre-pass, before the Limb, for F, and in the sweep.
 	static ModuleInverseResult inverse(const ModuleInverseContext& context, const ModuleInverseInput& input);
-	// The 11 channels on the foot control, in kChannels order, for ModuleDescriptor::inverseChannels.
+	// The 11 channels, in kChannels order, for ModuleDescriptor::inverseChannels.
 	static std::vector<ModuleInverseChannel> inverseChannels();
+	// Pass 2 for the ik plug: adds the 11 channels to the control the plug's socket carries (the limb's IK handle) and connects them to the
+	// node. A name the control already has is an error: a second foot on one handle, or a name the limb's own module uses.
+	static MStatus hostChannels(const MObject& oModule, const MObject& oHost, MDagModifier& dagMod);
 	// ModuleInverseContext::moduleRest: the ankle's rest, the ankle plug's rest, the toe's and toe tip's, then the five pivots in
 	// FootSolve::chainOrder. Fails when the stored pivots are not the whole chain in that order.
 	static MStatus readInverseRest(const MObject& oModule, std::vector<MMatrix>& outRest);
@@ -133,7 +132,6 @@ private:
 		MMatrix mAnkleDelta;    // the ankle plug's motion since rest: the ankle as it really is
 		MMatrix mHandleDelta;   // the ik plug's motion since rest
 		MMatrix mToe;
-		MMatrix mFootWorld;     // the foot control's world: its rest carried by the handle's motion, its local on top (the foot socket)
 		MMatrix mToeFkWorld;    // the toe FK control's world, whatever the blend (the toeFk socket)
 
 		std::span<const FootSolve::Pivot> chain() const
@@ -158,6 +156,5 @@ struct ReverseFootArgs
 {
 	std::vector<JointSelector> joints;   // the ankle, the toe and the toe tip. The pivots are the five markers named by role on the foot's side
 	std::string ikFkDriver;
-	std::string controlName{ "foot" };
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ReverseFootArgs, joints, ikFkDriver, controlName)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ReverseFootArgs, joints, ikFkDriver)

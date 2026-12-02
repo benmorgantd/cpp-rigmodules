@@ -5,7 +5,7 @@
   "markers": "reverse_foot",
   "set": {
     "armIK_00_L_CTRL.translateY": 1.0,
-    "foot_00_L_CTRL.footRoll": 20
+    "armIK_00_L_CTRL.footRoll": 20
   },
   "tolerance": 0.0001,
   "expect": {

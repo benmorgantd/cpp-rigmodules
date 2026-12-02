@@ -793,5 +793,5 @@ class ReverseFootDocExample(RigTestCase):
         template["rigModules"][1] = modules_doc_foot_module()
         joints = self.make_skeleton("reverse_foot")
         self.build(template, joints, markers="reverse_foot", label="doc_reverse_foot")
-        cmds.setAttr(rig_name("foot_00_L_CTRL.footRoll"), 20)
+        cmds.setAttr(rig_name("armIK_00_L_CTRL.footRoll"), 20)
         self.assertWorldTranslation(rig_name("hand_00_L_JNT"), [4.0, 4.573421, 0.347967], 1e-4)
