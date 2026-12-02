@@ -22,10 +22,11 @@ Every module has three parallel output arrays, written in the same compute that 
 | `driverWorld` | matrix array, output | The entry's world matrix this evaluation, after the module's own overrides |
 | `driverRest` | matrix array, output | The entry's rest world matrix |
 
-An entry is **every control of the module, every bind joint of the module, and every parent socket the module exposes**. A driver is written `module.name`, one form, in the template (`"driver"`), in `createRigConstraint` and `addRigConstraintDriver`, and in `getRigConstraintCandidates`.
+An entry is **every control of the module, every bind joint that has no control of the module's own to stand for it, and every parent socket the module exposes**. A driver is written `module.name`, one form, in the template (`"driver"`), in `createRigConstraint` and `addRigConstraintDriver`, and in `getRigConstraintCandidates`.
 
-- **Names** come from one shared function, never from module code: a control or joint entry is the node's leaf name without its namespace (`spine1_00_M_CTRL`, `spine_00_M_JNT`, from `NamingConvention`), and a socket entry is the socket's own name (`end`). A name that appears twice in a module is a build error. Names are public API (D32): a rename of a control or joint renames its entry.
-- **A socket entry keeps `layout_00_M_MOD.end` valid**, so every existing driver string and fixture keeps working. The `socket` key in a template driver becomes `driver`.
+- **Names** come from one shared function, never from module code (author, 2026-12-02): a control or joint entry is the node's `<name>_<number>`, its name without the side and the type suffix (`spine_00` for `spine_00_M_CTRL`), and a socket entry is the socket's own name (`end`). A name is unique within the module, and one that appears twice is a build error. Names are public API (D32): a rename of a control or joint renames its entry.
+- **One entry for a control and its joint** (author, 2026-12-02): in an FK module a control and its joint hold the same matrix, so the entry is the control's. A joint with no control standing for it (a bound joint a module derives, a twist joint) is its own entry.
+- **Sockets stay drivers** (author, 2026-12-02), so `layout_00_M_MOD.end` stays valid and every existing driver string and fixture keeps working. The `socket` key in a template driver becomes `driver`.
 - **Shared compute paths.** `computeChainOutputs` already has the world of every slot in hand (`writeSolvedSlot` writes it as the joint OPM and the socket). The catalog adds one more write per slot from the same value, and `driverRest` copies the rest worlds the module already reads as inputs. No second solve. For a module whose controls and joints differ (TwoBoneIk, Ribbon, Aim), each module writes its own entries in its own solve. That is why the rollout is one module per commit (section 6).
 - **Cost** is accepted and not designed around (author, 2026-12-02): an extra matrix write per entry per evaluation. One `bench` when the first module lands.
 
@@ -38,7 +39,7 @@ A control with no child plug already takes drivers on its module (`slotDrivers`,
 - **Cycle check, in `core/`, Maya-free.** The module declares, per control, its natural parent control (an FkChain control's parent is the control before it). A slot override adds an edge from each of its same-module drivers to the target. A cycle, or a driver that is a descendant of its target, is refused at template validation and in the commands. This is a small graph over one module's slots, in place of phase 4b's whole-rig graph.
 - **No control depends on its children (author, 2026-12-02).** In an FkChain, `fk_2` is a child of `fk_1`, so `fk_1` cannot be driven by `fk_2`. The check above refuses it. The spine case, a middle control that shares its neighbours' space, is an IK control driven by the two around it (Ribbon or TwoBoneIk controls, which are derived and arrive in section 6).
 - **External drivers** (another module's entry) connect as today: `driverWorld[i]` and `driverRest[i]` of the other module into the `slotDrivers` elements. The phase 3 loop check (`DownstreamPlugs`) is kept for them.
-- **Not covered:** a control **with** a child plug and a same-module driver. Its constraint is a separate node, so the driver would be a connection from its own module. It stays refused.
+- **Refused, accepted (author, 2026-12-02):** a control **with** a child plug and a same-module driver. Its constraint is a separate node, so the driver would be a connection from its own module back into the module's plug. That control is the root of its module (everything else on the module is itself or downstream of it), so for FkChain, FkHierarchy, SingleJoint and a single-control module the driver would be a real cycle, not only a graph-level one. A control that has a child plug is still constrained from other modules, as now. The one case lost is a module with several child plugs where one plug's control could follow a sibling that does not depend on it (a TwoBoneIk handle following its own start control). It would need the plug path moved into the module's compute, and nothing needs it.
 
 ## 4. What is rewritten
 
@@ -55,7 +56,7 @@ A control with no child plug already takes drivers on its module (`slotDrivers`,
 
 ## 5. Public names
 
-Added: `driverName`, `driverWorld`, `driverRest` on every module, the template key `driver`. Removed: the template key `socket` inside a driver, and the control name as a driver id (a driver is `module.name`, so a control is `module.<controlLeafName>`). **Impact:** templates, `createRigConstraint` callers (including mayadev's `rigmodules.constraint` and the panel's candidate kinds), saved poses (none, no control or channel name changes). Nothing is migrated (author: no backward compatibility).
+Added: `driverName`, `driverWorld`, `driverRest` on every module, the template key `driver`. Removed: the template key `socket` inside a driver, and the control name as a driver id (a driver is `module.name`, so a control is `module.spine_00`). **Impact:** templates, `createRigConstraint` callers (including mayadev's `rigmodules.constraint` and the panel's candidate kinds), saved poses (none, no control or channel name changes). Nothing is migrated (author: no backward compatibility).
 
 ## 6. Rollout
 
@@ -67,8 +68,8 @@ Added: `driverName`, `driverWorld`, `driverRest` on every module, the template k
 
 ## 7. Open questions
 
-1. **Names.** A leaf node name (`spine1_00_M_CTRL`) or a shorter module-scoped name (`spine1`)? The proposal is the leaf name: it needs no module code and is the name an animator sees.
-2. **Sockets in the catalog.** The proposal keeps every socket as an entry, so `module.end` stays. The alternative drops sockets from the catalog and gives up derived sockets (a pole, an IK handle, the ReverseFoot ankle) as drivers.
-3. **A control and its joint** are two entries that hold the same matrix for an FK module. Fine to publish both, or one entry?
-4. **Same-module driver of a control with a child plug** stays refused. Is that acceptable, or should the module's first control be reachable too?
-5. **Attribute-level loops.** Two modules that each drive a control of the other, through different elements, may still form a Maya loop (a graph is checked per attribute). Phase 0 of the rollout probes it. If it loops, the catalog splits into a pre-override array and a final array, as the ReverseFoot's outputs did.
+Answered by the author on 2026-12-02: names are `<name>_<number>` and unique within the module (section 2), sockets stay entries, a control and its joint are one entry (the control), and the same-module refusal for a control with a child plug is accepted (section 3).
+
+**Still open:**
+1. **A module with controls on both sides** has two controls with the same `<name>_<number>` once the side is dropped. That is a build error under the uniqueness rule. Check which modules do this before step 1 of the rollout (the Layout module, a mirrored pair, may be one), and decide whether such a module keeps the side in the name.
+2. **Attribute-level loops.** Two modules that each drive a control of the other, through different elements, may still form a Maya loop (a graph is checked per attribute). Step 1 of the rollout probes it. If it loops, the catalog splits into a pre-override array and a final array, as the ReverseFoot's outputs did.
