@@ -12,7 +12,7 @@ Run it with mayapy (set nothing else up: it loads a copy of the plugin and the p
 
 human    imports the asset's skeleton `--count` times, builds the asset's template on each, and keys every
          control on every frame through a cycle of load, mirror, flip and zero poses.
-complex  generates a 414 joint skeleton and a template with 103 constraints (Parent, Orient, Point, Swing and Twist), 16 push outs (D79), Aim modules,
+complex  generates a 420 joint skeleton and a template with 103 constraints (Parent, Orient, Point, Swing and Twist), 16 push outs (D79), Aim modules,
          TwoBoneIk limbs, split limbs (a TwoBoneIk and an anchored Ribbon, D80) and Ribbons, builds it `--count` times, and keys a -90 to 90 range of motion on every control's rotate X, Y
          and Z, plus the limbs' handles, poles, roll and settings (blend, stretch, soft, pin) through every branch.
 
@@ -62,9 +62,9 @@ ROM_AXES = ("rotateX", "rotateY", "rotateZ")
 # reflection across X = 0) and gets "mirror": true in the template, so the template stays half the size.
 # Aim sets (aim, target and up joints) and limbs (three limb joints) are listed apart. A limb's ik, pole and settings controls
 # and a ribbon's ik controls have no joint (D57): derived_controls() lists them.
-# 62 Center joints + 2 x 149 side joints = 360 joints (the 236 of the chains, aim sets and limbs, the 60 of the ribbons and the 64 of the split limbs),
-# plus the FkHierarchies' 48 (6 x 8) and the SingleJoints' 6 (2 Center, 2 Left on both sides, each with a lead control that has no joint) = 414 joints.
-# 7 Center + 2 x 48 side constraints = 103 (the 48 include the 3 arm ribbons' Swing starts and Twist ends and the split limbs' 4 x 2 spaces).
+# 62 Center joints + 2 x 152 side joints = 366 joints (the 242 of the chains, aim sets and limbs, the 60 of the ribbons and the 64 of the split limbs),
+# plus the FkHierarchies' 48 (6 x 8) and the SingleJoints' 6 (2 Center, 2 Left on both sides, each with a lead control that has no joint) = 420 joints.
+# 7 Center + 2 x 48 side constraints = 103 (the 48 include the 3 forearm twist joints' Twist, the 3 arm ribbons' Swing starts and the split limbs' 4 x 2 spaces).
 #
 # Every module type and constraint type the plugin has appears here many times. A new module or constraint
 # type adds a block of instances to this rig in the same change (cpp/CLAUDE.md, "Gate for new modules").
@@ -114,6 +114,11 @@ def chain_specs():
                             (0.1, 0.05, -0.5), ("arm", "index_1"),
                             ("Orient" if k % 2 == 0 else "Parent",
                              [("arm", "index_1", "Arm"), ("spine", "end", "Chest")])))
+    # Twist joints along the forearm (D31): one joint each, partway between the arm's joints 1 and 2, taking only the wrist's twist.
+    # The Twist constraint type's cost sample: its position and scale stay the parent's.
+    for k, base in enumerate(["armTwistA", "armTwistB", "armTwistC"]):
+        specs.append(_chain(base, "Left", 1, ("arm", 1), (0.52 + 0.13 * k, -0.04 - 0.01 * k, 0), (0.3, -0.02, 0),
+                            ("arm", "index_1"), ("Twist", [("arm", "end", "Wrist")])))
     return specs
 
 
@@ -177,11 +182,11 @@ def ribbon_specs():
         {"base": "rbnTail", "side": "Center", "at": ("spine", 0), "parent": ("spine", "start"),
          "offset": (0, -0.3, -0.4), "run": (0, -0.1, -5.5), "controls": 4, "bind": 12},
         {"base": "rbnArmA", "side": "Left", "at": ("clavicle", 0), "parent": ("clavicle", "end"),
-         "offset": (0.3, -0.6, 0.6), "run": (3.0, -0.2, 0), "controls": 3, "bind": 8, "swing": True, "twist": ("arm", "end")},
+         "offset": (0.3, -0.6, 0.6), "run": (3.0, -0.2, 0), "controls": 3, "bind": 8, "swing": True},
         {"base": "rbnArmB", "side": "Left", "at": ("clavicle", 0), "parent": ("clavicle", "end"),
-         "offset": (0.3, -0.9, 0.9), "run": (3.0, -0.2, 0), "controls": 3, "bind": 8, "swing": True, "twist": ("arm", "end")},
+         "offset": (0.3, -0.9, 0.9), "run": (3.0, -0.2, 0), "controls": 3, "bind": 8, "swing": True},
         {"base": "rbnArmC", "side": "Left", "at": ("clavicle", 0), "parent": ("clavicle", "end"),
-         "offset": (0.3, -1.2, 1.2), "run": (3.0, -0.2, 0), "controls": 3, "bind": 8, "swing": True, "twist": ("arm", "end")},
+         "offset": (0.3, -1.2, 1.2), "run": (3.0, -0.2, 0), "controls": 3, "bind": 8, "swing": True},
     ]
 
 
@@ -631,13 +636,6 @@ def build_template(fk_style=False):
             # A Swing constraint (D31) on the start, driven by the start's own parent: the arm ribbons' shoulder case.
             constraints.append(_constraint_entry(constraint_name(ribbon["base"] + "Swing", "Left"), "Swing", "%s.start" % module_name(ribbon["base"], side),
                                                  [(parent_base, parent_socket, "Clavicle")], side, side_of))
-        if ribbon.get("twist"):
-            # A Twist constraint (D31) on the end, driven by the wrist: the end keeps the start's parent's swing and position and takes
-            # the wrist's twist. It stays here as the Twist cost sample, not as a wrist wiring: an end that reaches the wrist is the
-            # anchored form.
-            twist_base, twist_socket = ribbon["twist"]
-            constraints.append(_constraint_entry(constraint_name(ribbon["base"] + "Twist", "Left"), "Twist", "%s.end" % module_name(ribbon["base"], side),
-                                                 [(twist_base, twist_socket, "Wrist")], side, side_of))
     for hierarchy in hierarchy_specs():
         side = hierarchy["side"]
         parent_base, parent_socket = hierarchy["parent"]
@@ -1001,7 +999,7 @@ def make_complex(args):
     template = build_template(args.fk_style)
     constraints = built_constraint_count(template)
     joints = joint_layout()
-    assert len(joints) == 414, len(joints)
+    assert len(joints) == 420, len(joints)
     assert constraints == 103, constraints
     assert built_collision_count(template) == 16, built_collision_count(template)
     template_file = os.path.join(out, "complex_template.json").replace("\\", "/")
