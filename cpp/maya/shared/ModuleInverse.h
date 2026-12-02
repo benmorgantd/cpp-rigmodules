@@ -107,5 +107,6 @@ namespace ModuleInverse
 	// Layout (no joints, identity rests, no parent). With useJoints, a control whose joint is present takes the local
 	// that reproduces the joint, and the others use fallbackLocal. With context.parentIndex (FkHierarchy), each control
 	// hangs from its own parent's motion instead of the previous control's, and the root from parentDelta[0].
-	ModuleInverseResult solveChain(const ModuleInverseContext& context, const ModuleInverseInput& input, bool useJoints);
+	// Slots before firstJointSlot are controls with no joint (SingleJoint's leads): they use fallbackLocal and never make the solve fail.
+	ModuleInverseResult solveChain(const ModuleInverseContext& context, const ModuleInverseInput& input, bool useJoints, unsigned int firstJointSlot = 0);
 }

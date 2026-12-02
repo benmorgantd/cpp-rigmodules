@@ -63,6 +63,7 @@ TIERS = [
         "modules.test_layout",
         "modules.test_fkchain",
         "modules.test_fk_hierarchy",        # FkHierarchy: contract, pose cases, terminators, added joints, mirroring
+        "modules.test_single_joint",        # SingleJoint: contract, the control stack, what the last control drives
         "modules.test_aim",
         "modules.test_two_bone_ik",        # TwoBoneIk: contract, pose cases, behaviour, the settings and pole channels
         "modules.test_ribbon",              # Ribbon: contract, pose cases, behaviour, the plan step checks

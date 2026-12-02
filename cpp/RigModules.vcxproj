@@ -213,6 +213,7 @@
     <ClCompile Include="maya\modules\LayoutModule.cpp" />
     <ClCompile Include="maya\modules\ReverseFootModule.cpp" />
     <ClCompile Include="maya\modules\RibbonModule.cpp" />
+    <ClCompile Include="maya\modules\SingleJointModule.cpp" />
     <ClCompile Include="maya\modules\TwoBoneIkModule.cpp" />
     <ClCompile Include="maya\nodes\Constraints.cpp" />
     <ClCompile Include="maya\nodes\PushOut.cpp" />
@@ -339,6 +340,7 @@
     <ClInclude Include="maya\modules\LayoutModule.h" />
     <ClInclude Include="maya\modules\ReverseFootModule.h" />
     <ClInclude Include="maya\modules\RibbonModule.h" />
+    <ClInclude Include="maya\modules\SingleJointModule.h" />
     <ClInclude Include="maya\modules\TwoBoneIkModule.h" />
     <ClInclude Include="maya\shared\RibbonSolve.h" />
     <ClInclude Include="maya\shared\RigBuild.h" />

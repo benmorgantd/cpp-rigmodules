@@ -1,0 +1,7 @@
+{
+  "joints": [
+    { "name": "pelvis_00_M_JNT", "side": "Center", "usage": "pelvis", "translate": [0, 1, 0] },
+    { "name": "spine_00_M_JNT", "side": "Center", "usage": "spine", "translate": [0, 2, 0] },
+    { "name": "spine_01_M_JNT", "side": "Center", "usage": "spine_01", "translate": [0, 3, 0] }
+  ]
+}

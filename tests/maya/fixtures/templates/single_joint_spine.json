@@ -1,0 +1,11 @@
+{
+  "rigVersion": 1, "rigAuthor": "tests",
+  "rigTemplateName": "SingleJointPelvis",
+  "rigModules": [
+    { "moduleType": "SingleJoint", "name": "pelvis_00_M_MOD", "shapeType": "Box", "side": "Center",
+      "moduleArgs": { "joint": ["Center", "pelvis"], "leadControls": ["cog"] } },
+    { "moduleType": "FkChain", "name": "spine_00_M_MOD", "shapeType": "Box", "side": "Center",
+      "moduleArgs": { "joints": [["Center", "spine"], ["Center", "spine_01"]] },
+      "parentStructure": { "start": "pelvis_00_M_MOD.end" } }
+  ]
+}

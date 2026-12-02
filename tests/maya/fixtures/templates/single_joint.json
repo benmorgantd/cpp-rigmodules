@@ -1,0 +1,10 @@
+{
+  "rigVersion": 1, "rigAuthor": "tests",
+  "rigTemplateName": "SingleJointPair",
+  "rigModules": [
+    { "moduleType": "SingleJoint", "name": "pelvis_00_M_MOD", "shapeType": "Box", "side": "Center",
+      "moduleArgs": { "joint": ["Center", "pelvis"], "leadControls": ["cog"] } },
+    { "moduleType": "SingleJoint", "name": "head_00_M_MOD", "shapeType": "Box", "side": "Center",
+      "moduleArgs": { "joint": ["Center", "head"], "leadControls": ["neckBase"] } }
+  ]
+}

@@ -219,6 +219,9 @@
     <ClCompile Include="maya\modules\RibbonModule.cpp">
       <Filter>maya\modules</Filter>
     </ClCompile>
+    <ClCompile Include="maya\modules\SingleJointModule.cpp">
+      <Filter>maya\modules</Filter>
+    </ClCompile>
     <ClCompile Include="maya\modules\TwoBoneIkModule.cpp">
       <Filter>maya\modules</Filter>
     </ClCompile>
@@ -519,6 +522,9 @@
       <Filter>maya\modules</Filter>
     </ClInclude>
     <ClInclude Include="maya\modules\RibbonModule.h">
+      <Filter>maya\modules</Filter>
+    </ClInclude>
+    <ClInclude Include="maya\modules\SingleJointModule.h">
       <Filter>maya\modules</Filter>
     </ClInclude>
     <ClInclude Include="maya\modules\TwoBoneIkModule.h">

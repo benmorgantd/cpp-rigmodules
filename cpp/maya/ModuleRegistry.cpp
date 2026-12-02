@@ -6,6 +6,7 @@
 #include "maya/modules/LayoutModule.h"
 #include "maya/modules/ReverseFootModule.h"
 #include "maya/modules/RibbonModule.h"
+#include "maya/modules/SingleJointModule.h"
 #include "maya/modules/TwoBoneIkModule.h"
 #include "maya/nodes/Constraints.h"
 #include "maya/nodes/LookRoot.h"
@@ -42,6 +43,11 @@ const std::vector<ModuleDescriptor>& ModuleRegistry::all()
             "fkHierarchyModule", "FkHierarchy", FkHierarchyModuleNode::id,
             FkHierarchyModuleNode::creator, FkHierarchyModuleNode::initialize,
             {}, FkHierarchyModuleNode::planFromJson, FkHierarchyModuleNode::inverse, true
+        },
+        {
+            "singleJointModule", "SingleJoint", SingleJointModuleNode::id,
+            SingleJointModuleNode::creator, SingleJointModuleNode::initialize,
+            {}, SingleJointModuleNode::planFromJson, SingleJointModuleNode::inverse, true
         },
         {
             "aimModule", "Aim", AimModuleNode::id,

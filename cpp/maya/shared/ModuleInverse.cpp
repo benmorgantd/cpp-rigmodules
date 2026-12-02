@@ -2,7 +2,7 @@
 #include "maya/shared/RigModule.h"
 #include "maya/shared/Utilities.h"
 
-ModuleInverseResult ModuleInverse::solveChain(const ModuleInverseContext& context, const ModuleInverseInput& input, bool useJoints)
+ModuleInverseResult ModuleInverse::solveChain(const ModuleInverseContext& context, const ModuleInverseInput& input, bool useJoints, unsigned int firstJointSlot)
 {
 	const std::size_t count = context.controlRestWorld.size();
 
@@ -27,12 +27,13 @@ ModuleInverseResult ModuleInverse::solveChain(const ModuleInverseContext& contex
 		}
 
 		MMatrix mLocal = input.fallbackLocal[i];
-		if (useJoints && input.jointWorld[i].has_value())
+		const bool slotHasJoint = useJoints && i >= firstJointSlot;
+		if (slotHasJoint && input.jointWorld[i].has_value())
 		{
 			mLocal = localFromWorld(*input.jointWorld[i], mRestWorld, mParentDelta);
 			result.controlLocal[i] = mLocal;
 		}
-		else if (useJoints)
+		else if (slotHasJoint)
 		{
 			result.solved = false;
 			result.reason = "a joint is missing from the source";
