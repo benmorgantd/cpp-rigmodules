@@ -72,6 +72,21 @@ std::string serializeConstraintReports(const std::vector<ConstraintReport>& repo
 	return result.dump();
 }
 
+std::string serializeConstraintCandidates(const std::vector<ConstraintCandidate>& candidates)
+{
+	nlohmann::json list = nlohmann::json::array();
+	for (const ConstraintCandidate& candidate : candidates)
+	{
+		nlohmann::json entry;
+		entry[ConstraintReportKey::Id] = candidate.id;
+		entry[ConstraintReportKey::Kind] = candidate.isControl ? ConstraintReportKey::ControlKind : ConstraintReportKey::SocketKind;
+		list.push_back(entry);
+	}
+	nlohmann::json result;
+	result[ConstraintReportKey::Candidates] = list;
+	return result.dump();
+}
+
 std::string driverWeightChannelName(const std::string& label)
 {
 	std::string name = "space_";

@@ -1,5 +1,6 @@
 #include "maya/nodes/Constraints.h"
 #include "core/Constants.h"
+#include "core/JsonUtils.h"
 #include "core/RigTemplateValidation.h"
 #include "core/SwingTwist.h"
 #include "maya/nodes/RigControlNode.h"
@@ -9,9 +10,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <unordered_map>
+#include <utility>
 
 #include <maya/MArrayDataHandle.h>
+#include <maya/MFnAttribute.h>
 #include <maya/MFnCompoundAttribute.h>
 #include <maya/MFnDependencyNode.h>
 #include <maya/MFnEnumAttribute.h>
@@ -20,6 +24,9 @@
 #include <maya/MFnNumericAttribute.h>
 #include <maya/MFnTypedAttribute.h>
 #include <maya/MGlobal.h>
+#include <maya/MItDependencyGraph.h>
+#include <maya/MNamespace.h>
+#include <maya/MObjectHandle.h>
 #include <maya/MPlugArray.h>
 #include <maya/MPxTransform.h>
 #include <maya/MTransformationMatrix.h>
@@ -482,6 +489,144 @@ namespace
 }
 
 // ------------------------------------------------------------------
+// What depends on what
+// ------------------------------------------------------------------
+namespace
+{
+	// A node (its handle's hash) and the name of one of its attributes. A socket array's elements all share their attribute, which
+	// is as fine as the question needs: a module's outputs in one array all read the same inputs.
+	using DependencyKey = std::pair<unsigned int, std::string>;
+
+	DependencyKey keyOf(const MPlug& plug)
+	{
+		return { MObjectHandle(plug.node()).hashCode(), MFnAttribute(plug.attribute()).name().asChar() };
+	}
+
+	// Every attribute downstream of the plug, found by Maya's own graph through attributeAffects, so a socket kept on an array of its
+	// own because it does not depend on an input is not in it. The traversal lists the plugs that are connected on downstream (another
+	// module's child plug, a control's offsetParentMatrix), not the outputs behind them, so each one adds the attributes it affects on
+	// its own node: a module's sockets, a control's worldMatrix.
+	std::set<DependencyKey> collectDownstream(const MPlug& pStart)
+	{
+		std::set<DependencyKey> keys;
+		MStatus status;
+		MPlug pRoot = pStart;
+		MItDependencyGraph itGraph(pRoot, MFn::kInvalid, MItDependencyGraph::kDownstream, MItDependencyGraph::kDepthFirst,
+			MItDependencyGraph::kPlugLevel, &status);
+		for (; status && !itGraph.isDone(); itGraph.next())
+		{
+			const MPlug pReached = itGraph.thisPlug();
+			if (pReached.isNull() || pReached.attribute().isNull())
+			{
+				continue;   // the traversal's own start, a node with no plug
+			}
+			keys.insert(keyOf(pReached));
+
+			MObject oNode = pReached.node();
+			MObjectArray oAffected;
+			if (MFnDependencyNode(oNode).getAffectedAttributes(pReached.attribute(), oAffected))
+			{
+				const unsigned int hash = MObjectHandle(oNode).hashCode();
+				for (unsigned int a = 0; a < oAffected.length(); ++a)
+				{
+					keys.insert({ hash, MFnAttribute(oAffected[a]).name().asChar() });
+				}
+			}
+		}
+		return keys;
+	}
+}
+
+bool RigConstraintNode::wouldLoop(const ConstraintDriverInfo& driver, const MPlug& pChildPlugParentMatrix, std::string& outReason)
+{
+	const MPlug pDriver = getDriverMatrixPlug(driver);
+	if (pDriver.isNull() || collectDownstream(pChildPlugParentMatrix).count(keyOf(pDriver)) == 0)
+	{
+		return false;
+	}
+	outReason = "driver " + driver.label + " already depends on this control's child plug, so driving it would make a dependency cycle";
+	return true;
+}
+
+MStatus RigConstraintNode::getCandidates(const MObject& oControl, std::vector<ConstraintCandidate>& outCandidates)
+{
+	outCandidates.clear();
+
+	MObject oModule;
+	unsigned int plugIndex = 0;
+	MStatus status = RigModuleNodeBase::resolveControlChildPlug(oControl, oModule, plugIndex);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	MPlug pParentMatrix;
+	MPlug pParentRest;
+	status = RigModuleNodeBase::getChildPlugMatrixPlugs(oModule, plugIndex, pParentMatrix, pParentRest);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	const MObject oRigRoot = RigTraversal::findModuleRigRoot(oModule);
+	if (oRigRoot.isNull())
+	{
+		MGlobal::displayError(MString("The control ") + MFnDependencyNode(oControl).name() + " is on a module that is in no rig.");
+		return MStatus::kFailure;
+	}
+
+	// Anything downstream of the plug would make a loop, and so would anything on the control's own module.
+	const std::set<DependencyKey> downstream = collectDownstream(pParentMatrix);
+
+	MObjectArray oModules;
+	status = RigTraversal::getRigModules(oRigRoot, oModules);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	for (unsigned int m = 0; m < oModules.length(); ++m)
+	{
+		if (oModules[m] == oModule)
+		{
+			continue;
+		}
+		MFnDependencyNode fnModule(oModules[m]);
+		const std::string moduleName = MNamespace::stripNamespaceFromName(fnModule.name()).asChar();
+		const MPlug pSocketNames = fnModule.findPlug(RigAttr::SocketNames, false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+
+		// socketNames elements hold a JSON list of the names one socket has, the element's index being the socket's.
+		for (unsigned int e = 0; e < pSocketNames.numElements(); ++e)
+		{
+			const MPlug pElement = pSocketNames.elementByPhysicalIndex(e);
+			std::vector<std::string> names;
+			std::string error;
+			if (!JsonUtils::readJsonString(pElement.asString().asChar(), names, error))
+			{
+				MGlobal::displayError(MString("Invalid socketNames[") + pElement.logicalIndex() + "] on " + fnModule.name() + ": " + error.c_str());
+				return MStatus::kFailure;
+			}
+			const MPlug pSocket = RigModuleNodeBase::getSocketMatrixPlug(oModules[m], pElement.logicalIndex());
+			if (pSocket.isNull() || downstream.count(keyOf(pSocket)) > 0)
+			{
+				continue;
+			}
+			for (const std::string& name : names)
+			{
+				outCandidates.push_back({ moduleName + "." + name, false });
+			}
+		}
+	}
+
+	MObjectArray oControls;
+	status = RigTraversal::getRigControls(oRigRoot, RigControlFilter(), oControls);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	for (unsigned int c = 0; c < oControls.length(); ++c)
+	{
+		if (oControls[c] == oControl || RigTraversal::getNodeModule(oControls[c]) == oModule)
+		{
+			continue;
+		}
+		const MPlug pWorld = MFnDependencyNode(oControls[c]).findPlug("worldMatrix", false).elementByLogicalIndex(0);
+		if (downstream.count(keyOf(pWorld)) == 0)
+		{
+			outCandidates.push_back({ MNamespace::stripNamespaceFromName(MFnDependencyNode(oControls[c]).name()).asChar(), true });
+		}
+	}
+	return MStatus::kSuccess;
+}
+
+// ------------------------------------------------------------------
 // Creation
 // ------------------------------------------------------------------
 MStatus RigConstraintNode::createConstraint(const ConstraintBuildArgs& args, MDagModifier& dagMod, MObject& oOutConstraint)
@@ -546,6 +691,17 @@ MStatus RigConstraintNode::createConstraint(const ConstraintBuildArgs& args, MDa
 	MPlug pPlugParentRest;
 	status = RigModuleNodeBase::getChildPlugMatrixPlugs(args.oModule, args.plugIndex, pPlugParentMatrix, pPlugParentRest);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	// A driver on another module can still depend on this control through a chain of modules, which the same-module rule can't see.
+	for (const ConstraintDriverInfo& driver : args.drivers)
+	{
+		std::string reason;
+		if (wouldLoop(driver, pPlugParentMatrix, reason))
+		{
+			MGlobal::displayError(MString("Constraint on ") + fnControl.name() + ": " + reason.c_str() + ".");
+			return MStatus::kFailure;
+		}
+	}
 
 	// The plug's parentStructure parent. The constraint takes it over, so Orient and Point can still read it.
 	const MPlug pParentSource = pPlugParentMatrix.source();
@@ -943,6 +1099,22 @@ MStatus RigConstraintNode::addDriver(const MObject& oConstraint, const Constrain
 	if (!(driver.weight >= 0.0 && driver.weight <= 1.0))
 	{
 		MGlobal::displayError(MString("The weight of driver ") + driver.label.c_str() + " must be between 0 and 1.");
+		return MStatus::kFailure;
+	}
+
+	// The control's child plug, to ask whether the driver already depends on it.
+	MObject oControlModule;
+	unsigned int plugIndex = 0;
+	status = RigModuleNodeBase::resolveControlChildPlug(oControl, oControlModule, plugIndex);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	MPlug pPlugParentMatrix;
+	MPlug pPlugParentRest;
+	status = RigModuleNodeBase::getChildPlugMatrixPlugs(oControlModule, plugIndex, pPlugParentMatrix, pPlugParentRest);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	std::string loopReason;
+	if (wouldLoop(driver, pPlugParentMatrix, loopReason))
+	{
+		MGlobal::displayError(MString("Constraint ") + MFnDependencyNode(oConstraint).name() + ": " + loopReason.c_str() + ".");
 		return MStatus::kFailure;
 	}
 

@@ -482,6 +482,53 @@ MStatus RemoveConstraintDriverCmd::undoIt()
 }
 
 // ------------------------------------------------------------------
+// getRigConstraintCandidates
+// ------------------------------------------------------------------
+const char* GetRigConstraintCandidatesCmd::aCommandString = "getRigConstraintCandidates";
+
+void* GetRigConstraintCandidatesCmd::creator()
+{
+	return new GetRigConstraintCandidatesCmd();
+}
+
+bool GetRigConstraintCandidatesCmd::isUndoable() const
+{
+	return false;
+}
+
+MSyntax GetRigConstraintCandidatesCmd::newSyntax()
+{
+	MSyntax syntax;
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus GetRigConstraintCandidatesCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	if (!status)
+	{
+		MGlobal::displayError(MString("Error parsing ") + aCommandString + " arguments.");
+		return status;
+	}
+
+	MString controlName;
+	status = CommandUtils::readSingleObject(argData, aCommandString, "control name", controlName);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	MObject oControl;
+	status = RigTraversal::getRigControl(controlName, oControl);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	std::vector<ConstraintCandidate> candidates;
+	status = RigConstraintNode::getCandidates(oControl, candidates);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	setResult(MString(serializeConstraintCandidates(candidates).c_str()));
+	return MStatus::kSuccess;
+}
+
+// ------------------------------------------------------------------
 // getRigConstraints
 // ------------------------------------------------------------------
 const char* GetRigConstraintsCmd::aCommandString = "getRigConstraints";

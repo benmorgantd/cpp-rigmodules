@@ -782,6 +782,95 @@ class ExtendAfterTheBuild(ConstraintTestCase):
         self.assertEqual([d.label for d in info.drivers], ["World"])
 
 
+class Candidates(ConstraintTestCase):
+    """getRigConstraintCandidates and the loop check of createRigConstraint and addRigConstraintDriver. In layout_rig the Aim module
+    follows fkchain_01, and fkchain_02_L's start plug is constrained by aim_01's aim socket, so fkchain_02_L is downstream of
+    CONTROL (the aim's up control) and a driver on it would make a cycle through a chain of modules."""
+
+    def root(self):
+        return rigmodules.query.get_rig_info(CONTROL).rig_root
+
+    def candidates(self, control=CONTROL):
+        return rigmodules.query.get_constraint_candidates(control)
+
+    def ids(self, control=CONTROL, kind=None):
+        return [c.id for c in self.candidates(control) if kind in (None, c.kind)]
+
+    def fkchain_2_controls(self):
+        """The full names of the controls on the rig's Left modules (fkchain_02_L)."""
+        return [c.node for c in rigmodules.query.get_rig_controls(self.root(), side="Left")]
+
+    def short(self, node):
+        return node.rpartition(":")[2]
+
+    def test_the_sockets_it_may_be_given_are_listed(self):
+        ids = self.ids(kind="socket")
+        self.assertIn("layout_00_M_MOD.end", ids)
+        self.assertIn("fkchain_01_M_MOD.end", ids)
+
+    def test_the_controls_it_may_be_given_are_listed_by_name(self):
+        self.assertIn("fkchain1_00_M_CTRL", self.ids(kind="control"))
+
+    def test_its_own_module_is_not_listed(self):
+        for candidate in self.candidates():
+            self.assertFalse(candidate.id.startswith("aim_01_R_MOD."), candidate.id)
+        self.assertNotIn("up_00_R_CTRL", self.ids())
+
+    def test_a_module_downstream_of_it_is_not_listed(self):
+        for candidate in self.candidates():
+            self.assertFalse(candidate.id.startswith("fkchain_02_L_MOD."), candidate.id)
+        self.assertTrue(self.fkchain_2_controls())
+        for control in self.fkchain_2_controls():
+            self.assertNotIn(self.short(control), self.ids(kind="control"))
+
+    def test_an_upstream_module_may_be_driven_by_one_downstream_of_a_different_control(self):
+        # fkchain_01 is upstream of the aim, and nothing of it follows fkchain_02, so fkchain_02's own control may take it.
+        self.assertIn("fkchain_01_M_MOD.end", self.ids(self.fkchain_2_controls()[0]))
+
+    def test_every_candidate_can_be_a_driver(self):
+        for candidate in self.candidates():
+            with self.subTest(candidate=candidate.id):
+                con = cmds.createRigConstraint(CONTROL, driver=[candidate.id])
+                cmds.undo()
+                self.assertNotExists(con)
+
+    def test_a_driver_that_is_downstream_through_a_chain_of_modules_is_refused(self):
+        self.assertMayaError(lambda: cmds.createRigConstraint(CONTROL, driver=["fkchain_02_L_MOD.end"]), "dependency cycle")
+        self.assertMayaError(lambda: cmds.createRigConstraint(CONTROL, driver=[self.short(self.fkchain_2_controls()[0])]), "dependency cycle")
+
+    def test_the_refusal_changes_nothing(self):
+        before = cmds.listAttr(CONTROL, userDefined=True) or []
+        self.assertMayaError(lambda: cmds.createRigConstraint(CONTROL, driver=["layout_00_M_MOD.end", "fkchain_02_L_MOD.end"]), "dependency cycle")
+        self.assertEqual(cmds.listAttr(CONTROL, userDefined=True) or [], before)
+        self.assertEqual(cmds.getRigControlSpace(CONTROL), "")
+
+    def test_add_driver_refuses_one_too(self):
+        con = self.create(driver=["layout_00_M_MOD.end"])
+        self.assertMayaError(lambda: cmds.addRigConstraintDriver(CONTROL, driver="fkchain_02_L_MOD.end"), "dependency cycle")
+        self.assertEqual(cmds.getAttr(con + ".drivers", size=True), 1)
+
+    def test_a_listed_driver_can_be_added(self):
+        con = self.create(driver=["layout_00_M_MOD.end"])
+        for candidate in self.candidates():
+            with self.subTest(candidate=candidate.id):
+                cmds.addRigConstraintDriver(CONTROL, driver=candidate.id, label="x")
+                self.assertEqual(cmds.getAttr(con + ".drivers", size=True), 2)
+                cmds.undo()
+                self.assertEqual(cmds.getAttr(con + ".drivers", size=True), 1)
+
+    def test_a_control_with_no_child_plug_has_no_candidates(self):
+        # up_00_R_CTRL's aim has a plug, and a Layout control has none
+        self.assertMayaError(lambda: cmds.getRigConstraintCandidates(rig_name("layout_00_M_CTRL")))
+
+    def test_it_is_not_a_control(self):
+        self.assertMayaError(lambda: cmds.getRigConstraintCandidates(rig_name("fkchain_01_M_MOD")), "Not a rig control")
+
+    def test_it_changes_nothing(self):
+        cmds.undoInfo(state=True, infinity=True)
+        cmds.getRigConstraintCandidates(CONTROL)
+        self.assertNotIn("getRigConstraintCandidates", cmds.undoInfo(query=True, undoName=True) or "")
+
+
 CHILD_CTRL = rig_name("c_00_L_CTRL")
 CHILD_JNT = rig_name("c_00_M_JNT")
 A_CTRL = rig_name("a_00_M_CTRL")

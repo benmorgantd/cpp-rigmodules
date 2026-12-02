@@ -161,6 +161,17 @@ public:
 	// driver. Any keys on a deleted channel stay in the scene as an animCurve with nothing to drive.
 	static MStatus removeLastDriver(const MObject& oConstraint, MDagModifier& dagMod);
 
+	// Whether the driver's matrix would loop back into the child plug it is meant to drive: its value already depends on what the
+	// constraint feeds. Asks Maya's own graph what lies downstream of the plug's parentMatrix (through attributeAffects, so a socket
+	// that does not depend on the plug is no loop), so a loop made after the build is found too, which a module-level rule can't see.
+	// Reads the scene and changes nothing. Reports why in outReason when it is a loop.
+	static bool wouldLoop(const ConstraintDriverInfo& driver, const MPlug& pChildPlugParentMatrix, std::string& outReason);
+
+	// The drivers a control may be given: every socket of the control's rig, and every control, that does not depend on what the
+	// control's constraint feeds and is not on its own module. A socket that has two names is listed under each. Sockets of a parent
+	// rig are not listed (a template can still name one). Read only.
+	static MStatus getCandidates(const MObject& oControl, std::vector<ConstraintCandidate>& outCandidates);
+
 	// What a constraint holds, for getRigConstraints. Read only.
 	static void getReport(const MObject& oConstraint, ConstraintReport& outReport);
 

@@ -74,6 +74,17 @@ struct ConstraintReport
 // "drivers": [{"label": ..., "source": ..., "kind": "socket", "weight": 1.0}]}]}. Keys in ConstraintReportKey.
 std::string serializeConstraintReports(const std::vector<ConstraintReport>& reports);
 
+// A driver a control may be given: its id is what createRigConstraint takes ("module.socket", or a control's name).
+struct ConstraintCandidate
+{
+	std::string id;
+	bool isControl = false;
+};
+
+// One JSON object: {"candidates": [{"id": "layout_00_M_MOD.end", "kind": "socket"}, {"id": "arm_00_L_CTRL", "kind": "control"}]}.
+// Keys in ConstraintReportKey.
+std::string serializeConstraintCandidates(const std::vector<ConstraintCandidate>& candidates);
+
 // Flipping a Center control across the world YZ plane. xOfLocalAxes holds the world X component of the
 // control's three unit rest axes. When one local axis lies along world X, the flip negates the translate on that
 // axis and the rotates on the other two, and this returns its index (0 to 2). Returns -1 when no axis does: the flip

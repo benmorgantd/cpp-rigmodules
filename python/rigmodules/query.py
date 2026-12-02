@@ -85,6 +85,14 @@ class ConstraintDriver:
 
 
 @dataclasses.dataclass(frozen=True)
+class ConstraintCandidate:
+    """A driver a control may be given. Built from getRigConstraintCandidates' JSON result."""
+
+    id: str                # "module.socket" for a socket, a control's name for a control
+    kind: str              # "socket" or "control"
+
+
+@dataclasses.dataclass(frozen=True)
 class ConstraintInfo:
     """A rig's constraint. Built from getRigConstraints' JSON result."""
 
@@ -185,6 +193,13 @@ def get_rig_constraints(rig_root: str) -> list[ConstraintInfo]:
         )
         for entry in data["constraints"]
     ]
+
+
+def get_constraint_candidates(control: str) -> list[ConstraintCandidate]:
+    """The drivers a control may be given, each as the id `rigmodules.constraint.create` and `add_driver` take. A driver that would
+    make a dependency cycle is not listed. Raises RuntimeError for a node that isn't a rig control with a child plug."""
+    data = json.loads(cmds.getRigConstraintCandidates(control))
+    return [ConstraintCandidate(**entry) for entry in data["candidates"]]
 
 
 def get_rig_controls(

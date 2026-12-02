@@ -75,6 +75,22 @@ private:
 	MDagModifier fDagMod;
 };
 
+// cmds.getRigConstraintCandidates("rigControl")
+//   -> JSON {"candidates": [{"id", "kind"}]}: the drivers the control may be given, as the ids createRigConstraint and
+//   addRigConstraintDriver take ("module.socket" for kind "socket", a control's name for kind "control"). A driver is left out when it
+//   is on the control's own module or already depends on what the control's constraint feeds, since it would make a dependency cycle.
+//   A socket with two names is listed under each. Sockets of a parent rig are not listed.
+class GetRigConstraintCandidatesCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+	bool isUndoable() const override;
+};
+
 // cmds.getRigConstraints("rigRoot")
 //   -> JSON {"constraints": [{"constraint", "control", "type", "drivers": [{"label", "source", "kind", "weight"}]}]}: every constraint
 //   of the rig, each driver with its source node ("socket" is the module, "control" is the control), kind and weight.

@@ -18,6 +18,7 @@ COMMAND_FLAGS = {
     "addRigConstraintDriver": ["driver", "label", "weight"],
     "removeRigConstraintDriver": [],
     "getRigConstraints": [],
+    "getRigConstraintCandidates": [],
     "getRigControls": ["moduleType", "side", "usage"],
     "saveRigControlShapes": ["file"],
     "loadRigControlShapes": ["file"],

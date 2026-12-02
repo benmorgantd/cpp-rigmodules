@@ -563,6 +563,8 @@ namespace ConstraintReportKey
 	inline constexpr const char* Weight{ "weight" };
 	inline constexpr const char* SocketKind{ "socket" };
 	inline constexpr const char* ControlKind{ "control" };
+	inline constexpr const char* Candidates{ "candidates" };   // getRigConstraintCandidates' result: [{id, kind}]
+	inline constexpr const char* Id{ "id" };                   // what createRigConstraint and addRigConstraintDriver take as a driver
 }
 
 // Keys of one control in getRigControlInfo's JSON result. Public API, read through the rigmodules Python package.

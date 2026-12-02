@@ -176,6 +176,18 @@ Built and tested through the full suite (1981 passed, 15 skipped); 23 new tests 
 - **Mirroring:** a driver added to one side is not added to the other. The mirrored constraint stays as the template made it, so the two sides then have different weight channels. What a pose mirror does with a channel the other side lacks is not tested, and it needs a decision before the panel offers add driver on a mirrored rig.
 - **`getRigConstraints`** reads the rig root's `constraints` slots, so it reports template constraints and added ones alike, and a driver's `source` is its module (a socket) or its control. It does not give a socket's name, only the module: the label is the name the animator sees.
 
+### 9.4 Phase 3 built (2026-12-02): the loop check and the candidates, from Maya's own graph
+
+`getRigConstraintCandidates`, and a dependency check in `createRigConstraint` and `addRigConstraintDriver`, so a loop through a chain of modules, made after the build, is refused with a message instead of reaching the animator as a silent DG cycle. `rigmodules.query.get_constraint_candidates` wraps the command.
+
+**This differs from the plan, which was a `core/` graph with `dependentSockets`.** The plan's graph was for two things: a template and a scene the module code can't ask, and slots that have no connection until an override exists. For the plug path neither holds: the scene already has every connection, and Maya's own graph answers "does this driver depend on this child plug" through `attributeAffects`, the same rule it uses to find a cycle at evaluation. So a socket kept on a separate array because it does not depend on a plug (the Ribbon's blind sockets, the TwoBoneIk's handle sockets) is correct by construction and needs no second declaration to keep in step with the node. The `core/` graph and `dependentSockets` move to phase 4, where a slot override has no DG connection to ask about before it is built. The template validator keeps its module graph, which already covers constraint drivers on sockets.
+
+- **Probe (scratch, 2026-12-02):** a plug-level downstream traversal from a module's child plug lists only the plugs connected on downstream: another module's child plug, a constraint's `driverMatrix`, a control's `offsetParentMatrix`. It does not list the module's output sockets, which sit behind `attributeAffects` inside the node. So `collectDownstream` adds, for every plug reached, the attributes that plug affects on its own node (`getAffectedAttributes`): a module's sockets, a control's `worldMatrix`. Found by the first test run (the downstream module was still listed).
+- **What is listed:** every socket of the control's rig, and every control, that is not on the control's own module and is not in that set. A socket with two names is listed under each. A parent rig's sockets are not listed (a template can still name one).
+- **What is checked:** the same-module rule stays as it was, with its clear message. The graph check is for the rest.
+- **Not covered:** a control driver reads what its module computes, and the check treats its `worldMatrix` as depending on every input of the module through `attributeAffects`. That is Maya's rule and the conservative one. Control drivers in a template are still not built, so the template validator does not check them yet.
+- **Cost:** one traversal per driver at creation and per call of the candidate query. Nothing runs at evaluation.
+
 ## 10. Decisions this reverses or amends
 
 No decision allows this yet. Signing it off records these:
