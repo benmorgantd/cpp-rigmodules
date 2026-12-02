@@ -214,12 +214,25 @@ namespace RibbonMath
 			}
 		};
 
-		// The start's frame is its parent's, so its twist is its own control's alone. The end also follows the twist of its plug's
-		// motion relative to the start's, so the end plug's parent can twist the ribbon. The secondary angle picks the turn of
-		// the sum.
-		EndTwists endTwists(const Params& params, const Input& input, int controlCount, double followTwist)
+		// The twist of the ik start's motion about the first ik control's X. The motion turns the control's offset parent matrix, so
+		// the control's own local matrix has none of it, and without it the ramp and the bind joints would stay untwisted while the
+		// control turns. The control's world is the unmoved world times the motion, so the motion in the control's axes is
+		// world * motion * world^-1.
+		double ikStartTwist(const Input& input, const Mat4& startWorld)
 		{
-			return { pickTwistBranch(extractTwist(input.local[0]), params.startTwist),
+			if (!input.hasIkStart)
+			{
+				return 0.0;
+			}
+			return extractTwist(multiply(multiply(startWorld, input.ikStartMotion), inverseRigid(startWorld)));
+		}
+
+		// The start's frame is its parent's, so its twist is its own control's alone, plus the ik start's motion when there is one.
+		// The end also follows the twist of its plug's motion relative to the start's, so the end plug's parent can twist the
+		// ribbon. The secondary angle picks the turn of the sum.
+		EndTwists endTwists(const Params& params, const Input& input, int controlCount, double startMotionTwist, double followTwist)
+		{
+			return { pickTwistBranch(extractTwist(input.local[0]) + startMotionTwist, params.startTwist),
 				pickTwistBranch(extractTwist(input.local[controlCount - 1]) + extractTwist(input.endDelta) + followTwist, params.endTwist) };
 		}
 
@@ -1060,7 +1073,7 @@ namespace RibbonMath
 		Base base;
 		evaluateEndControls(setup, params, input, output, base);
 		const int last = setup.controlCount - 1;
-		const EndTwists twists = endTwists(params, input, setup.controlCount, followTwist(input, output.controlWorld[last], input.endOPM));
+		const EndTwists twists = endTwists(params, input, setup.controlCount, ikStartTwist(input, output.controlWorld[0]), followTwist(input, output.controlWorld[last], input.endOPM));
 		evaluateInteriorControls(setup, input, twists, output, base);
 
 		Detail detail;
