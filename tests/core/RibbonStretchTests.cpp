@@ -162,6 +162,23 @@ CORE_TEST(a_stretch_of_zero_keeps_the_spacing_along_a_bend)
 	CHECK(along > 3.9);
 }
 
+CORE_TEST(a_setup_with_no_rest_arc_ignores_the_stretch_instead_of_collapsing_the_joints)
+{
+	// A ribbon saved before bindRestArc existed reads it as all zeros.
+	Strip strip;
+	for (double& arc : strip.setup.bindRestArc)
+	{
+		arc = 0.0;
+	}
+	strip.input.endOPM = at(8.0);
+	strip.evaluate(0.0);
+	for (int i = 0; i < kBinds; ++i)
+	{
+		CHECK_CLOSE(strip.x(i), 2.0 * i, 1.0e-6);
+	}
+	CHECK_CLOSE(strip.output.endJointShift.x, 0.0, 1.0e-9);
+}
+
 CORE_TEST(the_end_joint_shift_is_zero_at_rest_and_at_a_stretch_of_one)
 {
 	for (const double end : { 4.0, 8.0, 2.0 })

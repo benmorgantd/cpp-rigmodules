@@ -795,6 +795,14 @@ namespace RibbonMath
 			makeDetail(setup, params, input, twists, output, base, detail);
 		}
 
+		// The stretch to evaluate with. A ribbon built before bindRestArc existed has none stored (every arc 0), which would pin every joint to the
+		// start, so it stays at a stretch of 1 until it is rebuilt. A ribbon with fewer than two joints has no spacing to keep.
+		double effectiveStretch(const Setup& setup, const Params& params)
+		{
+			const bool hasRestArc = setup.bindCount > 1 && setup.bindRestArc[setup.bindCount - 1] > kMinChord;
+			return hasRestArc ? clamp01(params.stretch) : 1.0;
+		}
+
 		// Where bind joint i sits on the live curve for a stretch below 1: its parameter, and how far it runs on past the curve's end.
 		void stretchedPlacement(const ArcTable& arc, const Setup& setup, double stretch, int i, double& outU, double& outExtra)
 		{
@@ -1182,8 +1190,8 @@ namespace RibbonMath
 
 		// Below a stretch of 1 the end joints leave the end controls, so the sockets need the curve. It is built here without the end
 		// follow (the input is the caller's, and the blind array passes none), which only the twist of the interior controls would notice.
-		const double stretch = clamp01(params.stretch);
-		if (stretch < 1.0 && setup.bindCount > 0)
+		const double stretch = effectiveStretch(setup, params);
+		if (stretch < 1.0)
 		{
 			Output full;
 			Detail detail;
@@ -1199,7 +1207,7 @@ namespace RibbonMath
 		Detail detail;
 		evaluateCore(setup, params, input, output, detail);
 
-		const double stretch = clamp01(params.stretch);
+		const double stretch = effectiveStretch(setup, params);
 		if (stretch >= 1.0)
 		{
 			for (int i = 0; i < setup.bindCount; ++i)

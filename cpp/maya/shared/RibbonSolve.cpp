@@ -70,10 +70,7 @@ namespace
 		}
 		return input;
 	}
-}
 
-namespace
-{
 	// The first and last ik control's socket: its world moved by how far the first and last bind joint sit from where the ribbon puts them
 	// at a stretch of 1, so a child hung on it follows the joint. The shift is in the solve's space, before the start's delta.
 	void setEndSockets(const RibbonMath::Setup& setup, const RibbonMath::Output& output, const MMatrix* mLocal, const MMatrix& mStartDelta, RibbonSolve::Result& outSolve)
