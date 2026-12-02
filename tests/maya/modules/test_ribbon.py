@@ -705,6 +705,25 @@ class RibbonIkStart(RigTestCase):
         self.assertLess(height, 1.0)
         self.assertAlmostEqual(translation(BIND_JOINTS[2])[1], 0.0, delta=1e-3)
 
+    def test_a_twisted_source_twists_the_first_ik_control_and_eases_the_twist_along_the_ribbon(self):
+        """The source turned 60 degrees about the ribbon's axis turns the first ik control 60 and, as the ends' twist runs along the whole
+        chain, the interior control half way (30) and the last one not at all. The twist is in the first control's offset parent matrix,
+        not its local, so the ramp has to take it from the motion."""
+        self._build()
+        set_attr(self.SOURCE, "rotateX", 60.0)
+        first = cmds.xform(rig_name(FIRST), query=True, worldSpace=True, rotation=True)
+        interior = cmds.xform(rig_name(INTERIOR), query=True, worldSpace=True, rotation=True)
+        self.assertAlmostEqual(abs(first[0]), 60.0, delta=0.01)
+        self.assertAlmostEqual(abs(interior[0]), 30.0, delta=0.01)
+        self.assertWorldRotation(rig_name(LAST), [0, 0, 0], 1e-4)
+
+    def test_a_twisted_source_twists_the_first_bind_joint_and_not_the_last(self):
+        self._build()
+        set_attr(self.SOURCE, "rotateX", 60.0)
+        first = cmds.xform(rig_name(BIND_JOINTS[0]), query=True, worldSpace=True, rotation=True)
+        self.assertAlmostEqual(abs(first[0]), 60.0, delta=0.01)
+        self.assertWorldRotation(rig_name(BIND_JOINTS[-1]), [0, 0, 0], 1e-4)
+
     def test_the_first_ik_controls_socket_carries_the_lift(self):
         self._build()
         set_attr(self.SOURCE, "translateY", 1.0)
@@ -728,6 +747,13 @@ class RibbonIkStartInverse(SolveTestCase):
         self.assertJointsAt(posed_joints, 1e-3)
         self.assertAlmostEqual(cmds.getAttr(rig_name(self.SOURCE) + ".translateY"), 1.0, delta=1e-4)
         self.assertAlmostEqual(cmds.getAttr(rig_name(FIRST) + ".translateY"), 0.0, delta=1e-3)
+
+    def test_a_twisted_source_comes_back_on_the_source_with_the_first_control_at_rest(self):
+        """The twist of the source is the first bind joint's twist, so the restore gives it back on the source and not on the control."""
+        _, posed_joints, _ = self.round_trip({self.SOURCE + ".rotateX": 60.0})
+        self.assertJointsAt(posed_joints, 1e-3)
+        self.assertAlmostEqual(cmds.getAttr(rig_name(self.SOURCE) + ".rotateX"), 60.0, delta=1e-2)
+        self.assertAlmostEqual(cmds.getAttr(rig_name(FIRST) + ".rotateX"), 0.0, delta=1e-2)
 
     def test_a_source_with_no_joint_gives_no_ik_start_and_a_warning(self):
         rest = self.snapshot()

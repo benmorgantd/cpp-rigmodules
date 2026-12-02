@@ -8,6 +8,8 @@
 
 #include "core/RibbonMath.h"
 
+#include <cmath>
+
 namespace
 {
 	constexpr double kTolerance{ 1.0e-9 };
@@ -107,6 +109,26 @@ CORE_TEST(an_ik_start_motion_bends_the_ribbon_at_its_start_and_not_at_its_end)
 	// The first bind joint sits at the first ik control, so it lifts with it. The last sits at the last ik control and stays.
 	CHECK_CLOSE(neck.height(neck.output.bindOPM[0]), 1.0, 1.0e-6);
 	CHECK_CLOSE(neck.height(neck.output.bindOPM[1]), 0.0, 1.0e-6);
+}
+
+CORE_TEST(an_ik_start_motion_that_rolls_about_the_ribbon_twists_the_bind_joints_with_the_first_ik_control)
+{
+	// A roll about the ribbon's axis turns the first ik control's offset parent matrix, not its local matrix, so the twist has to be
+	// taken from the motion itself. The first bind joint sits at the first control and turns with it, the last one stays.
+	const double angle = 0.6;
+	const double c = std::cos(angle);
+	const double s = std::sin(angle);
+	Neck neck;
+	neck.input.hasIkStart = true;
+	neck.input.ikStartMotion = makeFrame({ 1.0, 0.0, 0.0 }, { 0.0, c, s }, { 0.0, -s, c }, { 0.0, 0.0, 0.0 });
+	neck.evaluate();
+	const RibbonMath::Mat4& control = neck.output.controlWorld[0];
+	CHECK_CLOSE(control.m[1][1], c, kTolerance);
+	CHECK_CLOSE(control.m[1][2], s, kTolerance);
+	CHECK_CLOSE(neck.output.bindOPM[0].m[1][1], control.m[1][1], 1.0e-6);
+	CHECK_CLOSE(neck.output.bindOPM[0].m[1][2], control.m[1][2], 1.0e-6);
+	CHECK_CLOSE(neck.output.bindOPM[1].m[1][1], 1.0, 1.0e-6);
+	CHECK_CLOSE(neck.output.bindOPM[1].m[1][2], 0.0, 1.0e-6);
 }
 
 CORE_TEST(the_ends_evaluation_gives_the_first_ik_control_the_same_motion)
