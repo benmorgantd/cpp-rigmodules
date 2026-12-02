@@ -162,17 +162,12 @@ RigModuleBuildResult SingleJointModuleNode::createModule(
 bool SingleJointModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ctx, ModulePlan& outPlan)
 {
 	SingleJointArgs singleJointArgs;
-	if (!readModuleArgs(args, { SingleJointArgs::JointKey, SingleJointArgs::LeadControlsKey }, ctx, singleJointArgs))
+	if (!readModuleArgs(args, { SingleJointArgs::JointKey }, ctx, singleJointArgs, { SingleJointArgs::LeadControlsKey }))
 	{
 		return false;
 	}
 
 	const std::string argsPath = ctx.where + "." + TemplateKey::ModuleArgs;
-	if (singleJointArgs.leadControls.empty())
-	{
-		ctx.report.addError(argsPath + "." + SingleJointArgs::LeadControlsKey, "needs at least one name. A joint with a single control is an FkChain of one joint");
-		return false;
-	}
 
 	// Name every bad lead at once, as the joint claim does for its selector.
 	bool namesValid = true;

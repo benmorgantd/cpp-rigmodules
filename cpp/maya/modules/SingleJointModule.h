@@ -58,4 +58,4 @@ struct SingleJointArgs
 	JointSelector joint;
 	std::vector<std::string> leadControls;
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SingleJointArgs, joint, leadControls)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SingleJointArgs, joint, leadControls)
