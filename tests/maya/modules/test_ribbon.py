@@ -29,7 +29,7 @@ CHANNELS = {
     "sineAmplitude": (0.0, "copy"), "sineFrequency": (1.0, "copy"), "sinePhase": (0.0, "copy"), "sineOrient": (0.0, "negate"),
     "sineStartFalloff": (0.2, "copy"), "sineEndFalloff": (0.2, "copy"), "startAimBlend": (0.0, "copy"), "endAimBlend": (0.0, "copy"),
     "bendRoundness": (1.0, "copy"), "volumePreserve": (0.0, "copy"), "scaleStart": (1.0, "copy"), "scaleMid": (1.0, "copy"),
-    "scaleEnd": (1.0, "copy"),
+    "scaleEnd": (1.0, "copy"), "ribbonStretch": (1.0, "copy"),
 }
 
 
@@ -655,6 +655,69 @@ class RibbonEndFollowInverse(SolveTestCase):
             cmds.poseRigFromJointPose(rig_root(), jointPose=clip)
         self.assertTrue(warnings.contain("end follow"), warnings.messages)
         self.assertJointsAt({joint: matrix for joint, matrix in posed.items() if not joint.endswith(self.HEAD_JOINT)}, 1e-3)
+
+
+class RibbonStretchSockets(RigTestCase):
+    """Below ribbonStretch 1 the ends' sockets follow the first and last bind joints, which no longer sit on the end controls
+    (design/ribbon-stretch.md). The skeleton is the end follow's: five joints along +X at 0, 2, 4, 6 and 8."""
+
+    FIRST_JOINT = "tail1_00_M_JNT"
+    LAST_JOINT = "tail5_00_M_JNT"
+
+    def setUp(self):
+        super().setUp()
+        self.build(fixtures.load_template("ribbon_fk_end_follow"), self.make_skeleton("ribbon_bind_child"), label="ribbon_fk_end_follow")
+        self.module = rig_name("tail_01_M_MOD")
+
+    def _socket(self, slot):
+        return cmds.getAttr("%s.outputSocketMatrix[%d]" % (self.module, slot))[12:15]
+
+    def _assertNear(self, a, b, delta=1e-4):
+        for x, y in zip(a, b):
+            self.assertAlmostEqual(x, y, delta=delta)
+
+    def test_at_stretch_1_the_end_sockets_sit_on_the_end_controls(self):
+        set_attr(LAST, "translateX", -2.0)
+        self._assertNear(self._socket(2), translation(LAST))
+        self._assertNear(self._socket(0), translation(FIRST))
+
+    def test_at_stretch_0_the_end_socket_follows_the_last_bind_joint_and_the_start_socket_the_first(self):
+        set_attr(FIRST, "ribbonStretch", 0.0)
+        set_attr(LAST, "translateX", -2.0)
+        self.assertGreater(sum(abs(a - b) for a, b in zip(translation(LAST), translation(self.LAST_JOINT))), 0.5)   # the joint left the control
+        self._assertNear(self._socket(2), translation(self.LAST_JOINT))
+        self._assertNear(self._socket(0), translation(self.FIRST_JOINT))
+
+    def test_the_blind_end_socket_matches_the_output_socket_at_stretch_0_5(self):
+        set_attr(FIRST, "ribbonStretch", 0.5)
+        set_attr(LAST, "translateX", 1.5)
+        blind = cmds.getAttr("%s.blindSocketMatrix[2]" % self.module)[12:15]
+        self._assertNear(blind, self._socket(2))
+        self._assertNear(self._socket(2), translation(self.LAST_JOINT))
+
+
+class RibbonStretchInverse(SolveTestCase):
+    """Restoring a pulled ribbon from its joints, with the stretch given by a sidecar (the joints can't say it). The interior control and the
+    end tweakers are not posed, as in the contract."""
+
+    def setUp(self):
+        super().setUp()
+        self.build_standard("ribbon_basic", "ribbon_basic")
+
+    def _round_trip_at(self, stretch, pull):
+        sidecar = self.write_sidecar({"Center": {"tailIK_00": {"ribbonStretch": stretch}}})
+        _, posed, _ = self.round_trip({FIRST + ".ribbonStretch": stretch, LAST + ".translateX": pull, LAST + ".translateY": 1.0}, sidecar=sidecar)
+        self.assertJointsAt(posed, 1e-3)
+        self.assertAlmostEqual(attr(FIRST, "ribbonStretch"), stretch, places=4)
+
+    def test_a_pulled_ribbon_at_stretch_0_comes_back_on_every_joint(self):
+        self._round_trip_at(0.0, 1.5)
+
+    def test_a_squashed_ribbon_at_stretch_0_comes_back_on_every_joint(self):
+        self._round_trip_at(0.0, -1.5)
+
+    def test_a_pulled_ribbon_at_stretch_0_5_comes_back_on_every_joint(self):
+        self._round_trip_at(0.5, 1.5)
 
 
 class RibbonIkStart(RigTestCase):

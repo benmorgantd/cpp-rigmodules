@@ -202,6 +202,12 @@ class ComplexRig(RigTestCase):
         self.assertAlmostEqual(cmds.getAttr(limb["settings"] + ".bendSoftness", time=43), 1.0, places=2)
         self.assertFalse(cmds.keyframe(limb["settings"], query=True, attribute="rotateX"))
 
+    def test_range_of_motion_keys_ribbon_stretch_below_one(self):
+        perf_scenes.key_rom(self.instances, segment=40, degrees=90.0)
+        plug = self.instances[0].split_limbs[0]["settings"] + ".ribbonStretch"
+        values = {round(cmds.getAttr(plug, time=frame), 3) for frame in range(1, 122)}
+        self.assertTrue({0.0, 1.0} <= values and any(0.0 < v < 1.0 for v in values), values)   # 1, a blend and 0
+
     def test_range_of_motion_keys(self):
         last = perf_scenes.key_rom(self.instances, segment=40, degrees=90.0)
         self.assertEqual(last, 121)

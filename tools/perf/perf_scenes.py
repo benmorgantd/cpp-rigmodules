@@ -969,6 +969,8 @@ SPLIT_RIBBON_CURVES = {
     ("settings", "bendSoftness"): [(0, 0), (0.35, 1), (0.70, 0.3), (1, 0)],
     ("settings", "sineAmplitude"): [(0, 0), (0.40, 0.3), (1, 0)],
     ("settings", "volumePreserve"): [(0, 0), (0.50, 1), (1, 0)],
+    # D88: walks 1 (the old path), a blend, 0 (the full stretched branch) and back, so the bench does not flatter the branch on the value.
+    ("settings", "ribbonStretch"): [(0, 1), (0.15, 1), (0.35, 0.5), (0.55, 0), (0.80, 0), (0.90, 0.5), (1, 1)],
 }
 # The pole's space is an enum, so it steps: Parent, then Ik, then Parent.
 LIMB_SPACE_KEYS = [(0, 0), (0.5, 1), (0.8, 0)]
