@@ -294,7 +294,7 @@ A Ribbon's bind joints keep their share of the control polyline, so a pull sprea
 - **Consequence:** the inverse must read the channel from the sidecar (rest 1) to restore a pose saved below 1. The perf rig must key `stretch` below 1 before `bench`. mayadev's `RibbonChannel` uses are to be checked with `mayadev-callsites` before the build.
 
 ### D89. Ribbon `startTwist` and `endTwist` are additive offsets, not branch pickers
-**Status:** Decided (author, 2026-12-01: found the channels did nothing, asked for them to be replaced by an additive twist that blends from the start to the end). Built on branch `ribbon-additive-twist`, not yet run in Maya. Amends D56 (the branch-picking twist), D82 and D86 (their sums no longer go through `pickTwistBranch`).
+**Status:** Decided (author, 2026-12-01: found the channels did nothing, asked for them to be replaced by an additive twist that blends from the start to the end). Built and in main (2026-12-02); the full suite passed on the twist branch alone (TOTAL 1928 passed, 15 skipped). Amends D56 (the branch-picking twist), D82 and D86 (their sums no longer go through `pickTwistBranch`).
 
 D56's `startTwist` and `endTwist` were the secondary angle of `secondary + wrap(extracted - secondary)`. With the control's own twist at 0 they returned 0 for any value under 180, so an animator who set one saw nothing.
 
