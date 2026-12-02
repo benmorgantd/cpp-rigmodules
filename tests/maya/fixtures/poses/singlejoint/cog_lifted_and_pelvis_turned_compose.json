@@ -1,0 +1,11 @@
+{
+  "description": "The cog lifts the whole stack 1 along Y, so the pelvis control now turns about (0, 2, 0): turned 90 degrees about Z it sends the spine's offsets (0, 1) and (0, 2) from the pelvis to (-1, 0) and (-2, 0). The pelvis joint is at (0, 2, 0), spine_00 at (-1, 2, 0) and spine_01 at (-2, 2, 0), all turned 90",
+  "skeleton": "single_joint",
+  "template": "single_joint_spine",
+  "set": { "cog_00_M_CTRL.translateY": 1, "pelvis_00_M_CTRL.rotateZ": 90 },
+  "expect": {
+    "pelvis_00_M_JNT": { "translate": [0, 2, 0], "rotate": [0, 0, 90] },
+    "spine_00_M_JNT": { "translate": [-1, 2, 0], "rotate": [0, 0, 90] },
+    "spine_01_M_JNT": { "translate": [-2, 2, 0], "rotate": [0, 0, 90] }
+  }
+}

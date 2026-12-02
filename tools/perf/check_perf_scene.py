@@ -1,5 +1,5 @@
-"""Checks the complex performance rig (tools/perf/perf_scenes.py): a generated 408 joint skeleton, a template with
-103 constraints, Aim modules, TwoBoneIk limbs, split limbs (D80), Ribbons and FkHierarchies, and a range of motion. They keep the benchmark's rig valid when the plugin changes,
+"""Checks the complex performance rig (tools/perf/perf_scenes.py): a generated 414 joint skeleton, a template with
+103 constraints, Aim modules, TwoBoneIk limbs, split limbs (D80), Ribbons, FkHierarchies and SingleJoints, and a range of motion. They keep the benchmark's rig valid when the plugin changes,
 so a slow result is never a broken build.
 
 Not part of the suite, so RigTests.cmd never runs it. Run it on demand, after changing the rig generator or
@@ -27,13 +27,13 @@ class ComplexTemplateData(RigTestCase):
 
     def test_counts(self):
         template = perf_scenes.build_template()
-        self.assertEqual(len(perf_scenes.joint_layout()), 408)      # 236 for the chains, aim sets and limbs, 60 for the ribbons, 64 for the split limbs (8 x 3 limb joints and 5 bind joints) and 48 for the FkHierarchies (6 x 8)
-        self.assertEqual(len(template["rigModules"]), 52)           # 8 Center chains, 19 Left chains, 3 Aim modules, 6 limbs, 4 split limbs (a TwoBoneIk and a Ribbon each), 1 Center and 3 Left ribbons, 2 Center and 2 Left FkHierarchies
+        self.assertEqual(len(perf_scenes.joint_layout()), 414)      # 236 for the chains, aim sets and limbs, 60 for the ribbons, 64 for the split limbs (8 x 3 limb joints and 5 bind joints), 48 for the FkHierarchies (6 x 8) and 6 for the SingleJoints
+        self.assertEqual(len(template["rigModules"]), 56)           # 8 Center chains, 19 Left chains, 3 Aim modules, 6 limbs, 4 split limbs (a TwoBoneIk and a Ribbon each), 1 Center and 3 Left ribbons, 2 Center and 2 Left FkHierarchies, 2 Center and 2 Left SingleJoints
         self.assertEqual(perf_scenes.built_constraint_count(template), 103)  # 7 Center, 48 mirrored (22 + 12 limb spaces + 8 split limb spaces + 3 arm ribbon swings + 3 twists)
 
     def test_every_module_type_is_used(self):
         types = {module["moduleType"] for module in perf_scenes.build_template()["rigModules"]}
-        self.assertEqual(types, {"FkChain", "FkHierarchy", "Aim", "TwoBoneIk", "Ribbon"})
+        self.assertEqual(types, {"FkChain", "FkHierarchy", "SingleJoint", "Aim", "TwoBoneIk", "Ribbon"})
 
     def test_hierarchies_are_six_with_eight_joints_each_in_three_levels(self):
         specs = perf_scenes.hierarchy_specs()
@@ -108,13 +108,13 @@ class ComplexTemplateData(RigTestCase):
 
     def test_derived_controls_are_the_ones_without_joints(self):
         derived = perf_scenes.derived_controls()
-        self.assertEqual(len(derived), 12 * 3 + (4 + 2 * 3 * 3) + 8 * (3 + 3))   # 12 limbs x (ik, pole, settings), the tail's 4 and 6 arm ribbons' 3, 8 split limbs x (3 and the ribbon's 3)
+        self.assertEqual(len(derived), 12 * 3 + (4 + 2 * 3 * 3) + 8 * (3 + 3) + 6)   # 12 limbs x (ik, pole, settings), the tail's 4 and 6 arm ribbons' 3, 8 split limbs x (3 and the ribbon's 3), the 6 SingleJoints' leads
         # Left limbA: root (0.3+..) is the clavicle's first joint plus offset; the ik control sits on the end joint.
         end = [j for j in perf_scenes.joint_layout() if j["name"] == perf_scenes.joint_name("limbA", 2, "Left")][0]["position"]
         ik = [d for d in derived if d["chain"] == perf_scenes.module_name("limbA", "Left") and d["role"] == "ik"][0]
         self.assertEqual(ik["position"], end)
-        # 12 limbs x 3 + 22 ribbon controls + 48 split limb controls + 402 joint controls = 508 controls, as the rig has
-        self.assertEqual(len(derived) + len(perf_scenes.joint_layout()) - 6, 508)
+        # 12 limbs x 3 + 22 ribbon controls + 48 split limb controls + 6 leads + 408 joint controls = 520 controls, as the rig has
+        self.assertEqual(len(derived) + len(perf_scenes.joint_layout()) - 6, 520)
 
     def test_markup_is_unique(self):
         pairs = [(j["side"], j["usage"]) for j in perf_scenes.joint_layout()]
@@ -167,13 +167,14 @@ class ComplexRig(RigTestCase):
                 self.assertAlmostEqual(a, e, places=3, msg=joint["name"])
 
     def test_builds_every_control_and_constraint(self):
-        # 408 joints, less the 6 aim joints (no control), plus the 106 controls with no joint (12 limbs x 3, the ribbons' 22, 8 split limbs x 6)
-        self.assertEqual(len(self.instances[0].controls), 508)
+        # 414 joints, less the 6 aim joints (no control), plus the 112 controls with no joint (12 limbs x 3, the ribbons' 22, 8 split limbs x 6, 6 leads)
+        self.assertEqual(len(self.instances[0].controls), 520)
         self.assertEqual(len(cmds.ls(NAMESPACE + ":*", type="rigConstraint")), 103)
         self.assertEqual(len(cmds.ls(NAMESPACE + ":*", type="aimModule")), 6)
         self.assertEqual(len(cmds.ls(NAMESPACE + ":*", type="twoBoneIkModule")), 20)   # 12 limbs and 8 split limbs
         self.assertEqual(len(cmds.ls(NAMESPACE + ":*", type="ribbonModule")), 15)   # 7 ribbons and the 8 split limbs' anchored ones
         self.assertEqual(len(cmds.ls(NAMESPACE + ":*", type="fkHierarchyModule")), 6)
+        self.assertEqual(len(cmds.ls(NAMESPACE + ":*", type="singleJointModule")), 6)   # 2 Center and 2 Left built on both sides
 
     def test_every_limb_is_built_with_six_controls_in_ik(self):
         limbs = self.instances[0].limbs

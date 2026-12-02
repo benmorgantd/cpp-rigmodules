@@ -11,6 +11,7 @@ from maya import cmds
 import rigmodules.query
 from rigtest import jointclips
 from rigtest.case import RigTestCase, rig_name
+from rigtest.cases import add_pose_cases
 from rigtest.module_contract import ModuleContract
 
 JOINTS = ["pelvis_00_M_JNT", "spine_00_M_JNT", "spine_01_M_JNT"]
@@ -21,8 +22,9 @@ class SingleJointContract(ModuleContract, RigTestCase):
     SKELETON = "single_joint_bare"
     MODULE_TYPE = "singleJointModule"
     JOINT_OWNERS = {"pelvis_00_M_JNT": "pelvis_00_M_MOD", "head_00_M_JNT": "head_00_M_MOD"}
-    MIRROR_TEMPLATE = False
-    LEADS = ("cog", "neckBase")
+    MIRROR_TEMPLATE = "single_joint_mirror"
+    MIRROR_SKELETON = "single_joint_mirror"
+    LEADS = ("cog", "neckBase", "wrist")
 
     def _sidecar_for_what_joints_cannot_give(self, root, folder):
         # A joint carries its lead's and its own control's motion together, so it cannot say how they split. A lead has no joint of
@@ -31,17 +33,26 @@ class SingleJointContract(ModuleContract, RigTestCase):
         saved = os.path.join(folder, "lead_pose.json")
         cmds.saveRigPose(root, file=saved.replace("\\", "/"))
         with open(saved, encoding="utf-8") as handle:
-            posed = json.load(handle)["controls"]["Center"]
+            posed = json.load(handle)["controls"]
         with open(path, encoding="utf-8") as handle:
             sidecar = json.load(handle)
-        for lead in self.LEADS:
-            sidecar["controls"].setdefault("Center", {})[lead] = posed[lead]
+        for side, controls in posed.items():
+            for lead in self.LEADS:
+                if lead in controls:
+                    sidecar["controls"].setdefault(side, {})[lead] = controls[lead]
         return jointclips.write_json(path, sidecar)
 
     def controls_lost_with_joint(self, root, markup):
         # A source with no head joint also gives no neckBase: both come from the sidecar.
         return [c for c in super().controls_lost_with_joint(root, markup) + [
             c for c in rigmodules.query.get_rig_controls(root) if c.usage == "neckBase"]]
+
+
+class SingleJointPoses(RigTestCase):
+    pass
+
+
+add_pose_cases(SingleJointPoses, "singlejoint")
 
 
 def _parent_of(control):

@@ -109,7 +109,7 @@ def add_validation_cases(cls, expect_build):
 
 # ---- golden interface snapshots --------------------------------------------------------------
 
-MODULE_TYPES = ["layoutModule", "fkChainModule", "fkHierarchyModule", "aimModule", "twoBoneIkModule", "ribbonModule", "reverseFootModule"]
+MODULE_TYPES = ["layoutModule", "fkChainModule", "fkHierarchyModule", "singleJointModule", "aimModule", "twoBoneIkModule", "ribbonModule", "reverseFootModule"]
 
 
 def _short(node):

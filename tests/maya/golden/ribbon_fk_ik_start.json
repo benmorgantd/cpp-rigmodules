@@ -1,0 +1,88 @@
+{
+  "description": "Public names of an fkStyle ribbon whose first ik control follows its own parent through ikStart",
+  "template": "ribbon_fk_ik_start",
+  "skeleton": "ribbon_bind_child",
+  "interface": {
+    "modules": {
+      "extra_01_M_MOD": {
+        "type": "fkChainModule",
+        "sockets": [["index_0", "start", "end"]],
+        "childPlugs": ["start"]
+      },
+      "layout_00_M_MOD": {
+        "type": "layoutModule",
+        "sockets": [["index_0"], ["index_1"], ["index_2", "end"]],
+        "childPlugs": []
+      },
+      "tail_01_M_MOD": {
+        "type": "ribbonModule",
+        "sockets": [["index_0", "start"], ["index_1"], ["index_2", "end"], ["bind_0"], ["bind_1"], ["bind_2"], ["bind_3"], ["bind_4"], ["fk_0"], ["fk_1"], ["fk_2"]],
+        "childPlugs": ["start"]
+      }
+    },
+    "controls": {
+      "extra_00_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "extra"]
+      },
+      "layout_00_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "layout_0"]
+      },
+      "layout_01_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "layout_1"]
+      },
+      "layout_02_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "layout_2"]
+      },
+      "tail1_00_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "tailTweak_00"]
+      },
+      "tail2_00_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "tailTweak_01"]
+      },
+      "tail3_00_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "tailTweak_02"]
+      },
+      "tail4_00_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "tailTweak_03"]
+      },
+      "tail5_00_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "tailTweak_04"]
+      },
+      "tailFK_00_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "tailFK_00"]
+      },
+      "tailFK_01_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "tailFK_01"]
+      },
+      "tailFK_02_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "tailFK_02"]
+      },
+      "tailIK_00_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ", "startTwist", "endTwist", "sineAmplitude", "sineFrequency", "sinePhase", "sineOrient", "sineStartFalloff", "sineEndFalloff", "startAimBlend", "endAimBlend", "bendRoundness", "volumePreserve", "scaleStart", "scaleMid", "scaleEnd"],
+        "markup": ["Center", "tailIK_00"]
+      },
+      "tailIK_01_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "tailIK_01"]
+      },
+      "tailIK_02_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "tailIK_02"]
+      }
+    },
+    "joints": ["extra_00_M_JNT", "tail1_00_M_JNT", "tail2_00_M_JNT", "tail3_00_M_JNT", "tail4_00_M_JNT", "tail5_00_M_JNT"],
+    "constraints": {}
+  }
+}

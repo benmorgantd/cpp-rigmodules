@@ -1,0 +1,11 @@
+{
+  "description": "The pelvis control is the last in the stack and the only one that drives the joint and the spine, so moving it 2 along X moves the pelvis to (2, 1, 0) and the spine, which hangs from the pelvis socket, to (2, 2, 0) and (2, 3, 0) with no rotation",
+  "skeleton": "single_joint",
+  "template": "single_joint_spine",
+  "set": { "pelvis_00_M_CTRL.translateX": 2 },
+  "expect": {
+    "pelvis_00_M_JNT": { "translate": [2, 1, 0], "rotate": [0, 0, 0] },
+    "spine_00_M_JNT": { "translate": [2, 2, 0], "rotate": [0, 0, 0] },
+    "spine_01_M_JNT": { "translate": [2, 3, 0], "rotate": [0, 0, 0] }
+  }
+}

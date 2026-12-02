@@ -12,7 +12,7 @@ Run it with mayapy (set nothing else up: it loads a copy of the plugin and the p
 
 human    imports the asset's skeleton `--count` times, builds the asset's template on each, and keys every
          control on every frame through a cycle of load, mirror, flip and zero poses.
-complex  generates a 408 joint skeleton and a template with 103 constraints (Parent, Orient, Point, Swing and Twist), 16 push outs (D79), Aim modules,
+complex  generates a 414 joint skeleton and a template with 103 constraints (Parent, Orient, Point, Swing and Twist), 16 push outs (D79), Aim modules,
          TwoBoneIk limbs, split limbs (a TwoBoneIk and an anchored Ribbon, D80) and Ribbons, builds it `--count` times, and keys a -90 to 90 range of motion on every control's rotate X, Y
          and Z, plus the limbs' handles, poles, roll and settings (blend, stretch, soft, pin) through every branch.
 
@@ -63,7 +63,7 @@ ROM_AXES = ("rotateX", "rotateY", "rotateZ")
 # Aim sets (aim, target and up joints) and limbs (three limb joints) are listed apart. A limb's ik, pole and settings controls
 # and a ribbon's ik controls have no joint (D57): derived_controls() lists them.
 # 62 Center joints + 2 x 149 side joints = 360 joints (the 236 of the chains, aim sets and limbs, the 60 of the ribbons and the 64 of the split limbs),
-# plus the FkHierarchies' 48 (6 x 8) = 408 joints.
+# plus the FkHierarchies' 48 (6 x 8) and the SingleJoints' 6 (2 Center, 2 Left on both sides, each with a lead control that has no joint) = 414 joints.
 # 7 Center + 2 x 48 side constraints = 103 (the 48 include the 3 arm ribbons' Swing starts and Twist ends and the split limbs' 4 x 2 spaces).
 #
 # Every module type and constraint type the plugin has appears here many times. A new module or constraint
@@ -200,6 +200,18 @@ def hierarchy_specs():
         {"base": "hierB", "side": "Center", "at": ("spine", 3), "parent": ("spine", "index_3"), "offset": (0.0, 0.0, 0.5)},
         {"base": "hierC", "side": "Left", "at": ("clavicle", 0), "parent": ("clavicle", "end"), "offset": (0.3, 0.6, -0.4)},
         {"base": "hierD", "side": "Left", "at": ("clavicle", 0), "parent": ("clavicle", "end"), "offset": (0.3, 0.9, -0.8)},
+    ]
+
+
+def single_joint_specs():
+    """SingleJoint modules, each one joint and one lead control above it (the joint's control is last): two Center ones on the spine and
+    two Left ones, built on both sides, on the clavicle and the leg. `at`, `parent` and `offset` are as for a hierarchy. The lead has no
+    joint, so each is a derived control, named from `base` plus Lead."""
+    return [
+        {"base": "sjA", "side": "Center", "at": ("spine", 1), "parent": ("spine", "index_1"), "offset": (0.0, 0.0, 0.3)},
+        {"base": "sjB", "side": "Center", "at": ("spine", 3), "parent": ("spine", "index_3"), "offset": (0.0, 0.0, 0.3)},
+        {"base": "sjC", "side": "Left", "at": ("clavicle", 0), "parent": ("clavicle", "end"), "offset": (0.2, 0.3, 0.5)},
+        {"base": "sjD", "side": "Left", "at": ("leg", 1), "parent": ("leg", "index_1"), "offset": (0.2, 0.0, 0.3)},
     ]
 
 
@@ -401,6 +413,14 @@ def joint_layout():
                                "aim_next": False, "secondary": "yup"})
                 tree_positions.append(position)
                 tree_names.append(name)
+    for single in single_joint_specs():
+        at_base, at_index = single["at"]
+        for side in _sides(single):
+            at_side = side if spec_side[at_base] == "Left" else "Center"
+            joints.append({"name": joint_name(single["base"], 0, side), "parent": names[(at_base, at_side)][at_index],
+                           "position": _add(positions[(at_base, at_side)][at_index], _flip(single["offset"], side)), "side": side,
+                           "usage": usage_name(single["base"], 0), "chain": module_name(single["base"], side), "aim_next": False,
+                           "secondary": "yup"})
     return joints
 
 
@@ -444,6 +464,9 @@ def derived_controls():
                 fraction = i / (count - 1)
                 derived.append({"chain": module_name(ribbon["base"], side), "role": "ik%02d" % i,
                                 "position": _add(origin, (run[0] * fraction, run[1] * fraction, run[2] * fraction))})
+    for single in single_joint_specs():
+        for side in _sides(single):
+            derived.append({"chain": module_name(single["base"], side), "role": "lead", "position": positions[joint_name(single["base"], 0, side)]})
     return derived
 
 
@@ -621,6 +644,19 @@ def build_template(fk_style=False):
             "name": module_name(hierarchy["base"], side),
             "side": side,
             "moduleArgs": {"root": [side, usage_name(hierarchy["base"], 0)]},
+            "parentStructure": {"start": "%s.%s" % (module_name(parent_base, side_of[parent_base]), parent_socket)},
+        }
+        if side == "Left":
+            module["mirror"] = True
+        modules.append(module)
+    for single in single_joint_specs():
+        side = single["side"]
+        parent_base, parent_socket = single["parent"]
+        module = {
+            "moduleType": "SingleJoint",
+            "name": module_name(single["base"], side),
+            "side": side,
+            "moduleArgs": {"joint": [side, usage_name(single["base"], 0)], "leadControls": [single["base"] + "Lead"]},
             "parentStructure": {"start": "%s.%s" % (module_name(parent_base, side_of[parent_base]), parent_socket)},
         }
         if side == "Left":
@@ -961,7 +997,7 @@ def make_complex(args):
     template = build_template(args.fk_style)
     constraints = built_constraint_count(template)
     joints = joint_layout()
-    assert len(joints) == 408, len(joints)
+    assert len(joints) == 414, len(joints)
     assert constraints == 103, constraints
     assert built_collision_count(template) == 16, built_collision_count(template)
     template_file = os.path.join(out, "complex_template.json").replace("\\", "/")

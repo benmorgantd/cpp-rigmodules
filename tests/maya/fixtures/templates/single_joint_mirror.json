@@ -1,0 +1,8 @@
+{
+  "rigVersion": 1, "rigAuthor": "tests",
+  "rigTemplateName": "SingleJointMirror",
+  "rigModules": [
+    { "moduleType": "SingleJoint", "name": "hand_00_R_MOD", "shapeType": "Box", "side": "Right", "mirror": true,
+      "moduleArgs": { "joint": ["Right", "hand"], "leadControls": ["wrist"] } }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "description": "The extra control feeds the ribbon's ikStart, so lifting it 1 along Y lifts the first ik control from (0, 0, 0) to (0, 1, 0) and the first bind joint with it. The interior ik control at (4, 0, 0), the last at (8, 0, 0) and the last bind joint at (8, 0, 0) have no part in it and stay. Nothing turns",
+  "skeleton": "ribbon_bind_child",
+  "template": "ribbon_fk_ik_start",
+  "set": { "extra_00_M_CTRL.translateY": 1 },
+  "tolerance": 1e-3,
+  "expect": {
+    "tailIK_00_M_CTRL": { "translate": [0, 1, 0], "rotate": [0, 0, 0] },
+    "tailIK_01_M_CTRL": { "translate": [4, 0, 0], "rotate": [0, 0, 0] },
+    "tailIK_02_M_CTRL": { "translate": [8, 0, 0], "rotate": [0, 0, 0] },
+    "tail1_00_M_JNT": { "translate": [0, 1, 0] },
+    "tail5_00_M_JNT": { "translate": [8, 0, 0] }
+  }
+}

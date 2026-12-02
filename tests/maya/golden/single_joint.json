@@ -1,0 +1,56 @@
+{
+  "description": "Public names of a SingleJoint pelvis with a cog lead control, and the spine that hangs from it",
+  "template": "single_joint_spine",
+  "skeleton": "single_joint",
+  "interface": {
+    "modules": {
+      "layout_00_M_MOD": {
+        "type": "layoutModule",
+        "sockets": [["index_0"], ["index_1"], ["index_2", "end"]],
+        "childPlugs": []
+      },
+      "pelvis_00_M_MOD": {
+        "type": "singleJointModule",
+        "sockets": [["index_0", "start"], ["index_1", "end"]],
+        "childPlugs": ["start"]
+      },
+      "spine_00_M_MOD": {
+        "type": "fkChainModule",
+        "sockets": [["index_0", "start"], ["index_1", "end"]],
+        "childPlugs": ["start"]
+      }
+    },
+    "controls": {
+      "cog_00_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "cog"]
+      },
+      "layout_00_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "layout_0"]
+      },
+      "layout_01_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "layout_1"]
+      },
+      "layout_02_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "layout_2"]
+      },
+      "pelvis_00_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "pelvis"]
+      },
+      "spine_00_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "spine"]
+      },
+      "spine_01_M_CTRL": {
+        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "markup": ["Center", "spine_01"]
+      }
+    },
+    "joints": ["pelvis_00_M_JNT", "spine_00_M_JNT", "spine_01_M_JNT"],
+    "constraints": {}
+  }
+}

@@ -101,6 +101,7 @@ Constraints can also be declared in the template. [`RigTemplates/LayoutRig.json`
 | Layout | built in, named `layout_00_M_MOD` | none | `index_0` … `index_2`, `end` |
 | FkChain | `FkChain` | `start` | `index_<n>` per joint, plus `start` (first) and `end` (last) |
 | FkHierarchy | `FkHierarchy` | `start` | one per joint, named from its markup (`left_upperArm`), plus `start` (the root) |
+| SingleJoint | `SingleJoint` | `start` | `index_<n>` per control, plus `start` (first) and `end` (last, the joint's own) |
 | Aim | `Aim` | `aim`, `target`, `up` | `aim`, `target`, `up` |
 | TwoBoneIk | `TwoBoneIk` | `start`, `ik`, `pole`, optional `ikTarget` | `index_0`, `index_1`, `index_2` (with `start` and `end`), `ik`, `pole`, `settings` |
 | Ribbon | `Ribbon` | `start`, `end` | `index_0` to `index_<j-1>`, one per ik control (with `start` and `end`) |
@@ -168,7 +169,7 @@ All C++ is under `cpp/`, with the Visual Studio project. Inside it, source is sp
 | `cpp/` | `RigModules.vcxproj`, and the build output in `cpp/x64/` |
 | `cpp/core/` | Maya-free: template structs, loading, mirroring and validation, format version updates, joint and control markup schemas, control channels, the control shape library, and the file formats (shapes, skin weights, poses, keys, animation, joint clips), selection set layout, JSON and string helpers, shared name constants |
 | `cpp/maya/` | Plugin entry (`PluginMain.cpp`) and the registries every node and command is added to |
-| `cpp/maya/modules/` | Module nodes: Layout, FkChain, FkHierarchy, Aim, TwoBoneIk, Ribbon, ReverseFoot |
+| `cpp/maya/modules/` | Module nodes: Layout, FkChain, FkHierarchy, SingleJoint, Aim, TwoBoneIk, Ribbon, ReverseFoot |
 | `cpp/maya/contexts/` | Interactive tools (contexts): the skin weight brush |
 | `cpp/maya/commands/` | The Maya commands, one file per command or related set: building, constraints, joint markup, controls and shapes, poses, keys and animation files, restoring from joints, rig info, skin weights. The list is in [docs/commands.md](docs/commands.md) |
 | `cpp/maya/nodes/` | Other nodes: the rig root (it also runs the build), the constraint node, the control node |
