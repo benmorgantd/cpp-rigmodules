@@ -188,6 +188,19 @@ Built and tested through the full suite (1981 passed, 15 skipped); 23 new tests 
 - **Not covered:** a control driver reads what its module computes, and the check treats its `worldMatrix` as depending on every input of the module through `attributeAffects`. That is Maya's rule and the conservative one. Control drivers in a template are still not built, so the template validator does not check them yet.
 - **Cost:** one traversal per driver at creation and per call of the candidate query. Nothing runs at evaluation.
 
+### 9.5 Phase 4a built (2026-12-02): the slot override on FkChain and FkHierarchy
+
+A control with no child plug (a mid-chain FkChain control, any FkHierarchy control but the root) can take drivers with the same commands as a plug target.
+
+- **Where the math runs:** inside the module. A control's natural parent delta is known only in the module's loop, and a separate constraint node would read the module's output and feed it back: a cycle. So the module owns a `slotDrivers` compound array (`slotDriverSlot`, `Type`, `Matrix`, `Rest`, `Label`, `Weight`), one array for all its controls. `SlotOverrideSolve::apply` blends the drivers with `ConstraintBlend` and returns the natural delta when no weight is left. A driver at weight 0 is not evaluated.
+- **Names:** a slot target has no node, so its "constraint" is the control's name in `createRigConstraint`'s result, `ControlSpace.constraint`, `ConstraintReport.constraint` and `setRigConstraintWeights`. `-name` is refused. `setRigConstraintWeights` takes a control name only for a slot override, and still refuses a control whose constraint is a node.
+- **Dispatch:** a control with a named child plug uses the plug path, a control of a module that has `slotDrivers` and no child plug uses `SlotOverrideScene`.
+- **Loop check:** same-module drivers are refused ("A module cannot drive its own control"), which is the conservative reading of the dependency a driver would make on the module. The rest uses `DownstreamPlugs`, the traversal phase 3 used, now shared with `Constraints.cpp`.
+- **Inverse:** `poseRigFromJointPose` fills `ModuleInverseInput::slotDrivers` per frame and `solveChain` applies them. Socket drivers are followed. A control driver reads as no motion and adds a warning. A slot-driver module is ordered after the module it follows.
+- **Undo:** an add leaves empty array elements, which `undoIt` removes.
+- **Not built:** template slot constraints (needs a `targetControl` key in the template structs, the validator, mirroring and the build order), same-module drivers and the `core/` graph (4b), Aim, TwoBoneIk and ReverseFoot (4c onward).
+- **Tested:** `SlotOverride` and `SlotOverrideInverse` in `test_constraints.py`.
+
 ## 10. Decisions this reverses or amends
 
 No decision allows this yet. Signing it off records these:

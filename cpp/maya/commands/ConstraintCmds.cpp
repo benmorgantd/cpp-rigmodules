@@ -5,6 +5,7 @@
 #include "maya/nodes/Constraints.h"
 #include "maya/shared/RigModule.h"
 #include "maya/shared/RigTraversal.h"
+#include "maya/shared/SlotOverrideScene.h"
 #include "maya/shared/Utilities.h"
 
 #include <cstddef>
@@ -39,25 +40,33 @@ namespace
 			: RigConstraintNode::resolveSocket(driverId, rigNamespace, outDriver);
 	}
 
-	// The constraint on a control, by the control's name, for the commands that extend one.
-	MStatus readControlConstraint(const MArgDatabase& argData, const char* commandName, MObject& oOutControl, MObject& oOutConstraint)
+	// The constraint on a control, by the control's name, for the commands that extend one. A control with no child plug has none: its
+	// drivers are on its module, and outIsSlot is set with oOutConstraint left null.
+	MStatus readControlConstraint(const MArgDatabase& argData, const char* commandName, MObject& oOutControl, MObject& oOutConstraint, bool& outIsSlot)
 	{
 		MString controlName;
 		MStatus status = CommandUtils::readSingleObject(argData, commandName, "control name", controlName);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		status = RigTraversal::getRigControl(controlName, oOutControl);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
-		if (!RigConstraintNode::findControlConstraint(oOutControl, oOutConstraint))
+		outIsSlot = false;
+		if (RigConstraintNode::findControlConstraint(oOutControl, oOutConstraint))
 		{
-			MGlobal::displayError(controlName + " has no constraint. Make one with createRigConstraint.");
-			return MStatus::kFailure;
+			return MStatus::kSuccess;
 		}
-		return MStatus::kSuccess;
+		if (SlotOverrideScene::hasOverride(oOutControl))
+		{
+			outIsSlot = true;
+			return MStatus::kSuccess;
+		}
+		MGlobal::displayError(controlName + " has no constraint. Make one with createRigConstraint.");
+		return MStatus::kFailure;
 	}
 
 	// Fills everything createConstraint needs from the control and the flags. Resolves every driver socket
 	// before anything is queued, so a bad name leaves the scene untouched.
-	MStatus readConstraintBuildArgs(const MArgDatabase& argData, const MString& controlName, ConstraintBuildArgs& outArgs)
+	// A control with no child plug of its own is a slot target (outIsSlot): oModule and plugIndex (its slot) are set, and the name is not read.
+	MStatus readConstraintBuildArgs(const MArgDatabase& argData, const MString& controlName, ConstraintBuildArgs& outArgs, bool& outIsSlot)
 	{
 		MStatus status;
 		if (!DagUtils::getMObjectFromName(controlName, outArgs.oControl))
@@ -66,10 +75,14 @@ namespace
 			return MStatus::kFailure;
 		}
 
-		status = RigModuleNodeBase::resolveControlChildPlug(outArgs.oControl, outArgs.oModule, outArgs.plugIndex);
-		if (!status)
+		outIsSlot = SlotOverrideScene::findSlotTarget(outArgs.oControl, outArgs.oModule, outArgs.plugIndex);
+		if (!outIsSlot)
 		{
-			return status;   // helper already reported why the control has no child plug
+			status = RigModuleNodeBase::resolveControlChildPlug(outArgs.oControl, outArgs.oModule, outArgs.plugIndex);
+			if (!status)
+			{
+				return status;   // helper already reported why the control has no child plug
+			}
 		}
 
 		// Drivers are socket ids within the control's rig. From an absolute name this is ":rig", or "" for the root,
@@ -113,6 +126,16 @@ namespace
 				return status;   // helper already reported which driver failed
 			}
 			outArgs.drivers.push_back(driver);
+		}
+
+		if (outIsSlot)
+		{
+			if (argData.isFlagSet(kNameFlag))
+			{
+				MGlobal::displayError(MString(kNameFlag) + " does not apply to " + controlName + ": a control with no child plug has no constraint node to name.");
+				return MStatus::kFailure;
+			}
+			return MStatus::kSuccess;
 		}
 
 		// The default is the control's name with the constraint kind: arm_00_L_CTRL gives arm_00_L_CON.
@@ -211,10 +234,30 @@ MStatus CreateRigConstraintCmd::doIt(const MArgList& args)
 	}
 
 	ConstraintBuildArgs buildArgs;
-	status = readConstraintBuildArgs(argData, controlName, buildArgs);
+	bool isSlot = false;
+	status = readConstraintBuildArgs(argData, controlName, buildArgs, isSlot);
 	if (!status)
 	{
 		return status;
+	}
+
+	if (isSlot)
+	{
+		SlotOverrideBuildArgs slotArgs;
+		slotArgs.oControl = buildArgs.oControl;
+		slotArgs.type = buildArgs.type;
+		slotArgs.drivers = buildArgs.drivers;
+		fSlotModule = buildArgs.oModule;
+		fFirstElement = SlotOverrideScene::nextElementIndex(fSlotModule);
+		fElementCount = static_cast<unsigned int>(slotArgs.drivers.size());
+		status = SlotOverrideScene::create(slotArgs, fDagMod);
+		if (!status)
+		{
+			fSlotModule = MObject();
+			return status;   // create reports its own errors
+		}
+		setResult(MFnDependencyNode(buildArgs.oControl).name());
+		return MStatus::kSuccess;
 	}
 
 	MObject oConstraint;
@@ -234,9 +277,20 @@ MStatus CreateRigConstraintCmd::redoIt()
 	return fDagMod.doIt();
 }
 
+// Undoing the modifier takes the connections and the channels back, but the drivers' array elements, which making the connections created,
+// stay as empty drivers on a control with no child plug. Redo makes them again by connecting to them.
 MStatus CreateRigConstraintCmd::undoIt()
 {
-	return fDagMod.undoIt();
+	const MStatus status = fDagMod.undoIt();
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	if (!fSlotModule.isNull())
+	{
+		for (unsigned int i = 0; i < fElementCount; ++i)
+		{
+			SlotOverrideScene::removeEmptyElement(fSlotModule, fFirstElement + i);
+		}
+	}
+	return MStatus::kSuccess;
 }
 
 // ------------------------------------------------------------------
@@ -289,11 +343,18 @@ MStatus SetConstraintWeightsCmd::doIt(const MArgList& args)
 		return status;
 	}
 
-	MObject oConstraint;
-	if (!DagUtils::getMObjectFromName(constraintName, oConstraint)
-		|| MFnDependencyNode(oConstraint).typeId() != RigConstraintNode::id)
+	// A constraint node, or the control that has the drivers (the only name a control with no child plug has).
+	MObject oNode;
+	if (!DagUtils::getMObjectFromName(constraintName, oNode))
 	{
-		MGlobal::displayError(constraintName + " is not a rigConstraint node.");
+		MGlobal::displayError(constraintName + " is not a rigConstraint node or a rig control.");
+		return MStatus::kFailure;
+	}
+	const MTypeId nodeType = MFnDependencyNode(oNode).typeId();
+	const bool isControl = nodeType == RigControlNode::id;
+	if (nodeType != RigConstraintNode::id && !isControl)
+	{
+		MGlobal::displayError(constraintName + " is not a rigConstraint node or a rig control.");
 		return MStatus::kFailure;
 	}
 
@@ -305,7 +366,23 @@ MStatus SetConstraintWeightsCmd::doIt(const MArgList& args)
 		return MStatus::kFailure;
 	}
 
-	return RigConstraintNode::matchToWeights(oConstraint, weights, fDagMod);
+	if (isControl)
+	{
+		MObject oConstraint;
+		if (RigConstraintNode::findControlConstraint(oNode, oConstraint))
+		{
+			// A control whose constraint is a node is named by that node: only a slot override is named by its control.
+			MGlobal::displayError(constraintName + " is not a rigConstraint node. Name its constraint.");
+			return MStatus::kFailure;
+		}
+		if (!SlotOverrideScene::hasOverride(oNode))
+		{
+			MGlobal::displayError(constraintName + " has no constraint.");
+			return MStatus::kFailure;
+		}
+		return SlotOverrideScene::matchToWeights(oNode, weights, fDagMod);
+	}
+	return RigConstraintNode::matchToWeights(oNode, weights, fDagMod);
 }
 
 MStatus SetConstraintWeightsCmd::redoIt()
@@ -356,7 +433,8 @@ MStatus AddConstraintDriverCmd::doIt(const MArgList& args)
 
 	MObject oControl;
 	MObject oConstraint;
-	status = readControlConstraint(argData, aCommandString, oControl, oConstraint);
+	bool isSlot = false;
+	status = readControlConstraint(argData, aCommandString, oControl, oConstraint, isSlot);
 	if (!status)
 	{
 		return status;
@@ -390,6 +468,20 @@ MStatus AddConstraintDriverCmd::doIt(const MArgList& args)
 		return status;
 	}
 
+	fIsSlot = isSlot;
+	if (isSlot)
+	{
+		fConstraint = RigTraversal::getNodeModule(oControl);
+		fDriverIndex = SlotOverrideScene::nextElementIndex(fConstraint);
+		status = SlotOverrideScene::addDriver(oControl, driver, fDagMod);
+		if (!status)
+		{
+			return status;   // addDriver reports its own errors
+		}
+		setResult(MFnDependencyNode(oControl).name());
+		return MStatus::kSuccess;
+	}
+
 	fConstraint = oConstraint;
 	fDriverIndex = MPlug(oConstraint, RigConstraintNode::aDrivers).numElements();
 	status = RigConstraintNode::addDriver(oConstraint, driver, fDagMod);
@@ -412,6 +504,12 @@ MStatus AddConstraintDriverCmd::undoIt()
 {
 	MStatus status = fDagMod.undoIt();
 	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	if (fIsSlot)
+	{
+		SlotOverrideScene::removeEmptyElement(fConstraint, fDriverIndex);
+		return MStatus::kSuccess;
+	}
 
 	MDGModifier cleanup;
 	MPlug pElement = MPlug(fConstraint, RigConstraintNode::aDrivers).elementByLogicalIndex(fDriverIndex, &status);
@@ -456,10 +554,21 @@ MStatus RemoveConstraintDriverCmd::doIt(const MArgList& args)
 
 	MObject oControl;
 	MObject oConstraint;
-	status = readControlConstraint(argData, aCommandString, oControl, oConstraint);
+	bool isSlot = false;
+	status = readControlConstraint(argData, aCommandString, oControl, oConstraint, isSlot);
 	if (!status)
 	{
 		return status;
+	}
+
+	if (isSlot)
+	{
+		status = SlotOverrideScene::removeLastDriver(oControl, fDagMod);
+		if (status)
+		{
+			setResult(MFnDependencyNode(oControl).name());
+		}
+		return status;   // removeLastDriver reports its own errors
 	}
 
 	status = RigConstraintNode::removeLastDriver(oConstraint, fDagMod);

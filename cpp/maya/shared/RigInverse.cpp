@@ -61,6 +61,14 @@ namespace
 		int weightChannel = -1;   // index into that control's channels
 	};
 
+	// One driver given to a control with no child plug, read from its module's slotDrivers.
+	struct SlotDriverState
+	{
+		unsigned int slot = 0;
+		int type = 0;
+		ConstraintDriverState driver;
+	};
+
 	struct ConstraintState
 	{
 		int type = 0;
@@ -123,6 +131,7 @@ namespace
 		std::vector<int> clipJointOfSlot;                     // index into the clip's joints, -1 when the slot has no rig joint or the source lacks it
 		std::vector<std::string> missingJoints;               // the rig's joints the source lacks, as "[side, usage]"
 		std::vector<PlugState> plugs;                         // by slot
+		std::vector<SlotDriverState> slotDrivers;             // every driver of every control with no child plug, in element order
 		std::vector<MMatrix> socketWorld;                     // this frame's result
 		// A module that feeds a TwoBoneIk's ikTarget (a foot): that TwoBoneIk's index. The pre-pass runs this module first for its motion F
 		// (design/reverse-foot.md section 10).
@@ -265,6 +274,14 @@ namespace
 		void readPlugs(ModuleState& module, std::size_t slotCount, const std::map<std::string, int>& moduleByKey, const std::map<std::string, int>& controlByKey,
 			const std::map<std::pair<std::string, std::string>, int>& clipJointByMarkup);
 		void readPushOut(const MObject& oPushOut, const std::map<std::pair<std::string, std::string>, int>& clipJointByMarkup, PushOutState& outPushOut) const;
+		void readSlotDrivers(ModuleState& module, const std::map<std::string, int>& moduleByKey, const std::map<std::string, int>& controlByKey);
+		// The weight in the scene, and the control channel that carries it when it is on one: a weight on a control's channel is the
+		// sidecar's to give. The channel is found by the attribute's name.
+		void readDriverWeight(const MPlug& pWeight, const std::map<std::string, int>& controlByKey, ConstraintDriverState& driver) const;
+		// A driver's weight this frame: the sidecar's value for its channel when it has one, the scene's otherwise (as for a constraint).
+		static double weightOf(const ConstraintDriverState& driver, const std::vector<std::vector<char>>& written, const std::vector<std::vector<double>>& values);
+		std::vector<SlotDriverInput> slotDriverInputs(const ModuleState& module, const std::vector<std::vector<char>>& written,
+			const std::vector<std::vector<double>>& values) const;
 		MStatus sortModules();
 		MMatrix socketMotion(const SocketRef& socket, const MMatrix& mRest) const;
 		MMatrix constraintDelta(const ConstraintState& constraint, const std::vector<std::vector<char>>& written, const std::vector<std::vector<double>>& values) const;
@@ -431,6 +448,91 @@ namespace
 		}
 	}
 
+	void Solver::readDriverWeight(const MPlug& pWeight, const std::map<std::string, int>& controlByKey, ConstraintDriverState& driver) const
+	{
+		driver.weight = pWeight.asDouble();
+		const MPlug pChannel = pWeight.source();
+		if (pChannel.isNull())
+		{
+			return;
+		}
+		const auto itControl = controlByKey.find(nodeKey(pChannel.node()));
+		if (itControl == controlByKey.end())
+		{
+			return;
+		}
+		driver.hostControl = itControl->second;
+		const std::string channelName = MFnAttribute(pChannel.attribute()).name().asChar();
+		const std::vector<RigPoseScene::Channel>& channels = fControls[driver.hostControl].channels;
+		for (std::size_t c = 0; c < channels.size(); ++c)
+		{
+			if (channels[c].info.name == channelName)
+			{
+				driver.weightChannel = static_cast<int>(c);
+			}
+		}
+	}
+
+	// The drivers of the controls with no child plug. Like a constraint's, a driver is read through its module's socket, and a control
+	// driver reads as no motion.
+	void Solver::readSlotDrivers(ModuleState& module, const std::map<std::string, int>& moduleByKey, const std::map<std::string, int>& controlByKey)
+	{
+		const MFnDependencyNode fnModule(module.oModule);
+		MStatus status;
+		const MPlug pDrivers = fnModule.findPlug(RigAttr::SlotDrivers, false, &status);
+		if (!status)
+		{
+			return;
+		}
+		MObject oSlot = fnModule.attribute(SlotDriverAttr::Slot);
+		MObject oType = fnModule.attribute(SlotDriverAttr::Type);
+		MObject oMatrix = fnModule.attribute(SlotDriverAttr::Matrix);
+		MObject oRest = fnModule.attribute(SlotDriverAttr::Rest);
+		MObject oWeight = fnModule.attribute(SlotDriverAttr::Weight);
+		for (unsigned int e = 0; e < pDrivers.numElements(); ++e)
+		{
+			const MPlug pElement = pDrivers.elementByPhysicalIndex(e);
+			SlotDriverState state;
+			state.slot = static_cast<unsigned int>(std::max(0, pElement.child(oSlot).asInt()));
+			state.type = pElement.child(oType).asShort();
+			state.driver.socket = readSocketSource(pElement.child(oMatrix), moduleByKey);
+			state.driver.mRest = DagUtils::getMatrixFromPlug(pElement.child(oRest));
+			readDriverWeight(pElement.child(oWeight), controlByKey, state.driver);
+			if (state.driver.socket.module < 0 && state.driver.weight > 0.0)
+			{
+				fWarnings.insert("The control at slot " + std::to_string(state.slot) + " of " + module.name
+					+ " has a control as a driver, which the inverse does not follow: that part of the pose may not be reproduced.");
+			}
+			module.slotDrivers.push_back(state);
+		}
+	}
+
+	double Solver::weightOf(const ConstraintDriverState& driver, const std::vector<std::vector<char>>& written, const std::vector<std::vector<double>>& values)
+	{
+		double weight = driver.weight;
+		if (driver.hostControl >= 0 && driver.weightChannel >= 0 && written[driver.hostControl][driver.weightChannel])
+		{
+			weight = values[driver.hostControl][driver.weightChannel];
+		}
+		return std::clamp(weight, 0.0, 1.0);
+	}
+
+	std::vector<SlotDriverInput> Solver::slotDriverInputs(const ModuleState& module, const std::vector<std::vector<char>>& written,
+		const std::vector<std::vector<double>>& values) const
+	{
+		std::vector<SlotDriverInput> inputs;
+		for (const SlotDriverState& state : module.slotDrivers)
+		{
+			SlotDriverInput input;
+			input.slot = state.slot;
+			input.type = state.type;
+			input.weight = weightOf(state.driver, written, values);
+			input.mMotion = input.weight > 0.0 ? socketMotion(state.driver.socket, state.driver.mRest) : MMatrix::identity;
+			inputs.push_back(input);
+		}
+		return inputs;
+	}
+
 	void Solver::readPlugs(ModuleState& module, std::size_t slotCount, const std::map<std::string, int>& moduleByKey, const std::map<std::string, int>& controlByKey,
 		const std::map<std::pair<std::string, std::string>, int>& clipJointByMarkup)
 	{
@@ -499,28 +601,7 @@ namespace
 				driver.socket = readSocketSource(pDriver.child(RigConstraintNode::aDriverMatrix), moduleByKey);
 				driver.mRest = DagUtils::getMatrixFromPlug(pDriver.child(RigConstraintNode::aDriverRest));
 
-				const MPlug pWeight = pDriver.child(RigConstraintNode::aDriverWeight);
-				driver.weight = pWeight.asDouble();
-
-				// A weight on a control's channel is the sidecar's to give. The channel is found by the attribute's name.
-				const MPlug pChannel = pWeight.source();
-				if (!pChannel.isNull())
-				{
-					const auto itControl = controlByKey.find(nodeKey(pChannel.node()));
-					if (itControl != controlByKey.end())
-					{
-						driver.hostControl = itControl->second;
-						const std::string channelName = MFnAttribute(pChannel.attribute()).name().asChar();
-						const std::vector<RigPoseScene::Channel>& channels = fControls[driver.hostControl].channels;
-						for (std::size_t c = 0; c < channels.size(); ++c)
-						{
-							if (channels[c].info.name == channelName)
-							{
-								driver.weightChannel = static_cast<int>(c);
-							}
-						}
-					}
-				}
+				readDriverWeight(pDriver.child(RigConstraintNode::aDriverWeight), controlByKey, driver);
 
 				// The inverse reads a driver through its module's socket. A control's motion is not known until its own module is
 				// solved, so a control driver with weight reads as no motion, and the solve says so.
@@ -575,6 +656,10 @@ namespace
 						dependencies[m].insert(driver.second.socket.module);
 					}
 				}
+			}
+			for (const SlotDriverState& state : fModules[m].slotDrivers)
+			{
+				dependencies[m].insert(state.driver.socket.module);
 			}
 			dependencies[m].erase(-1);
 			dependencies[m].erase(static_cast<int>(m));
@@ -789,6 +874,7 @@ namespace
 			status = readJoints(module, slotCount, clipJointByMarkup);
 			CHECK_MSTATUS_AND_RETURN_IT(status);
 			readPlugs(module, slotCount, moduleByKey, controlByKey, clipJointByMarkup);
+			readSlotDrivers(module, moduleByKey, controlByKey);
 			module.socketWorld.assign(slotCount, MMatrix::identity);
 
 			if (!module.missingJoints.empty())
@@ -858,6 +944,10 @@ namespace
 		input.jointWorld.resize(slotCount);
 		input.parentDelta.assign(slotCount, MMatrix::identity);
 		input.fallbackLocal.assign(slotCount, MMatrix::identity);
+		if (withParents)
+		{
+			input.slotDrivers = slotDriverInputs(module, written, values);
+		}
 		for (std::size_t slot = 0; slot < slotCount; ++slot)
 		{
 			if (module.clipJointOfSlot[slot] >= 0)

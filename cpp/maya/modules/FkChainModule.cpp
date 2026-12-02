@@ -46,6 +46,7 @@ MStatus FkChainModuleNode::initialize()
 	// AFFECTS RELATIONSHIPS
 	// Every control/child-plug input affects control OPM, joint OPM and socket matrix outputs.
 	declareStandardAffects();
+	CHECK_MSTATUS_AND_RETURN_IT(initializeSlotOverride({ aControlOPM, aJointOPM, aOutputSocketMatrix }));
 
 	return MStatus::kSuccess;
 }

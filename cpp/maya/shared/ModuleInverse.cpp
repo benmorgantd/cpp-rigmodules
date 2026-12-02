@@ -25,6 +25,10 @@ ModuleInverseResult ModuleInverse::solveChain(const ModuleInverseContext& contex
 			const int parent = context.parentIndex[i];
 			mParentDelta = parent < 0 ? mRootDelta : motion[static_cast<std::size_t>(parent)];
 		}
+		if (!input.slotDrivers.empty())
+		{
+			mParentDelta = SlotOverrideSolve::apply(input.slotDrivers, static_cast<unsigned int>(i), mRestWorld, mParentDelta);
+		}
 
 		MMatrix mLocal = input.fallbackLocal[i];
 		const bool slotHasJoint = useJoints && i >= firstJointSlot;

@@ -223,6 +223,8 @@
     <ClCompile Include="maya\shared\ControlShapeScene.cpp" />
     <ClCompile Include="maya\shared\ControlSpaceScene.cpp" />
     <ClCompile Include="maya\shared\DisplayLayerScene.cpp" />
+    <ClCompile Include="maya\shared\SlotOverrideScene.cpp" />
+    <ClCompile Include="maya\shared\SlotOverrideSolve.cpp" />
     <ClCompile Include="maya\shared\JointMarkupScene.cpp" />
     <ClCompile Include="maya\shared\ModuleInverse.cpp" />
     <ClCompile Include="maya\shared\RigKeyScene.cpp" />
@@ -354,6 +356,8 @@
     <ClInclude Include="maya\shared\ControlShapeScene.h" />
     <ClInclude Include="maya\shared\ControlSpaceScene.h" />
     <ClInclude Include="maya\shared\DisplayLayerScene.h" />
+    <ClInclude Include="maya\shared\SlotOverrideScene.h" />
+    <ClInclude Include="maya\shared\SlotOverrideSolve.h" />
     <ClInclude Include="maya\shared\JointMarkupScene.h" />
     <ClInclude Include="maya\shared\ModuleInverse.h" />
     <ClInclude Include="maya\shared\RigKeyScene.h" />

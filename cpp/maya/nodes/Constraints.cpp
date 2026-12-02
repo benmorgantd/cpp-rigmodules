@@ -6,6 +6,7 @@
 #include "maya/nodes/RigControlNode.h"
 #include "maya/shared/RigPoseScene.h"
 #include "maya/shared/RigTraversal.h"
+#include "maya/shared/SlotOverrideScene.h"
 #include "maya/shared/Utilities.h"
 
 #include <algorithm>
@@ -493,54 +494,53 @@ namespace
 // ------------------------------------------------------------------
 namespace
 {
-	// A node (its handle's hash) and the name of one of its attributes. A socket array's elements all share their attribute, which
-	// is as fine as the question needs: a module's outputs in one array all read the same inputs.
-	using DependencyKey = std::pair<unsigned int, std::string>;
-
-	DependencyKey keyOf(const MPlug& plug)
+	std::pair<unsigned int, std::string> keyOf(const MPlug& plug)
 	{
 		return { MObjectHandle(plug.node()).hashCode(), MFnAttribute(plug.attribute()).name().asChar() };
 	}
+}
 
-	// Every attribute downstream of the plug, found by Maya's own graph through attributeAffects, so a socket kept on an array of its
-	// own because it does not depend on an input is not in it. The traversal lists the plugs that are connected on downstream (another
-	// module's child plug, a control's offsetParentMatrix), not the outputs behind them, so each one adds the attributes it affects on
-	// its own node: a module's sockets, a control's worldMatrix.
-	std::set<DependencyKey> collectDownstream(const MPlug& pStart)
+// The traversal lists the plugs that are connected on downstream (another module's child plug, a control's offsetParentMatrix), not the
+// outputs behind them, so each one adds the attributes it affects on its own node: a module's sockets, a control's worldMatrix.
+void DownstreamPlugs::add(const MPlug& pStart)
+{
+	MStatus status;
+	MPlug pRoot = pStart;
+	fKeys.insert(keyOf(pRoot));
+	MItDependencyGraph itGraph(pRoot, MFn::kInvalid, MItDependencyGraph::kDownstream, MItDependencyGraph::kDepthFirst,
+		MItDependencyGraph::kPlugLevel, &status);
+	for (; status && !itGraph.isDone(); itGraph.next())
 	{
-		std::set<DependencyKey> keys;
-		MStatus status;
-		MPlug pRoot = pStart;
-		MItDependencyGraph itGraph(pRoot, MFn::kInvalid, MItDependencyGraph::kDownstream, MItDependencyGraph::kDepthFirst,
-			MItDependencyGraph::kPlugLevel, &status);
-		for (; status && !itGraph.isDone(); itGraph.next())
+		const MPlug pReached = itGraph.thisPlug();
+		if (pReached.isNull() || pReached.attribute().isNull())
 		{
-			const MPlug pReached = itGraph.thisPlug();
-			if (pReached.isNull() || pReached.attribute().isNull())
-			{
-				continue;   // the traversal's own start, a node with no plug
-			}
-			keys.insert(keyOf(pReached));
+			continue;   // the traversal's own start, a node with no plug
+		}
+		fKeys.insert(keyOf(pReached));
 
-			MObject oNode = pReached.node();
-			MObjectArray oAffected;
-			if (MFnDependencyNode(oNode).getAffectedAttributes(pReached.attribute(), oAffected))
+		MObject oNode = pReached.node();
+		MObjectArray oAffected;
+		if (MFnDependencyNode(oNode).getAffectedAttributes(pReached.attribute(), oAffected))
+		{
+			const unsigned int hash = MObjectHandle(oNode).hashCode();
+			for (unsigned int a = 0; a < oAffected.length(); ++a)
 			{
-				const unsigned int hash = MObjectHandle(oNode).hashCode();
-				for (unsigned int a = 0; a < oAffected.length(); ++a)
-				{
-					keys.insert({ hash, MFnAttribute(oAffected[a]).name().asChar() });
-				}
+				fKeys.insert({ hash, MFnAttribute(oAffected[a]).name().asChar() });
 			}
 		}
-		return keys;
 	}
+}
+
+bool DownstreamPlugs::contains(const MPlug& plug) const
+{
+	return !plug.isNull() && fKeys.count(keyOf(plug)) > 0;
 }
 
 bool RigConstraintNode::wouldLoop(const ConstraintDriverInfo& driver, const MPlug& pChildPlugParentMatrix, std::string& outReason)
 {
-	const MPlug pDriver = getDriverMatrixPlug(driver);
-	if (pDriver.isNull() || collectDownstream(pChildPlugParentMatrix).count(keyOf(pDriver)) == 0)
+	DownstreamPlugs downstream;
+	downstream.add(pChildPlugParentMatrix);
+	if (!downstream.contains(getDriverMatrixPlug(driver)))
 	{
 		return false;
 	}
@@ -554,13 +554,30 @@ MStatus RigConstraintNode::getCandidates(const MObject& oControl, std::vector<Co
 
 	MObject oModule;
 	unsigned int plugIndex = 0;
-	MStatus status = RigModuleNodeBase::resolveControlChildPlug(oControl, oModule, plugIndex);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	MPlug pParentMatrix;
-	MPlug pParentRest;
-	status = RigModuleNodeBase::getChildPlugMatrixPlugs(oModule, plugIndex, pParentMatrix, pParentRest);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
+	DownstreamPlugs downstream;
+	if (SlotOverrideScene::findSlotTarget(oControl, oModule, plugIndex))
+	{
+		// A control with no child plug of its own: what its module's outputs feed would make a loop.
+		downstream = SlotOverrideScene::downstreamOfModule(oModule);
+	}
+	else
+	{
+		MStatus status = RigModuleNodeBase::resolveControlChildPlug(oControl, oModule, plugIndex);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		MPlug pParentMatrix;
+		MPlug pParentRest;
+		status = RigModuleNodeBase::getChildPlugMatrixPlugs(oModule, plugIndex, pParentMatrix, pParentRest);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
 
+		// Anything downstream of the plug would make a loop.
+		downstream.add(pParentMatrix);
+	}
+	return listCandidates(oControl, oModule, downstream, outCandidates);
+}
+
+MStatus RigConstraintNode::listCandidates(const MObject& oControl, const MObject& oModule, const DownstreamPlugs& downstream, std::vector<ConstraintCandidate>& outCandidates)
+{
+	MStatus status;
 	const MObject oRigRoot = RigTraversal::findModuleRigRoot(oModule);
 	if (oRigRoot.isNull())
 	{
@@ -568,9 +585,7 @@ MStatus RigConstraintNode::getCandidates(const MObject& oControl, std::vector<Co
 		return MStatus::kFailure;
 	}
 
-	// Anything downstream of the plug would make a loop, and so would anything on the control's own module.
-	const std::set<DependencyKey> downstream = collectDownstream(pParentMatrix);
-
+	// Anything on the control's own module would make a loop too.
 	MObjectArray oModules;
 	status = RigTraversal::getRigModules(oRigRoot, oModules);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -597,7 +612,7 @@ MStatus RigConstraintNode::getCandidates(const MObject& oControl, std::vector<Co
 				return MStatus::kFailure;
 			}
 			const MPlug pSocket = RigModuleNodeBase::getSocketMatrixPlug(oModules[m], pElement.logicalIndex());
-			if (pSocket.isNull() || downstream.count(keyOf(pSocket)) > 0)
+			if (pSocket.isNull() || downstream.contains(pSocket))
 			{
 				continue;
 			}
@@ -618,7 +633,7 @@ MStatus RigConstraintNode::getCandidates(const MObject& oControl, std::vector<Co
 			continue;
 		}
 		const MPlug pWorld = MFnDependencyNode(oControls[c]).findPlug("worldMatrix", false).elementByLogicalIndex(0);
-		if (downstream.count(keyOf(pWorld)) == 0)
+		if (!downstream.contains(pWorld))
 		{
 			outCandidates.push_back({ MNamespace::stripNamespaceFromName(MFnDependencyNode(oControls[c]).name()).asChar(), true });
 		}
@@ -1316,4 +1331,7 @@ void RigConstraintNode::getRigConstraints(const MObject& oRigRoot, std::vector<C
 			outReports.push_back(report);
 		}
 	}
+
+	// Then the drivers given to a control with no child plug, which have no node.
+	SlotOverrideScene::getRigReports(oRigRoot, outReports);
 }

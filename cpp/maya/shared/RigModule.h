@@ -8,6 +8,7 @@
 #include "maya/nodes/RigControlNode.h"
 #include "maya/shared/JointMarkupScene.h"
 #include "maya/shared/ModuleInverse.h"
+#include "maya/shared/SlotOverrideSolve.h"
 #include "maya/shared/Utilities.h"
 
 #include <functional>
@@ -248,6 +249,8 @@ public:
 		MObject& oOutModule, RigModuleSocketInfo& outInfo, std::string& outError);
 	// Control -> owning module and index, requiring that index to be a named child plug.
 	static MStatus resolveControlChildPlug(const MObject& oControl, MObject& oOutModule, unsigned int& outPlugIndex);
+	// Whether the module's control at this index is a named child plug (resolveControlChildPlug's test, silent).
+	static bool hasChildPlug(const MObject& oModule, unsigned int plugIndex);
 };
 
 template <typename TArgs>
@@ -354,8 +357,14 @@ public:
 	inline static MObject aOutputSocketMatrix;
 	inline static MObject aSocketNames;
 
+	// The drivers of the controls that take one without a child plug. Null in a module that did not call initializeSlotOverride.
+	inline static SlotOverrideAttrs aSlotOverride;
+
 	// Calls the layer below, then adds this layer's attributes.
 	static MStatus initializeSharedAttributes();
+	// For a module whose solve applies slot drivers (solveFkChain does): adds slotDrivers and makes every part of it affect the given outputs.
+	// Call after the module's other attributes.
+	static MStatus initializeSlotOverride(std::initializer_list<MObject> outputs);
 	static MStatus connectSocketMatrixToChildPlug(
 		const MObject& oChildModule,
 		unsigned int childPlugIndex,
@@ -524,6 +533,23 @@ MStatus RigModuleWithControlsNode<Derived>::initializeSharedAttributes()
 }
 
 template <typename Derived>
+MStatus RigModuleWithControlsNode<Derived>::initializeSlotOverride(std::initializer_list<MObject> outputs)
+{
+	MStatus status = SlotOverrideSolve::createAttributes(aSlotOverride);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(Base::addAttribute(aSlotOverride.drivers));
+
+	for (const MObject& oInput : { aSlotOverride.slot, aSlotOverride.type, aSlotOverride.matrix, aSlotOverride.rest, aSlotOverride.weight })
+	{
+		for (const MObject& oOutput : outputs)
+		{
+			CHECK_MSTATUS_AND_RETURN_IT(MPxNode::attributeAffects(oInput, oOutput));
+		}
+	}
+	return MStatus::kSuccess;
+}
+
+template <typename Derived>
 MStatus RigModuleWithControlsNode<Derived>::connectSocketMatrixToChildPlug(
 	const MObject& oChildModule,
 	unsigned int childPlugIndex,
@@ -567,6 +593,11 @@ MStatus RigModuleWithControlsNode<Derived>::solveFkChain(
 
 	const unsigned int elementCount = hControlInputData.elementCount();
 
+	// Empty unless a control was given a driver of its own.
+	std::vector<SlotDriverInput> slotDrivers;
+	status = SlotOverrideSolve::read(data, aSlotOverride, slotDrivers);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
 	for (unsigned int i = 0; i < elementCount; ++i)
 	{
 		MMatrix mControlLocal = MMatrix::identity;
@@ -574,6 +605,10 @@ MStatus RigModuleWithControlsNode<Derived>::solveFkChain(
 		status = readControlInput(hControlInputData, i, mControlLocal, mControlRestWorld);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 
+		if (!slotDrivers.empty())
+		{
+			mParentDelta = SlotOverrideSolve::apply(slotDrivers, i, mControlRestWorld, mParentDelta);
+		}
 		const ControlSolveStep step = RigModuleNodeBase::solveControlStep(mControlLocal, mControlRestWorld, mParentDelta);
 
 		RigModuleNodeBase::writeOutputMatrix(hControlOPM, i, step.mOPM);

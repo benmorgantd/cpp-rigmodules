@@ -15,6 +15,9 @@
 //   weight is a keyable channel on the control, space_<label>; with one it stays on the node.
 //   type is Parent (the default), Orient, Point, Swing or Twist.
 //   Driver modules and an unqualified name resolve in the control's namespace.
+//   A control with no child plug of its own (a mid-chain FkChain control, or any FkHierarchy control but the root) takes the drivers on
+//   its module instead. That has no constraint node: the result, and the "constraint" of getRigConstraints, is the control's name, and
+//   -name does not apply. A driver on the control's own module is refused.
 class CreateRigConstraintCmd : public MPxCommand
 {
 public:
@@ -32,6 +35,9 @@ public:
 
 private:
 	MDagModifier fDagMod;
+	MObject fSlotModule;                  // a slot target: the module that got the driver elements, which undo empties
+	unsigned int fFirstElement = 0;
+	unsigned int fElementCount = 0;
 };
 
 // cmds.addRigConstraintDriver("rigControl", driver="module.socket" or "otherControl", label="Chest", weight=0.0)
@@ -52,8 +58,9 @@ public:
 
 private:
 	MDagModifier fDagMod;
-	MObject fConstraint;                  // the constraint that got the driver
+	MObject fConstraint;                  // the constraint that got the driver, or for a control with no child plug the module that did
 	unsigned int fDriverIndex = 0;        // the new driver's index, which undo removes
+	bool fIsSlot = false;
 };
 
 // cmds.removeRigConstraintDriver("rigControl")

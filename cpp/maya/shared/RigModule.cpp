@@ -558,6 +558,11 @@ MStatus RigModuleNodeBase::resolveChildPlug(const MObject& oModule, const MStrin
 	return MStatus::kSuccess;
 }
 
+bool RigModuleNodeBase::hasChildPlug(const MObject& oModule, unsigned int plugIndex)
+{
+	return getChildPlugNameAt(oModule, plugIndex).length() > 0;
+}
+
 MStatus RigModuleNodeBase::resolveControlChildPlug(const MObject& oControl, MObject& oOutModule, unsigned int& outPlugIndex)
 {
 	MStatus status;

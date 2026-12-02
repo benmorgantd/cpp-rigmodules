@@ -25,6 +25,7 @@ import rigmodules.constraint
 import rigmodules.query
 from rigtest import fixtures
 from rigtest.case import RigTestCase, rig_name
+from rigtest.jointclips import SolveTestCase
 
 
 # up_00_R_CTRL drives aim_01_R_MOD.up. Its drivers must not depend on aim_1, or the constraint would form a cycle.
@@ -869,6 +870,170 @@ class Candidates(ConstraintTestCase):
         cmds.undoInfo(state=True, infinity=True)
         cmds.getRigConstraintCandidates(CONTROL)
         self.assertNotIn("getRigConstraintCandidates", cmds.undoInfo(query=True, undoName=True) or "")
+
+
+# fkchain_01_M's middle control. It has no child plug, so a constraint on it is drivers on its module (a slot override).
+# The drivers are Layout's, which sits above the chain: the chain's own controls, and the Aim and the second chain below it, would loop.
+MID = rig_name("fkchain2_00_M_CTRL")
+MID_ROOT = rig_name("fkchain1_00_M_CTRL")
+SLOT_DRIVER = rig_name("layout_02_M_CTRL")
+
+
+class SlotOverride(ConstraintTestCase):
+    """createRigConstraint and the commands that extend it on a control with no child plug: the drivers sit on the control's module,
+    the weights are the same space_<label> channels, and a control keeps its world matrix as its weights change."""
+
+    ONE = [SLOT_DRIVER]
+    BLEND = ["layout_00_M_MOD.end", SLOT_DRIVER]
+
+    def channels(self):
+        return sorted(a for a in cmds.listAttr(MID, userDefined=True) or [] if a.startswith("space_"))
+
+    def space(self):
+        return json.loads(cmds.getRigControlSpace(MID))
+
+    def mine(self):
+        short = MID.rpartition(":")[2]
+        found = [c for c in json.loads(cmds.getRigConstraints(rigmodules.query.get_rig_info(MID).rig_root))["constraints"] if c["constraint"].rpartition(":")[2] == short]
+        return found[0] if found else None
+
+    def test_the_result_is_the_controls_name(self):
+        self.assertEqual(cmds.createRigConstraint(MID, driver=self.ONE).rpartition(":")[2], MID.rpartition(":")[2])
+
+    def test_a_control_that_is_not_a_plug_takes_no_name(self):
+        self.assertMayaError(lambda: cmds.createRigConstraint(MID, driver=self.ONE, name="x_00_M_CON"), "no constraint node to name")
+
+    def test_two_drivers_make_weight_channels_and_a_space(self):
+        cmds.createRigConstraint(MID, driver=self.BLEND, label=["World", "Chain"], weight=[0.2, 0.5])
+        self.assertEqual(self.channels(), ["space_Chain", "space_World"])
+        self.assertEqual(self.space()["labels"], ["World", "Chain"])
+        self.assertEqual(self.space()["weights"], [0.2, 0.5])
+        self.assertEqual(self.space()["constraint"].rpartition(":")[2], MID.rpartition(":")[2])
+
+    def test_one_driver_keeps_its_weight_on_the_module(self):
+        cmds.createRigConstraint(MID, driver=self.ONE)
+        self.assertEqual(self.channels(), [])
+        self.assertEqual(cmds.getRigControlSpace(MID), "")
+        self.assertEqual([d["weight"] for d in self.mine()["drivers"]], [1.0])
+
+    def test_it_is_reported_by_getRigConstraints(self):
+        cmds.createRigConstraint(MID, driver=self.BLEND, label=["World", "Chain"], weight=[0.2, 0.5], type="Orient")
+        report = self.mine()
+        self.assertEqual(report["type"], "Orient")
+        self.assertEqual([d["label"] for d in report["drivers"]], ["World", "Chain"])
+        self.assertEqual([d["kind"] for d in report["drivers"]], ["socket", "control"])
+
+    def test_the_control_keeps_its_world_matrix_at_rest(self):
+        before = world_matrix(MID)
+        cmds.createRigConstraint(MID, driver=self.BLEND, label=["World", "Chain"], weight=[0.2, 0.5])
+        self.assertWorldMatrix(MID, before, "moved when the drivers were made")
+
+    def test_the_control_keeps_its_world_matrix_when_posed(self):
+        cmds.setAttr(MID_ROOT + ".rotateZ", 30)
+        cmds.setAttr(SLOT_DRIVER + ".rotateZ", 50)
+        before = world_matrix(MID)
+        cmds.createRigConstraint(MID, driver=self.BLEND, label=["World", "Chain"], weight=[0.2, 0.5])
+        self.assertWorldMatrix(MID, before, "moved when the drivers were made")
+
+    def test_a_full_weight_parent_driver_makes_the_control_follow_it(self):
+        rest = world_matrix(MID)
+        driver_rest = world_matrix(SLOT_DRIVER)
+        cmds.createRigConstraint(MID, driver=self.ONE)
+        cmds.setAttr(SLOT_DRIVER + ".rotateZ", 45)
+        cmds.setAttr(SLOT_DRIVER + ".translateY", 1.5)
+        self.assertWorldMatrix(MID, rest * driver_rest.inverse() * world_matrix(SLOT_DRIVER), "does not follow its driver")
+
+    def test_a_switch_and_a_blend_do_not_move_the_control(self):
+        cmds.createRigConstraint(MID, driver=self.BLEND, label=["World", "Chain"], weight=[1.0, 0.0])
+        cmds.setAttr(SLOT_DRIVER + ".rotateZ", 40)
+        before = world_matrix(MID)
+        cmds.setRigControlSpace(MID, label="Chain")
+        self.assertEqual(self.space()["weights"], [0.0, 1.0])
+        self.assertWorldMatrix(MID, before, "moved on a switch")
+        cmds.setRigConstraintWeights(MID, weight=[0.3, 0.6])
+        self.assertEqual(self.space()["weights"], [0.3, 0.6])
+        self.assertWorldMatrix(MID, before, "moved on a blend")
+
+    def test_a_driver_can_be_added_and_removed(self):
+        cmds.createRigConstraint(MID, driver=["layout_00_M_MOD.end"], label=["World"], weight=[0.5])
+        self.assertEqual(self.channels(), [])
+        cmds.setAttr(SLOT_DRIVER + ".rotateZ", 40)
+        before = world_matrix(MID)
+        cmds.addRigConstraintDriver(MID, driver=SLOT_DRIVER, label="Chain", weight=0.25)
+        self.assertEqual(self.channels(), ["space_Chain", "space_World"])
+        self.assertEqual(self.space()["weights"], [0.5, 0.25])
+        self.assertWorldMatrix(MID, before, "moved when a driver joined")
+        cmds.removeRigConstraintDriver(MID)
+        self.assertEqual(self.channels(), [])
+        self.assertEqual([d["weight"] for d in self.mine()["drivers"]], [0.5])
+        self.assertWorldMatrix(MID, before, "moved when a driver left")
+
+    def test_undo_and_redo(self):
+        cmds.createRigConstraint(MID, driver=self.BLEND, label=["World", "Chain"])
+        cmds.undo()
+        self.assertIsNone(self.mine())
+        self.assertEqual(self.channels(), [])
+        cmds.redo()
+        self.assertEqual([d["label"] for d in self.mine()["drivers"]], ["World", "Chain"])
+        cmds.addRigConstraintDriver(MID, driver=rig_name("layout_00_M_CTRL"), label="Arm")
+        cmds.undo()
+        self.assertEqual(len(self.mine()["drivers"]), 2)
+        cmds.redo()
+        self.assertEqual(len(self.mine()["drivers"]), 3)
+        cmds.removeRigConstraintDriver(MID)
+        cmds.undo()
+        self.assertEqual(len(self.mine()["drivers"]), 3)
+
+    def test_it_is_refused_for(self):
+        for bad, message in (
+            (dict(driver=["fkchain_01_M_MOD.end"]), "own control"),
+            (dict(driver=[MID_ROOT]), "own control"),
+            (dict(driver=self.ONE, weight=[1.5]), "between 0 and 1"),
+            (dict(driver=self.BLEND, label=["a", "a"]), "label"),
+            (dict(driver=["persp"]), "not a rig control"),
+        ):
+            with self.subTest(**bad):
+                self.assertMayaError(lambda: cmds.createRigConstraint(MID, **bad), message)
+        self.assertIsNone(self.mine())
+        self.assertEqual(self.channels(), [])
+
+    def test_a_second_constraint_on_the_control_is_refused(self):
+        cmds.createRigConstraint(MID, driver=self.ONE)
+        self.assertMayaError(lambda: cmds.createRigConstraint(MID, driver=["layout_00_M_MOD.end"]), "already")
+
+    def test_the_last_driver_stays(self):
+        cmds.createRigConstraint(MID, driver=self.ONE)
+        self.assertMayaError(lambda: cmds.removeRigConstraintDriver(MID), "one driver")
+
+    def test_the_candidates_leave_out_its_own_module(self):
+        ids = [c.id for c in rigmodules.query.get_constraint_candidates(MID)]
+        self.assertIn("layout_00_M_MOD.end", ids)
+        self.assertIn("layout_02_M_CTRL", ids)
+        for candidate in ids:
+            self.assertFalse(candidate.startswith("fkchain_01_M_MOD."), candidate)
+            self.assertFalse(candidate.startswith("fkchain1_") or candidate.startswith("fkchain3_"), candidate)
+        self.assertNotIn(MID.rpartition(":")[2], ids)
+
+
+class SlotOverrideInverse(SolveTestCase):
+    """poseRigFromJointPose reads a slot override's drivers: the controls come back from the joints with the override in the way."""
+
+    def setUp(self):
+        super().setUp()
+        self.build_standard("layout_rig", "layout_rig")
+        cmds.createRigConstraint(MID, driver=["layout_00_M_MOD.end", SLOT_DRIVER], label=["World", "Chain"], weight=[0.0, 1.0])
+
+    def test_the_controls_come_back_through_the_override(self):
+        rest, posed_joints, controls = self.round_trip({
+            "fkchain1_00_M_CTRL.rotateZ": 40, "fkchain2_00_M_CTRL.rotateZ": 25, "fkchain3_00_M_CTRL.translateX": 0.3})
+        self.assertJointsAt(posed_joints)
+        for control, expected in controls.items():
+            self.assertValues(control, expected)
+
+    def test_a_blend_comes_back_too(self):
+        cmds.setRigConstraintWeights(MID, weight=[0.4, 0.6])
+        rest, posed_joints, controls = self.round_trip({"fkchain1_00_M_CTRL.rotateZ": 40, "fkchain2_00_M_CTRL.rotateZ": 25})
+        self.assertJointsAt(posed_joints)
 
 
 CHILD_CTRL = rig_name("c_00_L_CTRL")

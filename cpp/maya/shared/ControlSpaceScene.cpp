@@ -5,6 +5,7 @@
 #include "maya/shared/RigModule.h"
 #include "maya/shared/RigPoseScene.h"
 #include "maya/shared/RigTraversal.h"
+#include "maya/shared/SlotOverrideScene.h"
 
 #include <cstddef>
 #include <string>
@@ -92,7 +93,7 @@ namespace
 
 bool ControlSpaceScene::getControlSpace(const MObject& oControl, ControlSpace& outSpace)
 {
-	if (RigConstraintNode::getControlSpace(oControl, outSpace))
+	if (RigConstraintNode::getControlSpace(oControl, outSpace) || SlotOverrideScene::getControlSpace(oControl, outSpace))
 	{
 		return true;
 	}
@@ -117,7 +118,8 @@ MStatus ControlSpaceScene::setControlSpace(const MObject& oControl, unsigned int
 
 	ControlSpace space;
 	MObject oConstraint;
-	if (RigConstraintNode::getControlSpace(oControl, space, &oConstraint))
+	const bool onChildPlug = RigConstraintNode::getControlSpace(oControl, space, &oConstraint);
+	if (onChildPlug || SlotOverrideScene::getControlSpace(oControl, space))
 	{
 		// Switching to one space is that driver at 1 and the others at 0.
 		if (newSpace >= space.labels.size())
@@ -127,7 +129,7 @@ MStatus ControlSpaceScene::setControlSpace(const MObject& oControl, unsigned int
 		}
 		std::vector<double> weights(space.labels.size(), 0.0);
 		weights[newSpace] = 1.0;
-		return RigConstraintNode::matchToWeights(oConstraint, weights, dagMod);
+		return onChildPlug ? RigConstraintNode::matchToWeights(oConstraint, weights, dagMod) : SlotOverrideScene::matchToWeights(oControl, weights, dagMod);
 	}
 
 	ModuleOwnedSpace owned;

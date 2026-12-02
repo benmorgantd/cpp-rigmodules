@@ -5,8 +5,10 @@
 #include "core/RigJsonStructs.h"
 #include "maya/shared/RigModule.h"
 
+#include <set>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <maya/MDagModifier.h>
@@ -67,6 +69,22 @@ private:
 	MMatrix mFirstDelta;       // the only result so far, returned as it is so a single full-weight driver costs no blend
 	unsigned int mCount = 0;   // results in the blend, the parent's share counting as one
 	bool mHasDriver = false;
+};
+
+// What lies downstream of some plugs, found by Maya's own graph through attributeAffects. A socket that does not depend on the
+// plug is not in it, so a loop made after the build is found too, which a module-level rule can't see. A node and the name of one of
+// its attributes is the unit, so a socket array's elements are one: a module's outputs in one array all read the same inputs.
+// Reads the scene and changes nothing.
+class DownstreamPlugs
+{
+public:
+	// Adds everything downstream of pStart, and the plug itself.
+	void add(const MPlug& pStart);
+
+	bool contains(const MPlug& plug) const;
+
+private:
+	std::set<std::pair<unsigned int, std::string>> fKeys;
 };
 
 // A weighted constraint for one child plug. Outputs the motion the module reads as a child plug delta: each driver's motion
@@ -171,6 +189,9 @@ public:
 	// control's constraint feeds and is not on its own module. A socket that has two names is listed under each. Sockets of a parent
 	// rig are not listed (a template can still name one). Read only.
 	static MStatus getCandidates(const MObject& oControl, std::vector<ConstraintCandidate>& outCandidates);
+
+	// The candidates once the downstream set is known: every socket and control of the control's rig that is not in it and not on oModule.
+	static MStatus listCandidates(const MObject& oControl, const MObject& oModule, const DownstreamPlugs& downstream, std::vector<ConstraintCandidate>& outCandidates);
 
 	// What a constraint holds, for getRigConstraints. Read only.
 	static void getReport(const MObject& oConstraint, ConstraintReport& outReport);

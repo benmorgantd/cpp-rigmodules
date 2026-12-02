@@ -61,6 +61,8 @@ MStatus FkHierarchyModuleNode::initialize()
 		CHECK_MSTATUS_AND_RETURN_IT(MPxNode::attributeAffects(aControlParentIndex, oOutput));
 	}
 
+	CHECK_MSTATUS_AND_RETURN_IT(initializeSlotOverride({ aControlOPM, aJointOPM, aOutputSocketMatrix }));
+
 	return MStatus::kSuccess;
 }
 
@@ -116,6 +118,11 @@ MStatus FkHierarchyModuleNode::computeHierarchyOutputs(const MPlug& plug, MDataB
 		}
 	}
 
+	// Empty unless a control was given a driver of its own.
+	std::vector<SlotDriverInput> slotDrivers;
+	status = SlotOverrideSolve::read(data, aSlotOverride, slotDrivers);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
 	for (unsigned int i = 0; i < count; ++i)
 	{
 		MMatrix mControlLocal = MMatrix::identity;
@@ -123,7 +130,8 @@ MStatus FkHierarchyModuleNode::computeHierarchyOutputs(const MPlug& plug, MDataB
 		status = readControlInput(hControlInputData, i, mControlLocal, mControlRestWorld);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 
-		const MMatrix& mParentDelta = fParent[i] < 0 ? mRootDelta : fMotion[static_cast<std::size_t>(fParent[i])];
+		const MMatrix& mNaturalDelta = fParent[i] < 0 ? mRootDelta : fMotion[static_cast<std::size_t>(fParent[i])];
+		const MMatrix mParentDelta = slotDrivers.empty() ? mNaturalDelta : SlotOverrideSolve::apply(slotDrivers, i, mControlRestWorld, mNaturalDelta);
 		const ControlSolveStep step = solveControlStep(mControlLocal, mControlRestWorld, mParentDelta);
 		writeSolvedSlot(outputs, i, step.mOPM, step.mWorld);
 

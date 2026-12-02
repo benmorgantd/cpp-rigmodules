@@ -282,6 +282,9 @@ namespace RigAttr
 	inline constexpr const char* JointRestWorld{ "jointRestWorld" };
 	// FkHierarchy: int array, one per control slot: the slot of the control's parent, or -1 for the root. A parent's slot is always lower.
 	inline constexpr const char* ControlParentIndex{ "controlParentIndex" };
+	// A module whose controls can take a driver of their own (FkChain, FkHierarchy): one element per driver, a compound array. The
+	// drivers of one control share its slot, and take the type of the slot's first driver. Names are in SlotDriverAttr.
+	inline constexpr const char* SlotDrivers{ "slotDrivers" };
 
 	// Skin weights: a GUID string on a mesh transform, stamped once by setRigMeshId
 	inline constexpr const char* MeshId{ "meshId" };
@@ -720,6 +723,17 @@ namespace ConstraintTypes
 		}
 		return -1;
 	}
+}
+
+// The children of RigAttr::SlotDrivers.
+namespace SlotDriverAttr
+{
+	inline constexpr const char* Slot{ "slotDriverSlot" };       // the control's slot on the module
+	inline constexpr const char* Type{ "slotDriverType" };       // index into ConstraintTypes::All
+	inline constexpr const char* Matrix{ "slotDriverMatrix" };   // the driver's live world matrix
+	inline constexpr const char* Rest{ "slotDriverRest" };       // and its world matrix at rest
+	inline constexpr const char* Label{ "slotDriverLabel" };
+	inline constexpr const char* Weight{ "slotDriverWeight" };
 }
 
 namespace ConstraintAttr
