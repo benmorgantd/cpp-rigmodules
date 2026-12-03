@@ -124,6 +124,14 @@ Checked against the repo on 2026-11-18. Items that were finished are not listed:
 
 - **D79 (push out a whole chain or ribbon):** `PushOut` targets one child plug, and an FkChain has only `start`, so it cannot keep each control of a chain out of a capsule (the `index_<n>` ids are D78 sockets, which drive but cannot be targeted). The author shelved this on 2026-11-26 as a separate, later constraint type: a virtual spline that stays out of a collider shape and then deforms a Ribbon or an FK chain. Not an extension of `PushOut`. Needs a design pass first, and as a new constraint type it needs perf rig instances and one `bench` run (D36). Workaround now: one FkChain per pushed control.
 
+- **D90, D91 (follow-ups found at the push pass, 2026-12-02):**
+  - **Performance (D36):** the complex x20 scene runs at 14 fps and 1.8 times the floor (floor 26 fps), measured on the branch with energy saver off. The targets are 30 fps and 1.5 times. The author says the rate has been falling as the rig grew, so this is expected and not a regression of this branch, but no `main` bench was taken to confirm it. The x50 pair was not run.
+  - **Gallery:** `11_front_mirrored_arm`, `12_top_mirrored_arm` and `13_persp_mirrored_arm` render blank (the log says the arm built and mirrored). No `main` gallery was taken, so whether this is new is unknown. Look at the camera framing in `tests/viewport/gallery.py` first.
+  - **Inverse:** a TwoBoneIk limb FK entry and a plain or fkStyle Ribbon's end entry read as no motion and warn. An anchored Ribbon's interior entries and an fkStyle Ribbon's end entry as drivers have no test.
+  - **Code review leftovers:** the parent delta and the blend are written in `SlotOverrideScene.cpp`, `Constraints.cpp` and `TwoBoneIkModule.cpp` (share one helper); `parentSlot` and `findChildPlugParentMatrix` are shareable; some `MStatus` returns in `Constraints.cpp` are unchecked. The slot-driver vectors in the module computes stay empty, so they do not allocate unless a control has a driver.
+  - **mayadev:** the Add Driver menu needs search, a tree grouped by module and a bounded popup (`control-constraints-mayadev-proposal.md`); `tests/asset/test_maya_asset_tools.py:1572` still has the old `"socket"` template key; the rig panel's GUI check passes, but it does not release a weight slider, so the crash fix (deferred reload) has only the offscreen view tests behind it and needs a hand check in a real session; `docs/rigmodules.md` needs the new commands and the `module.name` id.
+  - **Attribute-level loop probe:** `driver-catalog.md` section 7, question 2, is open.
+
 ### Design now, build later
 
 - **Format version callbacks** (D33): the open, import and reference load callbacks that offer an update.
