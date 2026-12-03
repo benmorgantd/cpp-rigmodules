@@ -32,7 +32,7 @@ A [constraint](templates.md#constraints) follows a **driver**, written `module.n
 | Aim | Three: the aim joint (it has no control, so it is its own entry and holds the solved joint's world), the target control and the up control |
 | ReverseFoot | One: the toe FK control, `toeFK_00_<side>`. The toe and toe tip joints have no control of their own (the toe is a blend of the FK and IK toes), so a constraint reads them as the sockets `toe` and `toeTip` |
 
-On an FkChain or FkHierarchy, a control with no child plug may follow an earlier entry of its own module (an FkChain's third control follows its first, say), and a control with a child plug may not follow its own module's entries. The other modules' controls take drivers from other modules only. The solve reads the entry from the worlds it has already solved, so no connection is made. [templates.md](templates.md#constraints) and [`createRigConstraint`](commands.md#createrigconstraint) give the rule.
+On an FkChain, an FkHierarchy or a TwoBoneIk, a control with no child plug may follow an earlier entry of its own module (an FkChain's third control follows its first, say), and a control with a child plug may not follow its own module's entries. On a TwoBoneIk those are the FK lower and end controls: the drivers move the FK pose only, so at full IK (the FK controls are hidden) the joints do not show them. The other modules' controls take drivers from other modules only. The solve reads the entry from the worlds it has already solved, so no connection is made. [templates.md](templates.md#constraints) and [`createRigConstraint`](commands.md#createrigconstraint) give the rule.
 
 ## Layout
 

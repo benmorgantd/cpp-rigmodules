@@ -454,12 +454,17 @@ namespace
 				}
 				if (!moduleInterface.takesSlotDrivers)
 				{
-					report.addError(path, "the control is on '" + moduleName + "', which does not take drivers on a control (FkChain and FkHierarchy do)");
+					report.addError(path, "the control is on '" + moduleName + "', which does not take drivers on a control (FkChain, FkHierarchy and TwoBoneIk do)");
 					return false;
 				}
 				if (i == 0)
 				{
 					report.addError(path, "the control is on '" + moduleName + ".start': use target '" + moduleName + ".start'");
+					return false;
+				}
+				if (std::find(moduleInterface.plugControls.begin(), moduleInterface.plugControls.end(), i) != moduleInterface.plugControls.end())
+				{
+					report.addError(path, "the control is on a child plug of '" + moduleName + "': use target '" + moduleName + ".<childPlug>'");
 					return false;
 				}
 				outModule = moduleName;

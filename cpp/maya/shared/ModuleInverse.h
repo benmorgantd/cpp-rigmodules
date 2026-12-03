@@ -58,7 +58,7 @@ struct ModuleInverseInput
 {
 	std::vector<std::optional<MMatrix>> jointWorld;   // by slot. Empty: the joint is missing from the source.
 	std::vector<MMatrix> parentDelta;                 // by slot: the child plug's parent motion since rest, from the sweep (identity when unconnected)
-	// The drivers given to controls with no child plug (FkChain, FkHierarchy), with this frame's weights and motions: what compute reads. Empty
+	// The drivers given to controls with no child plug (FkChain, FkHierarchy, TwoBoneIk), with this frame's weights and motions: what compute reads. Empty
 	// when the module has none. solveChain applies them, so a control's local is solved against the motion its drivers make.
 	std::vector<SlotDriverInput> slotDrivers;
 	std::vector<MMatrix> fallbackLocal;               // by slot: the control's local matrix from the sidecar, or rest, for when its joint can't give it

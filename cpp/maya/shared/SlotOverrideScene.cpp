@@ -307,7 +307,7 @@ MStatus SlotOverrideScene::create(const SlotOverrideBuildArgs& args, MDagModifie
 	unsigned int slot = 0;
 	if (args.drivers.empty() || !findSlotTarget(args.oControl, oModule, slot))
 	{
-		MGlobal::displayError("A driver on a control with no child plug needs a control of an FkChain or FkHierarchy and at least one driver.");
+		MGlobal::displayError("A driver on a control with no child plug needs a control of an FkChain, FkHierarchy or TwoBoneIk and at least one driver.");
 		return MStatus::kFailure;
 	}
 	SlotAttrs attrs;

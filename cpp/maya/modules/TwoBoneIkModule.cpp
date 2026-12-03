@@ -289,6 +289,7 @@ namespace Part
 
 		ModuleInverseContext context;
 		ModuleInverseInput input;
+		input.slotDrivers = eval.slotDrivers;
 		for (unsigned int slot = 0; slot < TwoBoneIkSlot::Count; ++slot)
 		{
 			context.controlRestWorld.push_back(eval.mRest[slot]);
@@ -360,6 +361,8 @@ namespace Part
 			status = TwoBoneIkNode::readControlInput(hControlInputData, slot, eval.mLocal[slot], eval.mRest[slot]);
 			CHECK_MSTATUS_AND_RETURN_IT(status);
 		}
+		status = SlotOverrideSolve::read(data, TwoBoneIkNode::aSlotOverride, eval.slotDrivers);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
 		eval.mUpperDelta = TwoBoneIkNode::readChildPlugParentDelta(hChildPlugs, TwoBoneIkSlot::Upper);
 		eval.mIkDelta = TwoBoneIkNode::readChildPlugParentDelta(hChildPlugs, TwoBoneIkSlot::Ik);
 		eval.mSettingsDelta = TwoBoneIkNode::readChildPlugParentDelta(hChildPlugs, TwoBoneIkSlot::Settings);
@@ -667,6 +670,10 @@ MStatus TwoBoneIkNode::initialize()
 	Part::declareAffects();
 	Part::declareMatchAffects();
 
+	// Drivers on the FK lower and end controls move the limb's joints and sockets and what the match outputs restore. The handle's sockets
+	// are left out: they read no FK control, and a foot that hangs from them must not depend on a driver.
+	CHECK_MSTATUS_AND_RETURN_IT(initializeSlotOverride({ aControlOPM, aJointOPM, aOutputSocketMatrix, aFkMatchLocal, aIkMatchLocal, aMatchWarnings }));
+
 	return MStatus::kSuccess;
 }
 
@@ -794,6 +801,7 @@ ModuleInverseResult TwoBoneIkNode::inverse(const ModuleInverseContext& context, 
 	eval.pin = channel(TwoBoneIkInverseChannel::Pin);
 	eval.rollRadians = channel(TwoBoneIkInverseChannel::Roll);
 	eval.rest = computeRest(restWorlds);
+	eval.slotDrivers = input.slotDrivers;
 
 	const auto fillSockets = [&result, &eval]()
 	{
@@ -829,6 +837,7 @@ ModuleInverseResult TwoBoneIkNode::inverse(const ModuleInverseContext& context, 
 		fkInput.fallbackLocal.push_back(input.fallbackLocal[slot]);
 	}
 	fkInput.parentDelta.push_back(input.parentDelta[TwoBoneIkSlot::Upper]);
+	fkInput.slotDrivers = input.slotDrivers;
 	const ModuleInverseResult fk = ModuleInverse::solveChain(fkContext, fkInput, true);
 	for (unsigned int slot = 0; slot < TwoBoneIkSlot::LimbCount; ++slot)
 	{

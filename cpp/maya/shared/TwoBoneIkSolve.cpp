@@ -118,8 +118,21 @@ void TwoBoneIkSolve::evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& o
 	// 1. FK chain. Always solved, even at blend 1: the controls' offsets stay current, and the IK root follows the start control.
 	MMatrix mFkWorld[TwoBoneIkSlot::LimbCount];
 	MMatrix mParentDelta = eval.mUpperDelta;
+	// A driver on the lower or end control replaces the motion it gets from the control before it, as in an FkChain. One that follows
+	// an earlier control of this module reads that control's motion, kept as the controls are solved.
+	std::vector<SlotDriverInput> slotDrivers = eval.slotDrivers;
+	const bool followsOwnControls = SlotOverrideSolve::usesInternal(slotDrivers);
+	std::vector<MMatrix> solvedMotion;
 	for (unsigned int slot = 0; slot < TwoBoneIkSlot::LimbCount; ++slot)
 	{
+		if (!slotDrivers.empty())
+		{
+			if (followsOwnControls)
+			{
+				SlotOverrideSolve::setInternalMotion(slotDrivers, slot, solvedMotion);
+			}
+			mParentDelta = SlotOverrideSolve::apply(slotDrivers, slot, eval.mRest[slot], mParentDelta);
+		}
 		const ControlSolveStep step = RigModuleNodeBase::solveControlStep(eval.mLocal[slot], eval.mRest[slot], mParentDelta);
 		outResult.mControlOPM[slot] = step.mOPM;
 		mFkWorld[slot] = step.mWorld;
@@ -127,6 +140,10 @@ void TwoBoneIkSolve::evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& o
 		if (slot + 1 < TwoBoneIkSlot::LimbCount)
 		{
 			mParentDelta = MathUtils::computeDeltaFromRest(eval.mRest[slot], step.mWorld);
+			if (followsOwnControls)
+			{
+				solvedMotion.push_back(mParentDelta);
+			}
 		}
 	}
 
@@ -277,6 +294,8 @@ ModuleInterface TwoBoneIkSolve::makeInterface()
 	ModuleInterface moduleInterface;
 	// The ik/fk blend is what a ReverseFoot's ikFkDriver follows.
 	moduleInterface.blendSource = RigAttr::IkFkBlend;
+	moduleInterface.takesSlotDrivers = true;   // the FK lower and end controls have no child plug
+	moduleInterface.plugControls = { TwoBoneIkSlot::Ik, TwoBoneIkSlot::Pole, TwoBoneIkSlot::Settings };
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Start, true, true, "" });
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Ik, true, true, "" });
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Pole, true, false, "" });

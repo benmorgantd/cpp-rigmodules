@@ -1,6 +1,6 @@
 # The driver catalog: every module publishes what a constraint may follow
 
-**Status:** Built 2026-12-02 (rollout steps 1 to 4: every module publishes a catalog, an FkChain or FkHierarchy control may follow an earlier control of its own module, the inverse follows it). Decision: D91. Amends D90. Follows `control-constraints-implementation.md`.
+**Status:** Built 2026-12-02 (rollout steps 1 to 4: every module publishes a catalog, an FkChain, FkHierarchy or TwoBoneIk (FK lower and end) control may follow an earlier control of its own module, the inverse follows it). Decision: D91. Amends D90. Follows `control-constraints-implementation.md`.
 
 ## 1. What this changes and why
 

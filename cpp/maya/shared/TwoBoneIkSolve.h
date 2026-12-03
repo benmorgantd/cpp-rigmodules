@@ -4,6 +4,7 @@
 #include "core/RigJsonStructs.h"
 #include "core/RigTemplateValidation.h"
 #include "maya/shared/RigModule.h"
+#include "maya/shared/SlotOverrideSolve.h"
 
 #include <array>
 #include <nlohmann/json.hpp>
@@ -149,6 +150,9 @@ struct TwoBoneIkEval
 	MMatrix mIkDelta;
 	MMatrix mPoleParentDelta;    // used when the pole's space is Parent
 	MMatrix mSettingsDelta;
+	// The drivers given to the FK lower and end controls, which have no child plug. They move the FK pose only: the IK solve reads the
+	// start control's position and the handle and pole, and the lower and end FK controls are hidden at full IK.
+	std::vector<SlotDriverInput> slotDrivers;
 	// The ikTarget: the end joint reaches the IK handle's rest carried by this motion instead of the handle's own
 	// world. The target's motion already holds whatever moved the handle (a foot hangs from the ik socket), so the handle's local and its
 	// parent's motion are not applied again. The pole and the ik socket still follow the handle, and never read the target.

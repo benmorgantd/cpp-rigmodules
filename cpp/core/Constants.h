@@ -287,7 +287,7 @@ namespace RigAttr
 	inline constexpr const char* JointRestWorld{ "jointRestWorld" };
 	// FkHierarchy: int array, one per control slot: the slot of the control's parent, or -1 for the root. A parent's slot is always lower.
 	inline constexpr const char* ControlParentIndex{ "controlParentIndex" };
-	// A module whose controls can take a driver of their own (FkChain, FkHierarchy): one element per driver, a compound array. The
+	// A module whose controls can take a driver of their own (FkChain, FkHierarchy, TwoBoneIk): one element per driver, a compound array. The
 	// drivers of one control share its slot, and take the type of the slot's first driver. Names are in SlotDriverAttr.
 	inline constexpr const char* SlotDrivers{ "slotDrivers" };
 

@@ -10,7 +10,7 @@
 // A control that follows drivers of its own, without a child plug in front of it (a slot override). The module reads these in
 // compute, and puts what they make of the control's motion where the control's natural parent motion was. One array holds every
 // driver of every control of the module: each element names its control by slot, and the drivers of one slot are the ones with
-// that slot, in element order. The attributes are added by the modules that support it (FkChain, FkHierarchy).
+// that slot, in element order. The attributes are added by the modules that support it (FkChain, FkHierarchy, TwoBoneIk).
 struct SlotOverrideAttrs
 {
 	MObject drivers;   // compound array

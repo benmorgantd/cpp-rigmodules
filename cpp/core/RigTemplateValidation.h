@@ -67,9 +67,12 @@ struct ModuleInterface
 	std::vector<ControlMarkup> controls;   // One per control the module creates, in creation order
 	// The driver catalog's names (design/driver-catalog.md): one per control, "spine_00_M". A constraint's driver is one of these or a socket.
 	std::vector<std::string> drivers;
-	// True for a module whose controls after the first (the one on its start child plug) can take a constraint's drivers on the module itself
-	// (a slot override): FkChain and FkHierarchy. A constraint's targetControl must name one of those controls.
+	// True for a module whose controls with no child plug can take a constraint's drivers on the module itself (a slot override): FkChain,
+	// FkHierarchy and TwoBoneIk. A constraint's targetControl must name one of those controls. The first control is on the start child plug.
 	bool takesSlotDrivers = false;
+	// The indices into `controls` of the controls after the first that are on a child plug of their own (TwoBoneIk's handle, pole and
+	// settings). Those take a plug constraint, not a slot override.
+	std::vector<std::size_t> plugControls;
 	// The module's attribute that carries its ik/fk blend, which another module can follow (TwoBoneIk: "ikFkBlend"), or empty for a
 	// module with none. The default is no blend to follow.
 	std::string blendSource;

@@ -1098,7 +1098,51 @@ class SlotOverrideInverse(SolveTestCase):
         self.assertFalse(warnings.contain("has a control as a driver"), warnings.messages)
 
 
-CHILD_CTRL = rig_name("c_00_L_CTRL")
+ARM_UPPER = rig_name("upperArm_00_L_CTRL")
+ARM_LOWER = rig_name("lowerArm_00_L_CTRL")
+ARM_HAND = rig_name("hand_00_L_CTRL")
+ARM_START_DRIVER = "arm_01_L_MOD.upperArm_00_L"   # the FK start control, as a driver of its own module's end control
+
+
+class TwoBoneIkSlotOverride(SolveTestCase):
+    """A TwoBoneIk's FK lower and end controls have no child plug, so they take drivers on the module. The override moves the FK pose
+    (at ikFkBlend 0 the joints are the FK controls), and the IK solve and the handle's sockets read none of it."""
+
+    def setUp(self):
+        super().setUp()
+        self.build_standard("ribbon_arm_swing", "ribbon_arm")
+        cmds.setAttr(rig_name("armSettings_00_L_CTRL.ikFkBlend"), 0)
+
+    def test_the_end_follows_the_start_and_not_the_lower(self):
+        end_rest = world_matrix(ARM_HAND)
+        start_rest = world_matrix(ARM_UPPER)
+        cmds.createRigConstraint(ARM_HAND, driver=[ARM_START_DRIVER])
+        cmds.setAttr(ARM_UPPER + ".rotateZ", 30)
+        cmds.setAttr(ARM_LOWER + ".rotateZ", 40)
+        expected = end_rest * start_rest.inverse() * world_matrix(ARM_UPPER)
+        self.assertTrue(world_matrix(ARM_HAND).isEquivalent(expected, 1e-4), "the end control does not follow the start control")
+
+    def test_the_control_keeps_its_world_matrix_when_the_drivers_are_made(self):
+        cmds.setAttr(ARM_UPPER + ".rotateZ", 30)
+        cmds.setAttr(ARM_LOWER + ".rotateZ", 40)
+        before = world_matrix(ARM_HAND)
+        cmds.createRigConstraint(ARM_HAND, driver=[ARM_START_DRIVER])
+        self.assertTrue(world_matrix(ARM_HAND).isEquivalent(before, 1e-4), "moved when the driver was made")
+
+    def test_the_controls_come_back_through_the_override(self):
+        cmds.createRigConstraint(ARM_HAND, driver=[ARM_START_DRIVER])
+        # The restore zeroes the controls, and the blend with them: the sidecar puts it back at FK, where the joints are the FK controls.
+        sidecar = self.write_sidecar({"Left": {"armSettings": {"ikFkBlend": 0}}})
+        rest, posed_joints, controls = self.round_trip({
+            "upperArm_00_L_CTRL.rotateZ": 30, "lowerArm_00_L_CTRL.rotateZ": 40, "hand_00_L_CTRL.rotateZ": 15}, sidecar=sidecar)
+        self.assertJointsAt(posed_joints)
+        # The IK handle and pole are placed at the solved joints whatever the blend, so only the FK controls are the posed values.
+        posed = {name.lstrip(":"): values for name, values in controls.items()}   # rig_name and cmds.ls differ in the leading colon
+        for control in (ARM_UPPER, ARM_LOWER, ARM_HAND):
+            self.assertValues(control, posed[control.lstrip(":")])
+
+
+CHILD_CTRL =rig_name("c_00_L_CTRL")
 CHILD_JNT = rig_name("c_00_M_JNT")
 A_CTRL = rig_name("a_00_M_CTRL")
 A_DRIVER = "fkchain_01_M_MOD.a_00_M"   # the same control, as a driver
