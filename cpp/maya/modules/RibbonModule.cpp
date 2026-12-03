@@ -160,6 +160,12 @@ namespace
 		}
 		return moduleInterface;
 	}
+
+	// What names a control's catalog entry: its joint, or its own name when it has none (an ik or fk control). The build passes the same.
+	MString driverSource(const RibbonSlotInput& slot)
+	{
+		return slot.oJoint.isNull() ? MString(slot.baseName.c_str()) : MFnDependencyNode(slot.oJoint).name();
+	}
 }
 
 RibbonSolve::RestAttrs RibbonModuleNode::restAttrs()
@@ -285,6 +291,8 @@ MStatus RibbonModuleNode::initialize()
 		attributeAffects(oInput, aJointOPM);
 		attributeAffects(oInput, aOutputSocketMatrix);
 		attributeAffects(oInput, aBlindSocketMatrix);
+		attributeAffects(oInput, aDriverWorld);
+		attributeAffects(oInput, aDriverRest);
 	}
 	// Everything but the follow also moves the blind sockets: the controls and the plugs they hang from. The follow moves the others only.
 	for (const MObject& oInput : { aControlMatrix, aControlRestWorld, aChildPlugParentMatrix, aChildPlugParentRestMatrix })
@@ -296,6 +304,7 @@ MStatus RibbonModuleNode::initialize()
 		attributeAffects(oInput, aControlOPM);
 		attributeAffects(oInput, aJointOPM);
 		attributeAffects(oInput, aOutputSocketMatrix);
+		attributeAffects(oInput, aDriverWorld);
 	}
 	// The ikStart moves the first ik control, which is on the blind array, so it moves that array too.
 	for (const MObject& oInput : { aIkStartConnected, aIkStartMatrix, aIkStartRestMatrix })
@@ -304,6 +313,7 @@ MStatus RibbonModuleNode::initialize()
 		attributeAffects(oInput, aJointOPM);
 		attributeAffects(oInput, aOutputSocketMatrix);
 		attributeAffects(oInput, aBlindSocketMatrix);
+		attributeAffects(oInput, aDriverWorld);
 	}
 
 	return MStatus::kSuccess;
@@ -393,7 +403,7 @@ MStatus RibbonModuleNode::compute(const MPlug& plug, MDataBlock& data)
 	{
 		return computeBlindSockets(plug, data);
 	}
-	if (oOutputAttr != aControlOPM && oOutputAttr != aJointOPM && oOutputAttr != aOutputSocketMatrix)
+	if (oOutputAttr != aControlOPM && oOutputAttr != aJointOPM && oOutputAttr != aOutputSocketMatrix && !isDriverCatalogOutput(oOutputAttr))
 	{
 		return MStatus::kUnknownParameter;
 	}
@@ -446,6 +456,8 @@ MStatus RibbonModuleNode::compute(const MPlug& plug, MDataBlock& data)
 	for (unsigned int slot = 0; slot < slotCount; ++slot)
 	{
 		writeSolvedSlot(outputs, slot, solve.mControlOPM[slot], solve.mSocketWorld[slot]);   // every slot has a socket element
+		// The entry is the control's own world: at the ends of a plain or fkStyle ribbon the socket follows the bind joint instead.
+		writeDriverEntry(outputs, slot, solve.mWorld[slot], inputs.mRest[slot]);
 	}
 	commitSolvedOutputs(data, plug, aJointOPM, outputs);
 	return MStatus::kSuccess;
@@ -518,10 +530,12 @@ MStatus RibbonModuleNode::computeAnchored(const MPlug& plug, MDataBlock& data, M
 	for (int j = 0; j < interiorCount; ++j)
 	{
 		writeSolvedSlot(outputs, static_cast<unsigned int>(j), solve.mControlOPM[j + 1], solve.mWorld[j + 1]);
+		writeDriverEntry(outputs, static_cast<unsigned int>(j), solve.mWorld[j + 1], mRest[j + 1]);
 	}
 	for (int i = 0; i < bindCount; ++i)
 	{
 		writeSolvedSlot(outputs, static_cast<unsigned int>(interiorCount + i), solve.mControlOPM[curveCount + i], solve.mWorld[curveCount + i]);
+		writeDriverEntry(outputs, static_cast<unsigned int>(interiorCount + i), solve.mWorld[curveCount + i], mRest[curveCount + i]);
 	}
 	commitSolvedOutputs(data, plug, aJointOPM, outputs);
 	return MStatus::kSuccess;
@@ -937,6 +951,11 @@ RigModuleBuildResult RibbonModuleNode::createModule(
 		}
 		DagPlugAndSocketUtils::setParentSocketNames(oModule, slot, socketNames, dagMod);
 
+		// Entry `slot` of the driver catalog is this control, named from its joint or, with none, its own name.
+		std::string driverName;
+		DagPlugAndSocketUtils::setDriverName(oModule, slot, controlBaseName, getFullSideName(side), driverName, dagMod);
+		result.catalog[driverName] = socketInfo;
+
 		if (slot == 0 || (slot == controlCount - 1 && !hasFkChain))
 		{
 			const char* plugName = slot == 0 ? PlugAndSocketNames::Start : PlugAndSocketNames::End;
@@ -1205,6 +1224,14 @@ bool RibbonModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ctx
 	{
 		outPlan.moduleInterface.controls.push_back(slot.controlMarkup);
 	}
+	// The driver catalog, one entry per control in slot order, named as the build names them.
+	for (const std::vector<RibbonSlotInput>* group : { &controls, &joints, &fkControls })
+	{
+		for (const RibbonSlotInput& slot : *group)
+		{
+			outPlan.moduleInterface.drivers.push_back(DagPlugAndSocketUtils::driverNameFor(driverSource(slot), ctx.moduleData.side));
+		}
+	}
 
 	const MString moduleName = ctx.moduleData.name.c_str();
 	const Side side = getSideFromString(ctx.moduleData.side);
@@ -1448,6 +1475,13 @@ bool RibbonModuleNode::planAnchored(const RibbonArgs& ribbonArgs, const nlohmann
 	{
 		moduleInterface.controls.push_back(slot.controlMarkup);
 	}
+	for (const std::vector<RibbonSlotInput>* group : { &controls, &joints })
+	{
+		for (const RibbonSlotInput& slot : *group)
+		{
+			moduleInterface.drivers.push_back(DagPlugAndSocketUtils::driverNameFor(driverSource(slot), ctx.moduleData.side));
+		}
+	}
 
 	const MString moduleName = ctx.moduleData.name.c_str();
 	const Side side = getSideFromString(ctx.moduleData.side);
@@ -1508,6 +1542,9 @@ RigModuleBuildResult RibbonModuleNode::createAnchoredModule(
 		const std::string socketName = std::string(PlugAndSocketNames::Index) + std::to_string(j);
 		result.parentSockets[socketName] = socket;
 		DagPlugAndSocketUtils::setParentSocketNames(oModule, j, { socketName }, dagMod);
+		std::string driverName;
+		DagPlugAndSocketUtils::setDriverName(oModule, j, MString(input.baseName.c_str()), getFullSideName(side), driverName, dagMod);
+		result.catalog[driverName] = socket;
 	}
 
 	// 3. The tweakers, one per bind joint, hidden, leaf children of the first ik control (the plan step makes at least one). Each has a
@@ -1538,6 +1575,9 @@ RigModuleBuildResult RibbonModuleNode::createAnchoredModule(
 		const std::string socketName = std::string(PlugAndSocketNames::Bind) + std::to_string(i);
 		result.parentSockets[socketName] = socket;
 		DagPlugAndSocketUtils::setParentSocketNames(oModule, slot, { socketName }, dagMod);
+		std::string driverName;
+		DagPlugAndSocketUtils::setDriverName(oModule, slot, MFnDependencyNode(input.oJoint).name(), getFullSideName(side), driverName, dagMod);
+		result.catalog[driverName] = socket;
 	}
 
 	// 4. The plugs, after the slots, with no control: the three anchors, then the settings.

@@ -301,6 +301,34 @@ namespace
 		RigInverse::ChannelNames fSupplied;
 	};
 
+	// The first and last ik entries of a plain or fkStyle ribbon: their sockets follow the first and last bind joint, so the entry (the
+	// control's own world) is not the socket of the same index. An anchored ribbon has no end controls, and its entries are its sockets.
+	bool isPlainRibbonEndEntry(const MPlug& pSource)
+	{
+		if (MFnAttribute(pSource.attribute()).name() != RigAttr::DriverWorld)
+		{
+			return false;
+		}
+		const MFnDependencyNode fnModule(pSource.node());
+		if (!fnModule.hasAttribute(RigAttr::IkControlCount))
+		{
+			return false;
+		}
+		MStatus status;
+		const MPlug pAnchorRest = fnModule.findPlug(RigAttr::AnchorRest, false, &status);
+		if (!status || pAnchorRest.numElements() > 0)
+		{
+			return false;
+		}
+		const MPlug pIkControlCount = fnModule.findPlug(RigAttr::IkControlCount, false, &status);
+		if (!status)
+		{
+			return false;
+		}
+		const int index = static_cast<int>(pSource.logicalIndex());
+		return index == 0 || index == pIkControlCount.asInt() - 1;
+	}
+
 	SocketRef Solver::readSocketSource(const MPlug& pDestination, const std::map<std::string, int>& moduleByKey) const
 	{
 		SocketRef ref;
@@ -318,7 +346,7 @@ namespace
 			const bool isLimbFkEntry = MFnAttribute(pSource.attribute()).name() == RigAttr::DriverWorld
 				&& pSource.logicalIndex() < TwoBoneIkSlot::LimbCount
 				&& MFnDependencyNode(pSource.node()).hasAttribute(RigAttr::IkFkBlend);
-			if (isLimbFkEntry)
+			if (isLimbFkEntry || isPlainRibbonEndEntry(pSource))
 			{
 				return ref;
 			}

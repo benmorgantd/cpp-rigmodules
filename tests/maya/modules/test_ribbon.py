@@ -387,6 +387,60 @@ class RibbonDerivedControls(RigTestCase):
         self.assertEqual(len([u for u in self._usages() if "IK_" in u]), 5)
 
 
+class RibbonDriverCatalog(RigTestCase):
+    """The driver catalog (design/driver-catalog.md): one entry per control in slot order (ik, then tweakers), each the
+    control's own world. At the ends that is not the socket, which follows the first and last bind joint."""
+
+    MODULE = "tail_01_M_MOD"
+    IK = ["tailIK_%02d_M_CTRL" % i for i in range(3)]
+    TWEAKERS = 5
+
+    def setUp(self):
+        super().setUp()
+        data = copy.deepcopy(fixtures.load_template("ribbon_basic"))
+        data["rigModules"][0]["moduleArgs"]["controlName"] = "tail"
+        data["rigModules"][0]["moduleArgs"]["joints"] = [["Center", "tail%d" % i] for i in range(1, 6)]
+        self.build(data, self.make_skeleton("ribbon_basic"), label="ribbon_catalog")
+
+    def _names(self):
+        module = rig_name(self.MODULE)
+        count = cmds.getAttr(module + ".driverName", size=True)
+        return [cmds.getAttr("{}.driverName[{}]".format(module, i)) for i in range(count)]
+
+    def assertMatricesClose(self, actual, expected, places=4):
+        self.assertEqual(len(actual), 16)
+        for a, e in zip(actual, expected):
+            self.assertAlmostEqual(a, e, places=places)
+
+    def test_an_entry_is_named_for_each_control(self):
+        names = self._names()
+        self.assertEqual(len(names), len(self.IK) + self.TWEAKERS)
+        self.assertEqual(names[:3], ["tailIK_00_M", "tailIK_01_M", "tailIK_02_M"])
+        self.assertEqual(len(set(names)), len(names), "names are unique")
+
+    def test_an_ik_entrys_world_is_its_controls_world(self):
+        cmds.setAttr(rig_name(self.IK[1]) + ".translateY", 2)
+        cmds.setAttr(rig_name(self.IK[0]) + ".translateY", 1)
+        for index, control in enumerate(self.IK):
+            world = cmds.xform(rig_name(control), query=True, worldSpace=True, matrix=True)
+            self.assertMatricesClose(cmds.getAttr("{}.driverWorld[{}]".format(rig_name(self.MODULE), index)), world)
+
+    def test_a_tweakers_entry_is_its_controls_world(self):
+        cmds.setAttr(rig_name(self.IK[1]) + ".translateY", 2)
+        names = self._names()
+        for index in range(len(self.IK), len(self.IK) + self.TWEAKERS):
+            world = cmds.xform(rig_name(names[index] + "_CTRL"), query=True, worldSpace=True, matrix=True)
+            self.assertMatricesClose(cmds.getAttr("{}.driverWorld[{}]".format(rig_name(self.MODULE), index)), world)
+
+    def test_an_entrys_rest_is_its_controls_rest_world(self):
+        cmds.setAttr(rig_name(self.IK[1]) + ".translateY", 2)
+        module = rig_name(self.MODULE)
+        rest = {i: cmds.getAttr("{}.driverRest[{}]".format(module, i)) for i in range(len(self.IK))}
+        cmds.setAttr(rig_name(self.IK[1]) + ".translateY", 0)
+        for index, matrix in rest.items():
+            self.assertMatricesClose(cmds.getAttr("{}.driverRest[{}]".format(module, index)), matrix)
+
+
 FK_CONTROLS = ["tailFK_%02d_M_CTRL" % i for i in range(3)]
 
 
