@@ -60,6 +60,20 @@ Both are in the view, found by the author testing solomon in Maya. Both were the
    `setWidgetResizable(True)` (the pattern in `tool_registry_editor.py` 156-157), keep the stretch inside the scrolled widget, and give the dock a
    minimum height.
 
+### Add Driver menu: first pass, needs a rework (author, 2026-12-02)
+
+Found testing solomon in Maya. The add menu is one flat `QMenu` of every `module.name` id. On solomon that is about 400 entries in six columns,
+and the menu fills the screen. To adjust later:
+
+- **Search:** a filter field that narrows the list as you type.
+- **Grouping:** a scrollable tree, targets grouped by module (`arm_00_L_MOD` and its entries under it), instead of a flat list. The id's
+  module part is the group and its name part is the leaf.
+- **Size:** a small popup or dialog with a fixed height and its own scroll bar, never a screen-high menu.
+- **Noise:** the list carries `index_N`, `bind_N` and `start` / `end` entries of every module. Consider hiding the index and bind entries by
+  default, or sorting controls ahead of sockets.
+
+RigModules returns the flat id list and needs no change. This is all in `maya_ui/rigpanel.py` (the add-driver menu code). Nothing is decided.
+
 ## Tests (mayadev)
 
 Core view test: the stub records `set_weights` and `add_driver`. Asset test: switch by weight, blend, key, add, remove, and a slot

@@ -15,6 +15,7 @@
 #include <maya/MObjectArray.h>
 #include <maya/MPlug.h>
 #include <maya/MPlugArray.h>
+#include <maya/MPxTransform.h>
 
 namespace
 {
@@ -162,7 +163,8 @@ namespace
 		MMatrix mRest;
 		MStatus status = RigTraversal::getControlRestWorld(oControls[static_cast<unsigned int>(parent)], mRest);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
-		const MPlug pWorld = MFnDependencyNode(oControls[static_cast<unsigned int>(parent)]).findPlug("worldMatrix", false).elementByLogicalIndex(0);
+		const MPlug pWorld = MPlug(oControls[static_cast<unsigned int>(parent)], MPxTransform::worldMatrix).elementByLogicalIndex(0, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
 		outDelta = MathUtils::computeDeltaFromRest(mRest, DagUtils::getMatrixFromPlug(pWorld));
 		return MStatus::kSuccess;
 	}
