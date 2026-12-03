@@ -5,7 +5,7 @@ Run it with mayapy (set nothing else up: it loads a copy of the plugin and the p
     mayapy tools/perf/perf_scenes.py human   [--count 50] [--frames 96]
     mayapy tools/perf/perf_scenes.py complex [--count 50]
     mayapy tools/perf/perf_scenes.py floor   [--count 50]                  (the complex scene with no rig layer: D36's native floor)
-    mayapy tools/perf/perf_scenes.py bench   SCENE.mb [--passes 3]        (evaluation only, no viewport)
+    mayapy tools/perf/perf_scenes.py bench   SCENE.mb [--passes 3] [--max-seconds 300]   (evaluation only, no viewport; stops after 5 minutes)
     mayapy tools/perf/perf_scenes.py gui     SCENE.mb [--seconds 6]       (real playback in a Maya window)
     mayapy tools/perf/perf_scenes.py profile SCENE.mb [--frames 20]       (where playback time goes, in a Maya window)
     mayapy tools/perf/perf_scenes.py check                                (the generated rig is valid; seconds)
@@ -1134,22 +1134,45 @@ def bench_eval(args):
     print("scene %s: %d joints, %d pulled tips, frames %d-%d, target %.0f fps" % (
         os.path.basename(args.scene), len(cmds.ls(type="joint")), len(plugs), frame_min, frame_max, args.target_fps))
 
+    # The whole run stops after --max-seconds (a scene this slow has already failed), and reports the frames it did time.
+    run_started = time.perf_counter()
+    deadline = run_started + args.max_seconds
+
     def one_pass():
+        """Seconds for one pass over the range, or None with the frames done so far when the deadline came first."""
         started = time.perf_counter()
-        for mtime in times:
+        for done, mtime in enumerate(times):
+            if time.perf_counter() > deadline:
+                return None, done, time.perf_counter() - started
             maya.api.OpenMayaAnim.MAnimControl.setCurrentTime(mtime)
             for plug in plugs:
                 plug.asMObject()
-        return time.perf_counter() - started
+        return time.perf_counter() - started, len(times), time.perf_counter() - started
 
     results = {}
+    cut_off = False
     for mode in (("off", "serial", "parallel") if args.all_modes else ("parallel",)):
         cmds.evaluationManager(mode=mode)
-        one_pass()
-        elapsed = sum(one_pass() for _ in range(args.passes)) / args.passes
+        seconds, frames, spent = one_pass()   # the warm-up pass
+        passes = []
+        while seconds is not None and len(passes) < args.passes:
+            seconds, frames, spent = one_pass()
+            if seconds is not None:
+                passes.append(seconds)
+        if seconds is None:
+            cut_off = True
+            # Only frames of a partial pass: a rough rate that is still enough to say it misses the target.
+            rate = (len(times) / (sum(passes) / len(passes))) if passes else (frames / spent if spent > 0 else 0.0)
+            results[mode] = rate
+            print("%-8s %7.1f fps  CUT OFF after %.0f s (--max-seconds %.0f), %d full timed passes" % (
+                mode, rate, time.perf_counter() - run_started, args.max_seconds, len(passes)))
+            break
+        elapsed = sum(passes) / len(passes)
         results[mode] = len(times) / elapsed
         print("%-8s %7.1f fps  %6.1f ms/frame  %s" % (mode, results[mode], 1000.0 * elapsed / len(times),
               "meets target" if results[mode] >= args.target_fps else "BELOW TARGET"))
+    if "parallel" not in results:
+        results["parallel"] = 0.0
     ok = results["parallel"] >= args.target_fps
     print("RESULT: %s (parallel %.1f fps, target %.0f)" % ("PASS" if ok else "FAIL", results["parallel"], args.target_fps))
     mayalaunch.finish_standalone(0 if ok else 1)
@@ -1215,6 +1238,7 @@ def main():
         if name == "bench":
             p.add_argument("--passes", type=int, default=3)
             p.add_argument("--target-fps", type=float, default=30.0)
+            p.add_argument("--max-seconds", type=float, default=300.0, help="stop timing after this long and report what was measured (default 5 minutes)")
             p.add_argument("--all-modes", action="store_true", help="also time serial and DG evaluation (slow)")
         if name == "gui":
             p.add_argument("--seconds", type=float, default=6.0)
