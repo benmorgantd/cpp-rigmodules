@@ -20,7 +20,7 @@ The attribute is `controlMarkup`, a JSON string: `{"markupVersion": 1, "side": "
 
 ## Channels
 
-A control's channels are its keyable attributes that aren't locked or driven: the transforms, plus anything a module or a [space switch](commands.md#createrigconstraint) adds (the `space` enum). They are what an animator keys, and what the pose commands read and write.
+A control's channels are its keyable attributes that aren't locked or driven: the transforms, plus anything a module or a [space switch](commands.md#createrigconstraint) adds (the `space_<label>` weights of a constraint, the `space` enum of a module-owned space). They are what an animator keys, and what the pose commands read and write.
 
 - A channel's **rest** is its attribute default, so a build pose is every channel at rest. [`zeroRigControls`](commands.md#zerorigcontrols) goes there.
 - Its **mirror mode** is `copy` or `negate`. Transforms copy. A custom channel states its own as an attribute category (`mirrorCopy` or `mirrorNegate`), and the pose commands refuse a control that has a custom channel with neither.

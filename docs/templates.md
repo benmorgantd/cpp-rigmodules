@@ -111,27 +111,26 @@ The same keys as `parentStructure`, each a child plug, and the same `module.sock
 
 ## Constraints
 
-A constraint gives a control a choice of parent spaces. With more than one driver, the control gets a `space` enum attribute listing the driver labels.
+A constraint gives a control a choice of parent spaces, each a weighted driver. With one driver, its weight is rig data on the constraint. With two or more, each driver's weight is a keyable 0 to 1 channel on the control, `space_<label>`, so an animator switches or blends spaces by keying the weights (a rest of 0, `mirrorCopy`).
 
 | Key | Required | Value |
 |---|---|---|
 | `name` | yes | The constraint node's name, in the [naming convention](naming.md): `<camelCaseName>_##_<L|R|M>_CON`, such as `armSpace_00_L_CON`. Unique in the template. |
 | `target` | one of `target` or `targetControl` | `module.childPlug`. The child plug must have a control. Only one constraint can target a child plug. |
-| `targetControl` | one of `target` or `targetControl` | `[side, usage]` of a control with no child plug: an FkChain or FkHierarchy control after the first, such as `["Left", "upperArm"]`. The drivers go on the control's module and build no node, so `name` only appears in messages and in a mirror's name. A driver on the same module is an error. A `mirror` swaps the side. |
+| `targetControl` | one of `target` or `targetControl` | `[side, usage]` of a control with no child plug: an FkChain or FkHierarchy control after the first, such as `["Left", "upperArm"]`. The drivers go on the control's module and build no node, so `name` only appears in messages and in a mirror's name. Such a control may follow an earlier control of its own module (one with a lower index in the module's control order), never a later one or a socket of its own module. A `mirror` swaps the side. |
 | `drivers` | yes | At least one driver (below) |
 | `type` | no | `Parent` (the default), `Orient`, `Point`, `Swing` or `Twist`. See [Constraint types](#constraint-types). |
-| `constraintWeight` | no | 0 to 1, default 1. See [Constraint weight](#constraint-weight). Not the driver's `weight`, which only picks the starting driver. |
 | `mirror` | no | `true` also builds this constraint on the other side. The target must be a `Left` or `Right` module. See [Mirroring](#mirroring). |
 
 Drivers:
 
 | Key | Required | Value |
 |---|---|---|
-| `socket` | yes | Socket id, `module.socket` |
-| `label` | no | Enum label shown on the control. Defaults to the socket id. Unique within the constraint. |
-| `weight` | no | 0 or more, default 0. The driver with the highest weight starts active. With a tie, the first of them starts active (and the build warns). With no weights, the first driver starts active. |
+| `driver` | yes | `module.name`: an entry of the module's [driver catalog](modules.md#driver-catalog) (a control, written like the control without its type: `spine_00_M`) or one of its sockets (`end`), in any module of the template |
+| `label` | no | The driver's name, shown to the animator and the name of its weight channel (`space_<label>`). Defaults to the driver id. Unique within the constraint. A mirrored constraint with several drivers needs an explicit label, because the default carries the side |
+| `weight` | no | 0 to 1: the driver's share when the rig is built. Not given anywhere: the first driver is 1 and the rest 0. The weights need not add up to 1: the control's own parent takes what they leave under 1, and weights over 1 in total are scaled to 1 |
 
-A module cannot drive its own child plug, and no loop may run through `parentStructure` and constraint drivers together. One kind of loop is allowed: a plug may declare sockets its input does not reach, and a path that enters a module by that plug cannot leave it by one of them. A [`TwoBoneIk`](modules.md#twoboneik)'s `ikTarget` declares `ik`, `pole` and `settings`, so a foot that hangs from `ik` and feeds `ikTarget` is fine, and the same foot hanging from `end` is a cycle. A [`ReverseFoot`](modules.md#reversefoot) declares the same for its own `ankle` plug (the TwoBoneIk's `end` socket) and its `ankle` socket, so a foot that takes `end` in that plug is fine and one that takes `end` in its `ik` plug is a cycle. Neither of its plugs has a control, so a constraint on either is an error.
+A module cannot drive its own child plug (a control with a child plug takes drivers from other modules only), and no loop may run through `parentStructure` and constraint drivers together. One kind of loop is allowed: a plug may declare sockets its input does not reach, and a path that enters a module by that plug cannot leave it by one of them. A [`TwoBoneIk`](modules.md#twoboneik)'s `ikTarget` declares `ik`, `pole` and `settings`, so a foot that hangs from `ik` and feeds `ikTarget` is fine, and the same foot hanging from `end` is a cycle. A [`ReverseFoot`](modules.md#reversefoot) declares the same for its own `ankle` plug (the TwoBoneIk's `end` socket) and its `ankle` socket, so a foot that takes `end` in that plug is fine and one that takes `end` in its `ik` plug is a cycle. Neither of its plugs has a control, so a constraint on either is an error.
 
 A module that follows another's ik/fk blend (the ReverseFoot's `ikFkDriver`) has three more checks: the driver must be a module of the template with a blend to follow (a TwoBoneIk), every child plug of the follower must hang from one of its sockets (a plug with no `parentStructure` entry takes `layout_00_M_MOD.end`, which is not), and the driver must read the follower's output where the follower needs it (the foot's `ankle` socket as the TwoBoneIk's `ikTarget`). The error names the `parentStructure` line to add.
 
@@ -167,11 +166,11 @@ In the README's quick start rig, the arm's `start` attaches to `spine_00_M_MOD.e
 }
 ```
 
-A space switch keeps the control in place whatever the type. On an `Orient` constraint it changes only the control's rotate channels while its translate is zero, and on a `Point` constraint only its translate while its rotate is zero.
+Changing the weights keeps the control in place whatever the type. On an `Orient` constraint it changes only the control's rotate channels while its translate is zero, and on a `Point` constraint only its translate while its rotate is zero.
 
-### Constraint weight
+### Driver weights
 
-`constraintWeight` takes a share of any type's effect, such as 20% of a wrist's twist: `"type": "Twist", "constraintWeight": 0.2`. At 1 (the default) the control gets the full constraint. At 0 it gets none, and just follows its parent as if the constraint were not there, for every type, `Parent` included. In between, the pivot moves part of the way and the rotation turns part of the way (a slerp), so a `Twist` at 0.5 is close to half the twist. The weight is part of the rig, set here or with `setAttr` on the constraint's `constraintWeight`, and is not an animation channel, so it is in no pose or animation. It applies to the whole constraint, whichever driver is active, and it copies to the other side with `mirror`. A `Parent` constraint below 1 reads its parent plug, so that plug needs a parent.
+A driver's `weight` takes a share of any type's effect, such as 20% of a wrist's twist: `"type": "Twist"` with one driver at `"weight": 0.2`. At 1 the control gets the full constraint from that driver. At 0 it gets none, and just follows its parent as if the constraint were not there, for every type, `Parent` included. In between, the pivot moves part of the way and the rotation turns part of the way (a slerp), so a `Twist` at 0.5 is close to half the twist. With several drivers each result is blended in driver order by the weights, and the control's own parent takes what is left under 1. With one driver the weight is rig data, set here or with `setRigConstraintWeights`, and is in no pose or animation. With two or more it is the control's `space_<label>` channel. A `Parent` constraint with weights under 1 reads its parent plug, so that plug needs a parent.
 
 ## Collisions
 
@@ -227,8 +226,8 @@ The mirror is the source entry with:
 - **`side`** swapped, `Left` and `Right`.
 - **`name`** with its side letter swapped: `arm_00_L_MOD` becomes `arm_00_R_MOD`. A mirrored module's or constraint's name must be in the naming convention with a side of `L` or `R`.
 - **Every selector side** in `moduleArgs` swapped (a module that has world-space vectors in its `moduleArgs`, as TwoBoneIk does, mirrors those itself): `["Left", "upperArm"]` becomes `["Right", "upperArm"]`. `Center` selectors stay `Center`.
-- **Socket ids** in `parentStructure`, `target` and `drivers` pointing at the other side's module when the named module is `Left` or `Right`: `clavicle_00_L_MOD.end` becomes `clavicle_00_R_MOD.end`. Ids on `Center` modules and `layout_00_M_MOD` stay as they are. The socket or child plug name never changes, with one exception: a socket named from joint markup (an [FkHierarchy](modules.md#fkhierarchy)'s `left_upperArm`) swaps its leading `left_` or `right_`, so a mirrored module attached to `arm_00_L_MOD.left_hand` attaches to `arm_00_R_MOD.right_hand`. This holds for ids on `Center` modules too. Such a `Left` or `Right` module needs a side letter in its name.
-- **Driver labels** unchanged, except a label left out, which defaults to the mirror's own socket id.
+- **Socket ids and driver names** in `parentStructure`, `target` and `drivers` pointing at the other side's module when the named module is `Left` or `Right`: `clavicle_00_L_MOD.end` becomes `clavicle_00_R_MOD.end`. Ids on `Center` modules and `layout_00_M_MOD` stay as they are. The socket or child plug name never changes, with one exception: a socket named from joint markup (an [FkHierarchy](modules.md#fkhierarchy)'s `left_upperArm`) swaps its leading `left_` or `right_`, so a mirrored module attached to `arm_00_L_MOD.left_hand` attaches to `arm_00_R_MOD.right_hand`. This holds for ids on `Center` modules too. Such a `Left` or `Right` module needs a side letter in its name.
+- **Driver labels** unchanged. A label left out defaults to the mirror's own driver id, so a mirrored constraint with several drivers must give every label.
 - **`mirror`** removed. Everything else is copied.
 
 The mirror then goes through every check an entry written by hand does. A mirror's errors name the entry it came from: `rigModules[2] 'arm_00_L_MOD' (mirror 'arm_00_R_MOD').moduleArgs: ...`.
@@ -255,4 +254,3 @@ Besides the rules in the tables above:
 Warnings do not stop the build:
 
 - A joint marked `export: true` that no module claims.
-- Several drivers of one constraint tied for the highest weight.

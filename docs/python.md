@@ -40,7 +40,23 @@ rigmodules.query.get_rigs("hero_body")    # the rig built into the hero_body nam
 | `get_channels(controls)` | A dict from each control's name to its list of `ControlChannel`, in one command call. Use it instead of `get_control_channels` in a loop |
 | `get_control_channels(control)` | A list of `ControlChannel`, the control's animation interface in channel box order. Raises `RuntimeError` for a node that isn't a rig control, or a custom channel with no mirror mode. Wraps [`getRigControlChannels`](commands.md#getrigcontrolchannels) |
 
-`ControlSpace` is a frozen dataclass: `constraint` (the `rigConstraint` node of a constraint space, which `cmds.setRigConstraintSpace` takes, and `""` for a module-owned space), `labels` (a tuple, in order), `current` (the index into `labels`) and `module` (the module node of a module-owned space such as the TwoBoneIk pole's, and `""` for a constraint space). Switch either kind with `cmds.setRigControlSpace(control, label=...)`.
+`ControlSpace` is a frozen dataclass: `constraint` (the `rigConstraint` node of a constraint space, which `cmds.setRigConstraintWeights` takes, and `""` for a module-owned space), `labels` (a tuple, in order), `weights` (a constraint space: each driver's weight in the order of `labels`, and empty for a module-owned space), `current` (a module-owned space: the index into `labels` it is in now, and -1 for a constraint space) and `module` (the module node of a module-owned space such as the TwoBoneIk pole's, and `""` for a constraint space). Switch either kind with `cmds.setRigControlSpace(control, label=...)`.
+
+`rigmodules.query` also reads the constraints of a rig (wrapping [`getRigConstraints`](commands.md#getrigconstraints) and [`getRigConstraintCandidates`](commands.md#getrigconstraintcandidates)):
+
+| Function | Returns |
+|---|---|
+| `get_rig_constraints(rig_root)` | A list of `ConstraintInfo` (`constraint`, `control`, `type`, `drivers`), each driver a `ConstraintDriver` (`label`, `source` as `module.name`, `weight`). The `constraint` of a control that took its drivers on its module is the control's name |
+| `get_constraint_candidates(control)` | A list of `ConstraintCandidate` (`id` as `module.name`): the drivers the control may be given |
+
+`rigmodules.constraint` changes them, one undo step each, and does not change the template (a rebuild drops them):
+
+| Function | Wraps |
+|---|---|
+| `create(control, drivers, labels=None, weights=None, constraint_type="Parent", name=None)` | [`createRigConstraint`](commands.md#createrigconstraint), returns the constraint node |
+| `add_driver(control, driver, label=None, weight=0.0)` | [`addRigConstraintDriver`](commands.md#addrigconstraintdriver) |
+| `remove_driver(control)` | [`removeRigConstraintDriver`](commands.md#removerigconstraintdriver) |
+| `set_weights(constraint, weights)` | [`setRigConstraintWeights`](commands.md#setrigconstraintweights) |
 
 `IkFkLimb` is a frozen dataclass: `module` (the `twoBoneIkModule` node), `controls` (the module's six controls), `settings` (the control that holds `ikFkBlend`, found by that channel, not by name) and `blend` (its `ikFkBlend` now: 0 is FK, 1 is IK, between is a blend).
 

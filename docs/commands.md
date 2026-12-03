@@ -154,65 +154,112 @@ Undo removes the rig and moves the joints back, but leaves the (empty) rig names
 
 ## createRigConstraint
 
-Adds a space switch to a rig control after the build. Templates can declare the same thing in `constraints` ([templates.md](templates.md#constraints)).
+Adds a weighted space switch to a rig control after the build. Templates can declare the same thing in `constraints` ([templates.md](templates.md#constraints)).
 
 ```python
-cmds.createRigConstraint("hero_body:arm_00_L_CTRL", driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"], initial=1)
+cmds.createRigConstraint("hero_body:arm_00_L_CTRL", driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"], weight=[0.0, 1.0])
 # Returns the constraint node: 'hero_body:arm_00_L_CON'
 ```
 
 | Flag | Type | Meaning |
 |---|---|---|
-| `driver` | string, multi-use | A socket id, `module.socket`. At least one. |
-| `label` | string, multi-use | The driver's enum label. Give none, or one per `driver` in the same order. Defaults to the socket id. |
-| `initial` | int | Index of the driver that starts active. Defaults to 0. |
+| `driver` | string, multi-use | `module.name`: an entry of the module's [driver catalog](modules.md#driver-catalog) (a control, such as `spine_00_M`) or one of its sockets (`end`). At least one. [`getRigConstraintCandidates`](#getrigconstraintcandidates) lists what a control may be given. |
+| `label` | string, multi-use | The driver's name: shown to the animator, and the name of its weight channel, `space_<label>`. Give none, or one per `driver` in the same order. Defaults to the driver id. |
+| `weight` | float, multi-use | Each driver's share, 0 to 1. Give none, or one per `driver`. Defaults to the first driver 1 and the rest 0. The weights need not add up to 1: the control's own parent takes what they leave under 1, and weights over 1 in total are scaled to 1. |
 | `name` | string | The constraint node's name. Defaults to the control's name with `CON`, `arm_00_L_CTRL` giving `arm_00_L_CON`. A name must be in the [naming convention](naming.md), ending in `CON`. |
 | `type` | string | `Parent` (the default), `Orient`, `Point`, `Swing` or `Twist`. Orient takes only the driver's rotation, Point only its translation, Swing its translation and its rotation without the twist about X, and Twist only its twist about X, on the parent's swing (the position and scale stay the parent's). The rest comes from the child plug's parent ([templates.md](templates.md#constraint-types)). |
-| `constraintWeight` | float | 0 to 1, default 1. How much of the constraint's effect the control gets: 0 makes the control just follow its parent, whatever the type, and 1 is the full constraint. In between, positions blend and rotations slerp. It is set at build time and is not an animation channel ([templates.md](templates.md#constraint-weight)). |
 
-Object: the control, which must be the control of a module's child plug.
+Object: the control. A control with a child plug gets a `rigConstraint` node. A control with no child plug (a mid-chain FkChain control, or any FkHierarchy control but the root) takes its drivers on its module instead and builds no node: the result, and the `constraint` of [`getRigConstraints`](#getrigconstraints), is the control's name, and `name` does not apply. That control may follow an earlier control of its own module, never a later one.
 
 ```python
 # The arm keeps the world's rotation, and its shoulder pivot follows the chest.
 cmds.createRigConstraint("hero_body:arm_00_L_CTRL", driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"], type="Orient")
 
-# The same, at half strength: the arm turns halfway with the chest.
-cmds.createRigConstraint("hero_body:arm_00_L_CTRL", driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"], type="Orient", constraintWeight=0.5)
+# A twist joint takes a fifth of the wrist's twist: one driver at 0.2.
+cmds.createRigConstraint("hero_body:forearmTwist_00_L_CTRL", driver=["arm_00_L_MOD.end"], type="Twist", weight=[0.2])
 ```
 
 - **Driver modules** without a namespace are looked up in the control's namespace, whatever the current namespace is. A driver that names a namespace (`other:layout_00_M_MOD.end`) is used as given.
 - **The constraint node** goes in the control's namespace unless `name` includes a namespace.
-- A module cannot drive its own child plug, and a control can have only one space constraint.
+- A control with a child plug takes drivers from other modules only, and a control can have only one space constraint.
 - An Orient, Point, Swing or Twist constraint fails on a child plug with no parent connected. A built rig always has one, `layout_00_M_MOD.end` by default.
-- A Parent constraint below `constraintWeight` 1 also reads the child plug's parent, so it fails on a plug with none.
-- The node is a `rigConstraint`, and its `constraintType` attribute holds the type, and `constraintWeight` its weight.
-- With more than one driver, the control gets a `space` enum attribute listing the labels.
-- The control does not move. On a posed rig its translate, rotate and scale are changed to keep it in place, the same match `setRigConstraintSpace` does. At rest nothing changes.
+- A Parent constraint with weights under 1 also reads the child plug's parent, so it fails on a plug with none.
+- The node is a `rigConstraint`, and its `constraintType` attribute holds the type.
+- **Weights.** With one driver its weight stays on the constraint, not keyable. With two or more, each weight is a keyable 0 to 1 channel on the control, `space_<label>` (rest 0, `mirrorCopy`). There is no `space` enum.
+- The control does not move. On a posed rig its translate, rotate and scale are changed to keep it in place, the same match `setRigConstraintWeights` does. At rest nothing changes.
 
-## setRigConstraintSpace
+## setRigConstraintWeights
 
-Switches a constraint to another driver without moving the control at that frame.
+Sets the weights of a constraint's drivers without moving the control at that frame.
 
 ```python
-cmds.setRigConstraintSpace("hero_body:arm_00_L_CON", label="World")
-cmds.setRigConstraintSpace("hero_body:arm_00_L_CON", space=0)
+cmds.setRigConstraintWeights("hero_body:arm_00_L_CON", weight=[1.0, 0.0])    # all World
+cmds.setRigConstraintWeights("hero_body:arm_00_L_CON", weight=[0.5, 0.5])    # half and half
 ```
 
 | Flag | Type | Meaning |
 |---|---|---|
-| `space` | int | Driver index to switch to |
-| `label` | string | Driver label to switch to |
+| `weight` | float, multi-use | One weight per driver, in driver order, each 0 to 1. |
 
-Give exactly one of `space` or `label`. Object: the constraint node. To switch from the control instead, for either kind of space, use [`setRigControlSpace`](#setrigcontrolspace).
-
-The command changes the control's translate, rotate and scale so it keeps its world position and orientation in the new space, then sets the control's `space` enum. Nothing is stored on the constraint, so every space gives the rest pose when the controls are zeroed, and a pose is just the control values plus the enum.
+Object: the constraint node. The command changes the control's translate, rotate and scale so it keeps its world position and orientation under the new blend, then writes the weights (the control's `space_<label>` channels, or the node's weight for a single driver). Nothing is stored on the constraint, so every weighting gives the rest pose when the controls are zeroed, and a pose is just the control values.
 
 - **Rotation** keeps the control's rotate order and picks the euler values closest to the current ones, so animation curves don't flip.
 - **Locked channels**, and channels driven by anything other than keys, keep their values. The command warns and names them, and the control moves by what they couldn't absorb.
-- **No keys.** On an animated control, key the changed channels and the enum yourself, or the values revert when the frame changes.
-- **Setting the enum directly** (or through keys) does no matching, so the control moves unless the rig is at rest.
+- **No keys.** On an animated control, key the changed channels and the weights yourself, or the values revert when the frame changes.
+- **Setting a weight channel directly** (or through keys) does no matching, so the control moves unless the rig is at rest.
 
-Undo restores both the enum and the control's values.
+Undo restores both the weights and the control's values. To switch from the control instead, for either kind of space, use [`setRigControlSpace`](#setrigcontrolspace).
+
+## addRigConstraintDriver
+
+Appends a driver to a control's constraint on a built rig.
+
+```python
+cmds.addRigConstraintDriver("hero_body:arm_00_L_CTRL", driver="spine_00_M_MOD.index_0", label="Hips", weight=0.0)
+# Returns the constraint node
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `driver` | string | `module.name`, as for [`createRigConstraint`](#createrigconstraint). |
+| `label` | string | The driver's name and weight channel name. Defaults to the driver id. Unique on the control. |
+| `weight` | float | 0 to 1, default 0, so adding a driver changes nothing until its weight is raised. |
+
+Object: the control. The control keeps its world matrix. Going from one driver to two makes the weights keyable channels, `space_<label>`, on the control. The channels already there do not change. Undoable.
+
+## removeRigConstraintDriver
+
+Removes the last driver of a control's constraint, and only the last, so the other drivers keep their order and their channels.
+
+```python
+cmds.removeRigConstraintDriver("hero_body:arm_00_L_CTRL")
+```
+
+Object: the control. A constraint keeps at least one driver, and the control keeps its world matrix. With two drivers the weight channels go and the weight is on the node. Undoable.
+
+## getRigConstraintCandidates
+
+Lists the drivers a control may be given.
+
+```python
+import json
+json.loads(cmds.getRigConstraintCandidates("hero_body:arm_00_L_CTRL"))
+# {"candidates": [{"id": "layout_00_M_MOD.end"}, {"id": "spine_00_M_MOD.end"}, {"id": "spine_00_M_MOD.spine_00_M"}, ...]}
+```
+
+Object: the control. Each `id` is what `createRigConstraint` and `addRigConstraintDriver` take. A module's sockets are listed first, then its catalog entries. A driver that would make a dependency cycle (one on the control's own module for a control with a child plug, or one that already depends on what the constraint feeds) is left out, and for a control with no child plug only the earlier controls of its own module are listed. A socket with two names is listed under each. The sockets of a parent rig are not listed. Not undoable: it changes nothing. From Python, [`rigmodules.query.get_constraint_candidates`](python.md#rigmodulesquery) wraps it.
+
+## getRigConstraints
+
+Lists every constraint of a rig, with each driver's source and weight.
+
+```python
+json.loads(cmds.getRigConstraints("hero_body:rig_root"))
+# {"constraints": [{"constraint": "hero_body:arm_00_L_CON", "control": "hero_body:arm_00_L_CTRL", "type": "Orient",
+#                   "drivers": [{"label": "World", "source": "layout_00_M_MOD.end", "weight": 0.0}, {"label": "Chest", "source": "spine_00_M_MOD.end", "weight": 1.0}]}]}
+```
+
+Object: the rig root. A driver whose source can't be read has an empty `source`. Not undoable: it changes nothing. From Python, [`rigmodules.query.get_rig_constraints`](python.md#rigmodulesquery) wraps it.
 
 ## setRigIkFkBlend
 
@@ -382,20 +429,21 @@ Reports a control's space switch: who owns it, the space labels and the space th
 import json
 text = cmds.getRigControlSpace("hero_body:arm_00_L_CTRL")
 json.loads(text)
-# {"constraint": "hero_body:arm_00_L_CON", "module": "", "labels": ["World", "Chest"], "current": 1}
+# {"constraint": "hero_body:arm_00_L_CON", "module": "", "labels": ["World", "Chest"], "weights": [0.0, 1.0], "current": -1}
 text = cmds.getRigControlSpace("hero_body:armPole_00_L_CTRL")
 json.loads(text)
-# {"constraint": "", "module": "hero_body:arm_00_L_MOD", "labels": ["Parent", "Ik"], "current": 0}
+# {"constraint": "", "module": "hero_body:arm_00_L_MOD", "labels": ["Parent", "Ik"], "weights": [], "current": 0}
 ```
 
-Object: exactly one rig control. Returns a JSON string, or an empty string for a control that has no space switch. A control built with a single driver has none: the `space` enum exists only for two or more drivers. From Python, [`rigmodules.query.find_control_space`](python.md#rigmodulesquery) wraps it.
+Object: exactly one rig control. Returns a JSON string, or an empty string for a control that has no space switch. A control built with a single driver has none: the weights are a switch only for two or more drivers. From Python, [`rigmodules.query.find_control_space`](python.md#rigmodulesquery) wraps it.
 
 | Key | Meaning |
 |---|---|
-| `constraint` | The `rigConstraint` node of a constraint space, which `setRigConstraintSpace` takes. Empty for a module-owned space. |
+| `constraint` | The `rigConstraint` node of a constraint space, which `setRigConstraintWeights` takes. Empty for a module-owned space, and for a control that took its drivers on its module. |
 | `module` | The module node of a module-owned space. Empty for a constraint space. |
-| `labels` | The space labels in order, which is the order of the `space` enum. For a constraint, the drivers' labels in driver order. |
-| `current` | The index into `labels` that the control is in now. |
+| `labels` | The space labels in order. For a constraint, the drivers' labels in driver order. For a module-owned space, the order of its `space` enum. |
+| `weights` | A constraint space: each driver's weight, in the order of `labels`. Empty for a module-owned space. |
+| `current` | A module-owned space: the index into `labels` that the control is in now. A constraint space: -1, since the weights say where the control is. |
 
 - Not undoable: it changes nothing.
 
@@ -415,12 +463,12 @@ cmds.setRigControlSpace("hero_body:armPole_00_L_CTRL", space=1)    # the pole fo
 
 Object: exactly one rig control, by name. Give exactly one of `space` or `label`.
 
-- **Keeps the control's world matrix.** The control's translate, rotate and scale are rewritten by the same formula as [`setRigConstraintSpace`](#setrigconstraintspace) (D27). For a constraint space the command does exactly what `setRigConstraintSpace` does. For a module-owned space it reads the delta of the space the control is in now and of the new one from the module.
-- **The current space is the control's `space` enum**, so a space set by hand, or keyed, switches from where it is.
-- A locked or driven channel keeps its value and warns, and the control moves. Sets no keys: key the changed channels and the enum yourself on an animated control.
+- **Keeps the control's world matrix.** The control's translate, rotate and scale are rewritten by the same formula as [`setRigConstraintWeights`](#setrigconstraintweights). For a constraint space the new space is that driver at weight 1 and the others at 0, and the command does what `setRigConstraintWeights` does. For a module-owned space it reads the delta of the space the control is in now and of the new one from the module.
+- **The current space** of a module-owned space is the control's `space` enum, so a space set by hand, or keyed, switches from where it is. A constraint space has no enum: the weights are the state, and a blend of two spaces is set with `setRigConstraintWeights`.
+- A locked or driven channel keeps its value and warns, and the control moves. Sets no keys: key the changed channels and the enum or weights yourself on an animated control.
 - A control with no space switch, a bad index, an unknown label, both or neither of `space` and `label` are errors, and nothing changes.
-- Setting the `space` enum directly (`setAttr`, a key, a loaded pose) does no match, so the control moves.
-- Undoable as one step. [`setRigConstraintSpace`](#setrigconstraintspace) stays for scripts that already hold the constraint.
+- Setting the `space` enum or a weight channel directly (`setAttr`, a key, a loaded pose) does no match, so the control moves.
+- Undoable as one step.
 
 ## getRigControlChannels
 

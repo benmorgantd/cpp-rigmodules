@@ -12,6 +12,28 @@ Any `Left` or `Right` module can be built on both sides from one template entry 
 
 Child plug, socket, control and attribute names are public: saved poses, animation and exports depend on them.
 
+## Driver catalog
+
+A [constraint](templates.md#constraints) follows a **driver**, written `module.name`. A module offers two kinds of name: its **sockets** (`end`, `index_1`: the hierarchy's outputs, which a child plug attaches to) and its **catalog entries**, one per control. Every module publishes the catalog as three parallel arrays, written in the same compute as its other outputs:
+
+| Attribute | Holds |
+|---|---|
+| `driverName` | The entry's name, written at build: the control's name without its type suffix, so `spine_00_M` for `spine_00_M_CTRL`, and `a_00_L` and `a_00_R` on a module with both sides. Unique within the module |
+| `driverWorld` | The entry's world matrix this evaluation, after the module's own overrides |
+| `driverRest` | The entry's rest world matrix |
+
+`module.name` resolves the catalog name first, then the socket name. A control's name is public like any control name: renaming a control renames its entry. [`getRigConstraintCandidates`](commands.md#getrigconstraintcandidates) lists both kinds.
+
+| Module | Entries, in order |
+|---|---|
+| Layout, FkChain, FkHierarchy, SingleJoint | Every control. For these modules entry `i` is also socket `i`'s transform |
+| TwoBoneIk | Six: the three FK controls, the IK handle, the pole and the settings control. An FK entry is the FK control's own world, which at an IK blend differs from the blended limb joint that `index_N` carries |
+| Ribbon | The ik controls, then the tweakers, then the fk controls of an `fkStyle` ribbon. On a plain or `fkStyle` ribbon the first and last entries are the end controls, which are not the sockets (the sockets follow the first and last bind joint) |
+| Aim | Three: the aim joint (it has no control, so it is its own entry and holds the solved joint's world), the target control and the up control |
+| ReverseFoot | One: the toe FK control, `toeFK_00_<side>`. The toe and toe tip joints have no control of their own (the toe is a blend of the FK and IK toes), so a constraint reads them as the sockets `toe` and `toeTip` |
+
+On an FkChain or FkHierarchy, a control with no child plug may follow an earlier entry of its own module (an FkChain's third control follows its first, say), and a control with a child plug may not follow its own module's entries. The other modules' controls take drivers from other modules only. The solve reads the entry from the worlds it has already solved, so no connection is made. [templates.md](templates.md#constraints) and [`createRigConstraint`](commands.md#createrigconstraint) give the rule.
+
 ## Layout
 
 Built into every rig. A template never lists it, but refers to it as `layout_00_M_MOD`.

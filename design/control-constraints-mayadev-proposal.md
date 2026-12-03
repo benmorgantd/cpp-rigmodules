@@ -48,8 +48,26 @@ constraint space. `cmds.setRigControlSpace` no longer switches a constraint, and
 Core view test: the stub records `set_weights` and `add_driver`. Asset test: switch by weight, blend, key, add, remove, and a slot
 override. GUI check: the sliders move a control and one undo reverts a switch.
 
+## The driver catalog (D91): what else changes
+
+A driver is `module.name`, one form, so a candidate has an `id` and no `kind` (`ConstraintCandidate.id`). A control is a driver as
+`module.spine_00_M` (its name without the type suffix), a socket as `module.end`. The template key `socket` inside a driver is now `driver`.
+Checked against the mayadev checkout (nothing edited):
+
+| File | Line | Change |
+|---|---|---|
+| `py/scripts/bmaya/maya_ui/rigpanel.py` | 283 | `candidate.kind` is gone: the menu text is `candidate.id`. If the add menu should still separate sockets from controls, group by whether the id's name is a socket the module lists, or leave one flat list |
+| `tests/core/test_maya_rigpanel_view.py` | 78 | `ConstraintCandidate("spine_00_M_MOD.end", "socket")` and `("rig:head_00_M_CTRL", "control")` become one-argument ids: `ConstraintCandidate("spine_00_M_MOD.end")` and `ConstraintCandidate("spine_00_M_MOD.head_00_M")` |
+| `tests/core/test_maya_rigpanel_view.py` | 249 | the assertion on the menu text drops the kind |
+| `tests/asset/test_maya_asset_tools.py` | 1572 | the template driver key `"socket"` becomes `"driver"` |
+| `tests/asset/test_maya_rigpanel.py` | 625 | the extra candidate is now a catalog entry of a module (`fkchain_01_M_MOD.<control>`), not only a socket: the `next(...)` filter still finds one, but check what it expects of the id |
+| `docs/rigmodules.md` | 74 | "The drivers a control may be given" stays true: add that an id is `module.name` and has no `kind` |
+| `docs/mayadev.md` (this repo) | 18 | `ControlSpace` gains `weights`, and `current` is -1 for a constraint space |
+
+`py/scripts/bmaya/maya/rigpanel.py` needs no change for D91: it passes the ids from `candidates()` back to `add_driver` unchanged.
+
 ## Not decided
 
 - Whether slider drags key on release (one key per release) or only with the key checkbox. The proposal follows the old behaviour: the
   checkbox.
-- Whether the add menu groups candidates by kind (socket, control).
+- Whether the add menu groups candidates (a flat list of `module.name` ids is what RigModules returns).

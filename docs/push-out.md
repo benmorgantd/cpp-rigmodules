@@ -25,7 +25,7 @@ A push out is an entry of the template's `collisions` list. The list comes after
 | `capsule` | yes | The capsule, below |
 | `margin` | no | Added to `radius`. Padding: the solve is exact for the pose it sees, but the control's own children and the next frame's motion are not, so a small margin keeps them from touching. Default 0 |
 | `maxPush` | no | The most the control is moved. Default 100 |
-| `constraintWeight` | no | 0 to 1, how much of the push is applied. Default 1. The same key as a constraint's |
+| `constraintWeight` | no | 0 to 1, how much of the push is applied. Default 1 |
 | `mirror` | no | `true` builds a copy on the other side, see below |
 
 The capsule:

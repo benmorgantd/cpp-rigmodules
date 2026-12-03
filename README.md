@@ -17,7 +17,7 @@ Inside the rig:
 - **Module nodes do all the transform math.** Controls and joints have `inheritsTransform` off, so the DAG hierarchy is only for organization and never drives a result.
 - **Modules connect through named matrices.** A module publishes **sockets** (world-space matrix outputs such as `start` and `end`) and takes **child plugs** (inputs that attach to a parent's socket). A template's `parentStructure` maps each child plug to a socket by id, for example `"start": "fkchain_01_M_MOD.end"`.
 - **Every rig has a layout module (`layout_00_M_MOD`)** with three stacked root controls. Child plugs that a template doesn't parent attach to `layout_00_M_MOD.end`.
-- **Space switching** uses constraints whose drivers are sockets: Parent follows the driver, Orient takes only its rotation, Point only its translation, Swing its rotation without the twist about the bone (for a shoulder ribbon), and Twist only the twist (for a twist joint along a forearm or shin). A control with more than one driver gets a `space` enum attribute to pick the active one.
+- **Space switching** uses constraints whose drivers are a module's sockets or controls (`module.name`): Parent follows the driver, Orient takes only its rotation, Point only its translation, Swing its rotation without the twist about the bone (for a shoulder ribbon), and Twist only the twist (for a twist joint along a forearm or shin). Each driver has a weight. A control with more than one driver gets a keyable `space_<label>` channel per driver, so an animator switches or blends spaces by keying the weights.
 
 ## Requirements
 
@@ -85,11 +85,11 @@ cmds.createRigFromTemplate(*joints, template=r"C:\path\to\spine_arm.json", asset
 
 `asset` is the asset's folder path below the projects root. The template names no asset, so one template can build many assets. The rig and its input joints end up in a namespace named after the asset and the template's `rigName`, `hero_body`. A namespace holds one rig. The `namespace` flag changes it, and `:` means the root. Joint names are kept, and each must be in the [naming convention](docs/naming.md), `<camelCaseName>_##_<L|R|M>_JNT`. Controls are named from their joint and their module's side, so `skel:arm_00_L_JNT` in a `Left` module gives `hero_body:arm_00_L_CTRL`.
 
-Give the arm a space switch between the world and the chest. The first driver starts active, so the arm now stays in world space when the spine moves. Switch it back to following the chest:
+Give the arm a space switch between the world and the chest. The first driver has weight 1, so the arm now stays in world space when the spine moves. Switch it back to following the chest:
 
 ```python
 cmds.createRigConstraint("hero_body:arm_00_L_CTRL", driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"])
-cmds.setRigConstraintSpace("hero_body:arm_00_L_CON", label="Chest")
+cmds.setRigConstraintWeights("hero_body:arm_00_L_CON", weight=[0.0, 1.0])
 ```
 
 Constraints can also be declared in the template. [`RigTemplates/LayoutRig.json`](RigTemplates/LayoutRig.json) is a larger example that does that and uses several modules.

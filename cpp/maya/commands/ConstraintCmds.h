@@ -18,7 +18,7 @@
 //   Driver modules and an unqualified name resolve in the control's namespace.
 //   A control with no child plug of its own (a mid-chain FkChain control, or any FkHierarchy control but the root) takes the drivers on
 //   its module instead. That has no constraint node: the result, and the "constraint" of getRigConstraints, is the control's name, and
-//   -name does not apply. A driver on the control's own module is refused.
+//   -name does not apply. Such a control may follow an earlier control of its own module, not a later one.
 class CreateRigConstraintCmd : public MPxCommand
 {
 public:
