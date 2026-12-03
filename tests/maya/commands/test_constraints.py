@@ -1085,11 +1085,17 @@ class SlotOverrideInverse(SolveTestCase):
             self.round_trip({"fkchain1_00_M_CTRL.rotateZ": 40})
         self.assertFalse(warnings.contain("has a control as a driver"), warnings.messages)
 
-    def test_a_driver_on_its_own_module_is_warned_about_until_the_inverse_follows_it(self):
+    def test_a_driver_on_its_own_module_comes_back_and_is_not_warned_about(self):
+        """fkchain3 follows fkchain1 and not fkchain2: the inverse takes fkchain1's solved motion as fkchain3's parent motion."""
         cmds.createRigConstraint(LAST, driver=["fkchain_01_M_MOD.fkchain1_00_M"])
         with CapturedWarnings() as warnings:
-            self.round_trip({"fkchain1_00_M_CTRL.rotateZ": 40})
-        self.assertTrue(warnings.contain("follows a control of its own module"), warnings.messages)
+            rest, posed_joints, controls = self.round_trip({
+                "fkchain1_00_M_CTRL.rotateZ": 40, "fkchain2_00_M_CTRL.rotateZ": 25, "fkchain3_00_M_CTRL.translateX": 0.3})
+        self.assertJointsAt(posed_joints)
+        for control, expected in controls.items():
+            self.assertValues(control, expected)
+        self.assertFalse(warnings.contain("of its own module"), warnings.messages)
+        self.assertFalse(warnings.contain("has a control as a driver"), warnings.messages)
 
 
 CHILD_CTRL = rig_name("c_00_L_CTRL")

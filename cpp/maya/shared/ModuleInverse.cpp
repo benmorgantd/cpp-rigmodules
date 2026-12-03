@@ -14,9 +14,12 @@ ModuleInverseResult ModuleInverse::solveChain(const ModuleInverseContext& contex
 	const MMatrix mRootDelta = input.parentDelta.empty() ? MMatrix::identity : input.parentDelta[0];
 	MMatrix mParentDelta = mRootDelta;
 
-	// A hierarchy keeps each control's motion for its children. A chain only carries it to the next control.
+	// Each control's motion is kept for its children in a hierarchy, and for a driver that follows a control of this module.
+	// A plain chain only carries it to the next control.
 	const bool isHierarchy = context.parentIndex.size() == count;
-	std::vector<MMatrix> motion(isHierarchy ? count : 0);
+	std::vector<SlotDriverInput> slotDrivers = input.slotDrivers;   // a copy: an own-module driver's motion is filled as the controls are solved
+	const bool followsOwnControls = SlotOverrideSolve::usesInternal(slotDrivers);
+	std::vector<MMatrix> motion((isHierarchy || followsOwnControls) ? count : 0, MMatrix::identity);
 	for (std::size_t i = 0; i < count; ++i)
 	{
 		const MMatrix& mRestWorld = context.controlRestWorld[i];
@@ -25,9 +28,13 @@ ModuleInverseResult ModuleInverse::solveChain(const ModuleInverseContext& contex
 			const int parent = context.parentIndex[i];
 			mParentDelta = parent < 0 ? mRootDelta : motion[static_cast<std::size_t>(parent)];
 		}
-		if (!input.slotDrivers.empty())
+		if (!slotDrivers.empty())
 		{
-			mParentDelta = SlotOverrideSolve::apply(input.slotDrivers, static_cast<unsigned int>(i), mRestWorld, mParentDelta);
+			if (followsOwnControls)
+			{
+				SlotOverrideSolve::setInternalMotion(slotDrivers, static_cast<unsigned int>(i), motion);
+			}
+			mParentDelta = SlotOverrideSolve::apply(slotDrivers, static_cast<unsigned int>(i), mRestWorld, mParentDelta);
 		}
 
 		MMatrix mLocal = input.fallbackLocal[i];
@@ -46,11 +53,11 @@ ModuleInverseResult ModuleInverse::solveChain(const ModuleInverseContext& contex
 		const ControlSolveStep step = RigModuleNodeBase::solveControlStep(mLocal, mRestWorld, mParentDelta);
 		result.socketWorld[i] = step.mWorld;
 		const MMatrix mDelta = MathUtils::computeDeltaFromRest(mRestWorld, step.mWorld);
-		if (isHierarchy)
+		if (!motion.empty())
 		{
 			motion[i] = mDelta;
 		}
-		else
+		if (!isHierarchy)
 		{
 			mParentDelta = mDelta;
 		}

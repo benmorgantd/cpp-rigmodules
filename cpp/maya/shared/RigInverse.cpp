@@ -66,6 +66,7 @@ namespace
 	{
 		unsigned int slot = 0;
 		int type = 0;
+		int internal = -1;   // the entry of the module's own catalog it follows, -1 for another module's (driver.socket)
 		ConstraintDriverState driver;
 	};
 
@@ -539,16 +540,15 @@ namespace
 			SlotDriverState state;
 			state.slot = static_cast<unsigned int>(std::max(0, pElement.child(oSlot).asInt()));
 			state.type = pElement.child(oType).asShort();
+			state.internal = pElement.child(oInternal).asInt();
 			state.driver.socket = readSocketSource(pElement.child(oMatrix), moduleByKey);
 			state.driver.mRest = DagUtils::getMatrixFromPlug(pElement.child(oRest));
 			readDriverWeight(pElement.child(oWeight), controlByKey, state.driver);
-			if (state.driver.socket.module < 0 && state.driver.weight > 0.0)
+			// An own-module driver has no connection: solveChain fills its motion from the controls it has solved.
+			if (state.internal < 0 && state.driver.socket.module < 0 && state.driver.weight > 0.0)
 			{
-				const bool followsOwnControl = pElement.child(oInternal).asInt() >= 0;
 				fWarnings.insert("The control at slot " + std::to_string(state.slot) + " of " + module.name
-					+ (followsOwnControl ? " follows a control of its own module, which the inverse does not follow yet"
-						: " has a control as a driver, which the inverse does not follow")
-					+ ": that part of the pose may not be reproduced.");
+					+ " has a control as a driver, which the inverse does not follow: that part of the pose may not be reproduced.");
 			}
 			module.slotDrivers.push_back(state);
 		}
@@ -573,8 +573,9 @@ namespace
 			SlotDriverInput input;
 			input.slot = state.slot;
 			input.type = state.type;
+			input.internal = state.internal;
 			input.weight = weightOf(state.driver, written, values);
-			input.mMotion = input.weight > 0.0 ? socketMotion(state.driver.socket, state.driver.mRest) : MMatrix::identity;
+			input.mMotion = input.weight > 0.0 && state.internal < 0 ? socketMotion(state.driver.socket, state.driver.mRest) : MMatrix::identity;
 			inputs.push_back(input);
 		}
 		return inputs;
