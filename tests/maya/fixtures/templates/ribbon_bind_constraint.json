@@ -11,6 +11,6 @@
   ],
   "constraints": [
     { "name": "extraFollow_00_M_CON", "target": "extra_01_M_MOD.start",
-      "drivers": [ { "socket": "tail_01_M_MOD.bind_2", "label": "Tail" } ] }
+      "drivers": [ { "driver": "tail_01_M_MOD.bind_2", "label": "Tail" } ] }
   ]
 }

@@ -673,8 +673,7 @@ bool SlotOverrideScene::getReport(const MObject& oControl, ConstraintReport& out
 		const MPlug pSource = pElement.child(attrs.matrix).source();
 		if (!pSource.isNull())
 		{
-			driver.source = MFnDependencyNode(pSource.node()).name().asChar();
-			driver.isControl = MFnDependencyNode(pSource.node()).typeId() == RigControlNode::id;
+			driver.source = RigModuleNodeBase::describeDriverSource(pSource);
 		}
 		outReport.drivers.push_back(driver);
 	}

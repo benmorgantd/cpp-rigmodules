@@ -15,8 +15,8 @@ struct ValidationReport;
 
 struct RigConstraintDriverData
 {
-	std::string socket;           // "module.socket", or a control's name for a control driver
-	std::string label;            // the driver's name, and its weight channel's name (space_<label>). Defaults to the socket string.
+	std::string driver;           // "module.name"
+	std::string label;            // the driver's name, and its weight channel's name (space_<label>). Defaults to the driver string.
 	double weight = std::numeric_limits<double>::quiet_NaN();   // 0..1, the weight when the rig is built. NaN (unset): 1 for the first driver, 0 for the rest
 };
 
@@ -130,14 +130,14 @@ bool loadRigTemplate(const std::string& filePath, RigRootData& rigData, Validati
 
 inline void from_json(const nlohmann::json& jsonData, RigConstraintDriverData& driver)
 {
-	jsonData.at(TemplateKey::DriverSocket).get_to(driver.socket);
-	driver.label = jsonData.value(TemplateKey::DriverLabel, driver.socket);
+	jsonData.at(TemplateKey::Driver).get_to(driver.driver);
+	driver.label = jsonData.value(TemplateKey::DriverLabel, driver.driver);
 	driver.weight = jsonData.value(TemplateKey::DriverWeight, std::numeric_limits<double>::quiet_NaN());
 }
 
 inline void to_json(nlohmann::json& jsonData, const RigConstraintDriverData& driver)
 {
-	jsonData = nlohmann::json{ { TemplateKey::DriverSocket, driver.socket }, { TemplateKey::DriverLabel, driver.label } };
+	jsonData = nlohmann::json{ { TemplateKey::Driver, driver.driver },{ TemplateKey::DriverLabel, driver.label } };
 	if (driver.weight >= 0.0)
 	{
 		jsonData[TemplateKey::DriverWeight] = driver.weight;

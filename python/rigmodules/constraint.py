@@ -14,8 +14,8 @@ def create(
     constraint_type: str = "Parent",
     name: str | None = None,
 ) -> str:
-    """Makes a constraint on the control's child plug and returns the rigConstraint node. A driver is "module.socket" or a
-    control's name. labels and weights each have one entry per driver, or are left out: a label then is the driver's name,
+    """Makes a constraint on the control and returns the rigConstraint node (the control's name for one with no child plug). A driver
+    is "module.name": a module's socket ("layout_00_M_MOD.end") or a control of it ("fkchain_01_M_MOD.a_00_M"). labels and weights each have one entry per driver, or are left out: a label then is the driver's name,
     and the first driver weighs 1 and the rest 0. Two or more drivers make a space_<label> channel per driver on the control."""
     flags: dict[str, object] = {"driver": drivers, "type": constraint_type}
     if labels is not None:

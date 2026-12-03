@@ -89,8 +89,8 @@ class PushOutBehaviour(RigTestCase):
         def edit(template):
             template["constraints"] = [{
                 "name": "space_00_L_CON", "target": "fkchain_02_L_MOD.start",
-                "drivers": [{"socket": "layout_00_M_MOD.end", "label": "World", "weight": 1.0},
-                            {"socket": "fkchain_01_M_MOD.end", "label": "B"}]}]
+                "drivers": [{"driver": "layout_00_M_MOD.end", "label": "World", "weight": 1.0},
+                            {"driver": "fkchain_01_M_MOD.end", "label": "B"}]}]
             template["collisions"][0]["capsule"]["radius"] = 4.0
         data = fixtures.load_template("push_out_basic")
         edit(data)

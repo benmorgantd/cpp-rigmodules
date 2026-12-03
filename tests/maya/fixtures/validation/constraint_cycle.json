@@ -12,7 +12,7 @@
           "target": "fkchain_01_M_MOD.start",
           "drivers": [
             {
-              "socket": "fkchain_02_L_MOD.end",
+              "driver": "fkchain_02_L_MOD.end",
               "label": "Loop"
             }
           ]

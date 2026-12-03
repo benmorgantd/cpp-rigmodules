@@ -85,7 +85,7 @@ class AttachedControlsAreLocked(AttachmentCase):
             {"moduleType": "FkChain", "name": "neckCopy_00_M_MOD", "shapeType": "Box", "side": "Center",
              "moduleArgs": {"joints": [["Center", "n"]]}}],
             "constraints": [{"name": "neckFollow_00_M_CON", "target": "neckCopy_00_M_MOD.start", "drivers": [
-                {"socket": "parent:fkchain_01_M_MOD.index_1", "label": "Body", "weight": 1.0}, {"socket": "layout_00_M_MOD.end", "label": "World"}]}]}
+                {"driver": "parent:fkchain_01_M_MOD.index_1", "label": "Body", "weight": 1.0}, {"driver": "layout_00_M_MOD.end", "label": "World"}]}]}
         joints = self.make_skeleton("attach_face", namespace="face_skel")
         path = fixtures.write_template(template, "mixed").replace("\\", "/")
         cmds.createRigFromTemplate(*joints[:1], template=path, asset=config.ASSET_ID, namespace=FACE, parentRig=self.body_root)

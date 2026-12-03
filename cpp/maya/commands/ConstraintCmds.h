@@ -7,9 +7,10 @@
 #include <maya/MSyntax.h>
 
 // Nodes are always passed by name. The selection is never used.
-// cmds.createRigConstraint("rigControl", driver=["module.socket", "otherControl", ...], label=["Space", ...], weight=[0.2, ...], name="n", type="Orient")
+// cmds.createRigConstraint("rigControl", driver=["module.name", "otherModule.spine_00_M", ...], label=["Space", ...], weight=[0.2, ...], name="n", type="Orient")
 //   -> the constraint node name. label and weight are each given once per driver or not at all. Default name: <control>_CON.
-//   A driver is a module's socket ("module.socket") or a control (its name, with no dot): a control's transform drives it.
+//   A driver is "module.name": an entry of the module's driver catalog (a control, named like the control without its type, "spine_00_M")
+//   or one of the module's sockets ("layout_00_M_MOD.end"). getRigConstraintCandidates lists them.
 //   weight is each driver's share, 0 to 1 and not required to add up to 1: the control's own parent takes what is left, and
 //   weights over 1 in total are scaled to 1. Not given: the first driver is 1 and the rest 0. With two or more drivers each
 //   weight is a keyable channel on the control, space_<label>; with one it stays on the node.
@@ -40,7 +41,7 @@ private:
 	unsigned int fElementCount = 0;
 };
 
-// cmds.addRigConstraintDriver("rigControl", driver="module.socket" or "otherControl", label="Chest", weight=0.0)
+// cmds.addRigConstraintDriver("rigControl", driver="module.name", label="Chest", weight=0.0)
 //   Appends a driver to the control's constraint, on a rig that is already built, and returns the constraint node. label defaults
 //   to the driver's name and weight to 0, so adding changes nothing until the weight is raised. The control keeps its world matrix.
 //   Going from one driver to two makes the weights keyable channels, space_<label>, on the control. Existing channels do not change.
@@ -83,10 +84,10 @@ private:
 };
 
 // cmds.getRigConstraintCandidates("rigControl")
-//   -> JSON {"candidates": [{"id", "kind"}]}: the drivers the control may be given, as the ids createRigConstraint and
-//   addRigConstraintDriver take ("module.socket" for kind "socket", a control's name for kind "control"). A driver is left out when it
-//   is on the control's own module or already depends on what the control's constraint feeds, since it would make a dependency cycle.
-//   A socket with two names is listed under each. Sockets of a parent rig are not listed.
+//   -> JSON {"candidates": [{"id"}]}: the drivers the control may be given, as the ids createRigConstraint and addRigConstraintDriver
+//   take, "module.name". A driver is left out when it is on the control's own module or already depends on what the control's
+//   constraint feeds, since it would make a dependency cycle. A socket with two names is listed under each, and a module's catalog
+//   entries after its sockets. Sockets of a parent rig are not listed.
 class GetRigConstraintCandidatesCmd : public MPxCommand
 {
 public:
@@ -99,8 +100,8 @@ public:
 };
 
 // cmds.getRigConstraints("rigRoot")
-//   -> JSON {"constraints": [{"constraint", "control", "type", "drivers": [{"label", "source", "kind", "weight"}]}]}: every constraint
-//   of the rig, each driver with its source node ("socket" is the module, "control" is the control), kind and weight.
+//   -> JSON {"constraints": [{"constraint", "control", "type", "drivers": [{"label", "source", "weight"}]}]}: every constraint
+//   of the rig, each driver with its source id ("module.name") and weight.
 class GetRigConstraintsCmd : public MPxCommand
 {
 public:

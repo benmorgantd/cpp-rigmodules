@@ -18,7 +18,7 @@ A socket of the parent rig is written `parent:module.socket`. It is valid in two
 
 ```json
 { "name": "neckFollow_00_M_CON", "target": "neckCopy_00_M_MOD.start",
-  "drivers": [ { "socket": "parent:fkchain_01_M_MOD.index_1", "label": "Body" } ] }
+  "drivers": [ { "driver": "parent:fkchain_01_M_MOD.index_1", "label": "Body" } ] }
 ```
 
 The template therefore lists everything it needs from the parent. There is no separate mapping. A template with a `parent:` id is an attachment and can only be built with a parent rig.

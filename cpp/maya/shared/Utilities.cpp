@@ -991,10 +991,17 @@ MStatus DagPlugAndSocketUtils::setParentSocketNames(const MObject& oModule, cons
 }
 
 
-MStatus DagPlugAndSocketUtils::setDriverName(const MObject& oModule, unsigned int index, const MString& source, const std::string& sideName, MDagModifier& dagMod)
+std::string DagPlugAndSocketUtils::driverNameFor(const MString& source, const std::string& sideName)
 {
 	std::string name;
-	if (!NamingConvention::controlDriverName(MNamespace::stripNamespaceFromName(source).asChar(), sideName, name))
+	return NamingConvention::controlDriverName(MNamespace::stripNamespaceFromName(source).asChar(), sideName, name) ? name : std::string();
+}
+
+MStatus DagPlugAndSocketUtils::setDriverName(const MObject& oModule, unsigned int index, const MString& source, const std::string& sideName, std::string& outName, MDagModifier& dagMod)
+{
+	const std::string name = driverNameFor(source, sideName);
+	outName = name;
+	if (name.empty())
 	{
 		// createRigControl reports the same failure for the control, so this one only names the entry.
 		MGlobal::displayError(MString("Cannot name a driver catalog entry from '") + source + "'.");

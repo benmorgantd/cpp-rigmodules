@@ -126,7 +126,9 @@ RigModuleBuildResult FkChainModuleNode::createModule(
 			result.parentSockets[socketName] = socketInfo;
 		}
 		DagPlugAndSocketUtils::setParentSocketNames(oFkChainModule, i, socketNames, dagMod);
-		DagPlugAndSocketUtils::setDriverName(oFkChainModule, i, fnJoint.name(), getFullSideName(side), dagMod);
+		std::string driverName;
+		DagPlugAndSocketUtils::setDriverName(oFkChainModule, i, fnJoint.name(), getFullSideName(side), driverName, dagMod);
+		result.catalog[driverName] = socketInfo;
 
 		if (i == 0)
 		{
@@ -229,6 +231,10 @@ bool FkChainModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ct
 
 	outPlan.moduleInterface = makeInterface(oJoints.length());
 	outPlan.moduleInterface.controls = controlMarkups;
+	for (unsigned int i = 0; i < oJoints.length(); ++i)
+	{
+		outPlan.moduleInterface.drivers.push_back(DagPlugAndSocketUtils::driverNameFor(MFnTransform(oJoints[i]).name(), ctx.moduleData.side));
+	}
 
 	const MString moduleName = ctx.moduleData.name.c_str();
 	const Side side = getSideFromString(ctx.moduleData.side);

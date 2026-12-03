@@ -12,11 +12,11 @@
           "target": "arm_01_L_MOD.pole",
           "drivers": [
             {
-              "socket": "layout_00_M_MOD.index_0",
+              "driver": "layout_00_M_MOD.index_0",
               "label": "A"
             },
             {
-              "socket": "layout_00_M_MOD.end",
+              "driver": "layout_00_M_MOD.end",
               "label": "B"
             }
           ]

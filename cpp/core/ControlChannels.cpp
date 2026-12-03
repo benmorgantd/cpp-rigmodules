@@ -56,7 +56,6 @@ std::string serializeConstraintReports(const std::vector<ConstraintReport>& repo
 			nlohmann::json entry;
 			entry[ConstraintReportKey::Label] = driver.label;
 			entry[ConstraintReportKey::Source] = driver.source;
-			entry[ConstraintReportKey::Kind] = driver.isControl ? ConstraintReportKey::ControlKind : ConstraintReportKey::SocketKind;
 			entry[ConstraintReportKey::Weight] = driver.weight;
 			drivers.push_back(entry);
 		}
@@ -79,7 +78,6 @@ std::string serializeConstraintCandidates(const std::vector<ConstraintCandidate>
 	{
 		nlohmann::json entry;
 		entry[ConstraintReportKey::Id] = candidate.id;
-		entry[ConstraintReportKey::Kind] = candidate.isControl ? ConstraintReportKey::ControlKind : ConstraintReportKey::SocketKind;
 		list.push_back(entry);
 	}
 	nlohmann::json result;

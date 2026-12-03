@@ -196,9 +196,9 @@ class TwoBoneIkBehaviour(RigTestCase):
     def test_start_and_ik_take_constraint_spaces(self):
         constraints = [
             {"name": "armStartSpace_00_L_CON", "type": "Parent", "target": "arm_01_L_MOD.start", "drivers": [
-                {"socket": "layout_00_M_MOD.end", "label": "Chest"}, {"socket": "layout_00_M_MOD.index_0", "label": "Hips"}]},
+                {"driver": "layout_00_M_MOD.end", "label": "Chest"}, {"driver": "layout_00_M_MOD.index_0", "label": "Hips"}]},
             {"name": "armIkSpace_00_L_CON", "type": "Parent", "target": "arm_01_L_MOD.ik", "drivers": [
-                {"socket": "layout_00_M_MOD.end", "label": "Chest"}, {"socket": "layout_00_M_MOD.index_0", "label": "Hips"}]},
+                {"driver": "layout_00_M_MOD.end", "label": "Chest"}, {"driver": "layout_00_M_MOD.index_0", "label": "Hips"}]},
         ]
         self.build_with_constraints(constraints)
         for control in (ARM[0], HANDLE):

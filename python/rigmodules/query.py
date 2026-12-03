@@ -79,8 +79,7 @@ class ConstraintDriver:
     """One driver of a constraint. Built from getRigConstraints' JSON result."""
 
     label: str             # the name the animator sees, and the name of its weight channel (space_<label>) on a multi-driver control
-    source: str            # the node that drives: the module of a socket driver, or the control of a control driver
-    kind: str              # "socket" or "control"
+    source: str            # the driver's id, "module.name". Empty for a driver that is not connected
     weight: float          # 0 to 1
 
 
@@ -88,8 +87,7 @@ class ConstraintDriver:
 class ConstraintCandidate:
     """A driver a control may be given. Built from getRigConstraintCandidates' JSON result."""
 
-    id: str                # "module.socket" for a socket, a control's name for a control
-    kind: str              # "socket" or "control"
+    id: str                # "module.name": a catalog entry (a control, "spine_00_M") or a socket ("end") of the module
 
 
 @dataclasses.dataclass(frozen=True)
@@ -197,7 +195,8 @@ def get_rig_constraints(rig_root: str) -> list[ConstraintInfo]:
 
 def get_constraint_candidates(control: str) -> list[ConstraintCandidate]:
     """The drivers a control may be given, each as the id `rigmodules.constraint.create` and `add_driver` take. A driver that would
-    make a dependency cycle is not listed. Raises RuntimeError for a node that isn't a rig control with a child plug."""
+    make a dependency cycle is not listed, and nor is one on the control's own module. Raises RuntimeError for a node that isn't a rig
+    control that a constraint can be put on."""
     data = json.loads(cmds.getRigConstraintCandidates(control))
     return [ConstraintCandidate(**entry) for entry in data["candidates"]]
 

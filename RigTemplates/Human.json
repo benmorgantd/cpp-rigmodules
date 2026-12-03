@@ -51,8 +51,8 @@
       "type": "Orient",
       "target": "leg_l.start",
       "drivers": [
-        { "socket": "layout_00_M_MOD.end", "label": "Layout", "weight": 1.0 },
-        { "socket": "spine_00_M_MOD.start", "label": "Spine" }
+        { "driver": "layout_00_M_MOD.end", "label": "Layout", "weight": 1.0 },
+        { "driver": "spine_00_M_MOD.start", "label": "Spine" }
       ],
       "mirror" : true
     },
@@ -61,8 +61,8 @@
       "type": "Orient",
       "target": "arm_00_L_MOD.start",
       "drivers": [
-        { "socket": "layout_00_M_MOD.end", "label": "Layout", "weight": 1.0 },
-        { "socket": "spine_00_M_MOD.end", "label": "Spine" }
+        { "driver": "layout_00_M_MOD.end", "label": "Layout", "weight": 1.0 },
+        { "driver": "spine_00_M_MOD.end", "label": "Spine" }
       ],
       "mirror" : true
     }

@@ -579,7 +579,7 @@ class TwoBoneIkSwitchSpaces(SwitchTestCase):
         joints = self.make_skeleton("twoboneik_basic")
         data = copy.deepcopy(fixtures.load_template("twoboneik_basic"))
         data["constraints"] = [{"name": "armIkSpace_00_L_CON", "type": "Parent", "target": "arm_01_L_MOD.ik", "drivers": [
-            {"socket": "layout_00_M_MOD.end", "label": "Chest"}, {"socket": "layout_00_M_MOD.index_0", "label": "Hips"}]}]
+            {"driver": "layout_00_M_MOD.end", "label": "Chest"}, {"driver": "layout_00_M_MOD.index_0", "label": "Hips"}]}]
         self.build(data, joints, label="twoboneik_switch_spaces")
 
     def test_the_handle_in_a_space_that_moved(self):

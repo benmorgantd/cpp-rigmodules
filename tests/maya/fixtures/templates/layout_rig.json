@@ -49,8 +49,8 @@
     "type": "Parent",
     "target": "fkchain_02_L_MOD.start",
     "drivers": [
-      { "socket": "fkchain_01_M_MOD.start", "label": "FkChain", "weight": 1.0 },
-      { "socket": "aim_01_R_MOD.aim", "label": "Aim" }
+      { "driver": "fkchain_01_M_MOD.start", "label": "FkChain", "weight": 1.0 },
+      { "driver": "aim_01_R_MOD.aim", "label": "Aim" }
     ]
   },
   {
@@ -58,7 +58,7 @@
     "type" : "Parent",
     "target" : "aim_01_R_MOD.target",
     "drivers" : [
-      { "socket" : "layout_00_M_MOD.end", "label" : "Layout", "weight" : 1.0 }
+      { "driver" : "layout_00_M_MOD.end", "label" : "Layout", "weight" : 1.0 }
     ]
   }
 ]

@@ -20,12 +20,12 @@
 #include <maya/MString.h>
 #include <maya/MTypeId.h>
 
-// One driver of a constraint: a socket on some module, or a control (its world matrix and its rest).
+// One driver of a constraint: an entry of a module's driver catalog (a control), or one of its sockets.
 struct ConstraintDriverInfo
 {
-	MObject oModule;                 // module that owns the socket, or the control
-	unsigned int socketIndex = 0;    // logical index into outputSocketMatrix (a socket driver)
-	MObject oControl;                // a control driver: its worldMatrix is the driver's matrix. Null for a socket driver
+	MObject oModule;                 // the module that owns the entry or the socket
+	unsigned int socketIndex = 0;    // logical index into driverWorld (a catalog entry) or into the module's socket array
+	bool fromCatalog = false;        // true: socketIndex is a catalog entry's, and its world is driverWorld[socketIndex]
 	MMatrix mRestWorld;              // the driver's world matrix at rest
 	std::string label;               // the driver's name: shown to the animator, and names its weight channel
 	double weight = 0.0;             // 0..1, its weight when the constraint is made
@@ -132,13 +132,10 @@ public:
 		const MMatrix& mDriverDelta);
 
 	// An unqualified module name resolves in rigNamespace (the constrained control's namespace), the same ids templates use.
-	static MStatus resolveSocket(const std::string& socketId, const MString& rigNamespace, ConstraintDriverInfo& outDriver);
+	// A driver id, "module.name": a catalog entry of the module or one of its sockets. An empty label takes the id.
+	static MStatus resolveDriver(const std::string& driverId, const MString& rigNamespace, ConstraintDriverInfo& outDriver);
 
-	// A driver given as a control's name (a name with no dot): its worldMatrix is the driver and its rest world matrix is the rest.
-	// The name resolves in rigNamespace when it has no namespace of its own.
-	static MStatus resolveControlDriver(const std::string& controlId, const MString& rigNamespace, ConstraintDriverInfo& outDriver);
-
-	// The plug that holds the driver's live world matrix: a module's socket, or a control's worldMatrix.
+	// The plug that holds the driver's live world matrix: the module's driverWorld element, or its socket.
 	static MPlug getDriverMatrixPlug(const ConstraintDriverInfo& driver);
 
 	// Two-stage build. Runs dagMod.doIt() twice, so it must run after the controls exist in the scene.

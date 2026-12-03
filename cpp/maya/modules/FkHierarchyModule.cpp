@@ -204,7 +204,9 @@ RigModuleBuildResult FkHierarchyModuleNode::createModule(
 			result.parentSockets[name] = socketInfo;
 		}
 		DagPlugAndSocketUtils::setParentSocketNames(oModule, i, namesHere, dagMod);
-		DagPlugAndSocketUtils::setDriverName(oModule, i, fnJoint.name(), getFullSideName(side), dagMod);
+		std::string driverName;
+		DagPlugAndSocketUtils::setDriverName(oModule, i, fnJoint.name(), getFullSideName(side), driverName, dagMod);
+		result.catalog[driverName] = socketInfo;
 
 		if (parentIndex[i] < 0)
 		{
@@ -335,6 +337,10 @@ bool FkHierarchyModuleNode::planFromJson(const nlohmann::json& args, PlanContext
 		}
 	}
 	moduleInterface.controls = controlMarkups;
+	for (unsigned int i = 0; i < oJoints.length(); ++i)
+	{
+		moduleInterface.drivers.push_back(DagPlugAndSocketUtils::driverNameFor(MFnTransform(oJoints[i]).name(), ctx.moduleData.side));
+	}
 	outPlan.moduleInterface = moduleInterface;
 
 	const MString moduleName = ctx.moduleData.name.c_str();

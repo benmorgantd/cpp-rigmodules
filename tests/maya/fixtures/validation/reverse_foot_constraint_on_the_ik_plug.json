@@ -11,7 +11,7 @@
           "target": "foot_00_L_MOD.ik",
           "drivers": [
             {
-              "socket": "layout_00_M_MOD.end"
+              "driver": "layout_00_M_MOD.end"
             }
           ]
         }

@@ -50,6 +50,11 @@ bool ModuleInterface::hasSocket(const std::string& name) const
 	return std::find(sockets.begin(), sockets.end(), name) != sockets.end();
 }
 
+bool ModuleInterface::hasDriver(const std::string& name) const
+{
+	return std::find(drivers.begin(), drivers.end(), name) != drivers.end() || hasSocket(name);
+}
+
 bool ModuleInterface::isMatrixOnly(const std::string& socketName) const
 {
 	return std::find(matrixOnlySockets.begin(), matrixOnlySockets.end(), socketName) != matrixOnlySockets.end();
@@ -563,7 +568,7 @@ namespace
 
 				// A label that is the socket's own name (the default) carries the side, so the two sides' weight channels would have
 				// different names and a pose could not copy across.
-				if (constraint.mirror && constraint.drivers.size() > 1 && driver.label == driver.socket)
+				if (constraint.mirror && constraint.drivers.size() > 1 && driver.label == driver.driver)
 				{
 					report.addError(driverPath + "." + TemplateKey::DriverLabel, "a mirrored constraint with several drivers needs an explicit label, so both sides' weight channels have the same name");
 				}
@@ -575,25 +580,26 @@ namespace
 					report.addError(driverPath + "." + TemplateKey::DriverWeight, "weight must be between 0 and 1");
 				}
 
-				const std::string socketPath = driverPath + "." + TemplateKey::DriverSocket;
-				if (RigTemplateValidation::isParentSocketId(driver.socket))
+				const std::string socketPath = driverPath + "." + TemplateKey::Driver;
+				if (RigTemplateValidation::isParentSocketId(driver.driver))
 				{
-					checkParentSocketForm(driver.socket, socketPath, report);
+					checkParentSocketForm(driver.driver, socketPath, report);
 					continue;
 				}
 
 				std::string driverModule;
 				std::string socketName;
 				const ModuleInterface* pDriverInterface = nullptr;
-				if (lookupModule(driver.socket, declaredModules, interfaces, "module.socket",
+				if (lookupModule(driver.driver, declaredModules, interfaces, "module.name",
 					socketPath, report, driverModule, socketName, pDriverInterface) != LookupResult::Found)
 				{
 					continue;
 				}
 
-				if (!pDriverInterface->hasSocket(socketName))
+				if (!pDriverInterface->hasDriver(socketName))
 				{
-					report.addError(socketPath, "no socket '" + socketName + "' on '" + driverModule + "' (has: " + namesOrNone(pDriverInterface->sockets) + ")");
+					report.addError(socketPath, "no driver '" + socketName + "' on '" + driverModule + "' (has: " + namesOrNone(pDriverInterface->drivers)
+						+ ", and the sockets " + namesOrNone(pDriverInterface->sockets) + ")");
 					continue;
 				}
 
@@ -979,7 +985,7 @@ namespace RigTemplateValidation
 
 				for (std::size_t d = 0; d < drivers.size(); ++d)
 				{
-					checkKeys(drivers[d], { DriverSocket }, { DriverLabel, DriverWeight },
+					checkKeys(drivers[d], { Driver },{ DriverLabel, DriverWeight },
 						where + "." + ConstraintDrivers + "[" + std::to_string(d) + "]", report);
 				}
 			}
@@ -1116,7 +1122,7 @@ namespace RigTemplateValidation
 		return !constraint.drivers.empty() && std::all_of(constraint.drivers.begin(), constraint.drivers.end(),
 			[](const RigConstraintDriverData& driver)
 			{
-				return isParentSocketId(driver.socket);
+				return isParentSocketId(driver.driver);
 			});
 	}
 
@@ -1140,9 +1146,9 @@ namespace RigTemplateValidation
 		{
 			for (const RigConstraintDriverData& driver : constraint.drivers)
 			{
-				if (isParentSocketId(driver.socket))
+				if (isParentSocketId(driver.driver))
 				{
-					ids.insert(stripParentPrefix(driver.socket));
+					ids.insert(stripParentPrefix(driver.driver));
 				}
 			}
 		}

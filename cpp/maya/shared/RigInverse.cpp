@@ -312,6 +312,8 @@ namespace
 		const auto it = moduleByKey.find(nodeKey(pSource.node()));
 		if (it != moduleByKey.end())
 		{
+			// A catalog entry (driverWorld[i]) is read as socket i: on every module that publishes a catalog so far, entry i is slot i's
+			// world, which is socket i. A module whose entries are not its slots must say so here before it publishes one.
 			ref.module = it->second;
 			ref.socket = pSource.logicalIndex();
 		}

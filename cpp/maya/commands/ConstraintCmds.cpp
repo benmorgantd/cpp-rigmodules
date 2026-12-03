@@ -30,14 +30,12 @@ namespace
 	constexpr const char* kWeightFlag{ "-weight" };
 	constexpr const char* kTypeFlag{ "-type" };
 
-	// One driver from its id: a socket is "module.socket" and a control is its name, which has no dot. An empty label takes the id.
+	// One driver from its id, "module.name". An empty label takes the id.
 	MStatus resolveDriver(const std::string& driverId, const std::string& label, double weight, const MString& rigNamespace, ConstraintDriverInfo& outDriver)
 	{
 		outDriver.label = label;
 		outDriver.weight = weight;
-		return driverId.find('.') == std::string::npos
-			? RigConstraintNode::resolveControlDriver(driverId, rigNamespace, outDriver)
-			: RigConstraintNode::resolveSocket(driverId, rigNamespace, outDriver);
+		return RigConstraintNode::resolveDriver(driverId, rigNamespace, outDriver);
 	}
 
 	// The constraint on a control, by the control's name, for the commands that extend one. A control with no child plug has none: its
@@ -443,7 +441,7 @@ MStatus AddConstraintDriverCmd::doIt(const MArgList& args)
 	MString driverId;
 	if (!argData.isFlagSet(kDriverFlag))
 	{
-		MGlobal::displayError("addRigConstraintDriver needs a -driver: a socket as 'module.socket' or a control's name.");
+		MGlobal::displayError("addRigConstraintDriver needs a -driver, as 'module.name'.");
 		return MStatus::kFailure;
 	}
 	CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kDriverFlag, 0, driverId));

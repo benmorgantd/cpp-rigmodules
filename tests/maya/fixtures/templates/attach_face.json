@@ -10,6 +10,6 @@
   ],
   "constraints": [
     { "name": "neckFollow_00_M_CON", "target": "neckCopy_00_M_MOD.start",
-      "drivers": [ { "socket": "parent:fkchain_01_M_MOD.index_1", "label": "Body" } ] }
+      "drivers": [ { "driver": "parent:fkchain_01_M_MOD.index_1", "label": "Body" } ] }
   ]
 }

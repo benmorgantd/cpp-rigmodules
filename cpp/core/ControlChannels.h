@@ -52,13 +52,12 @@ std::string driverWeightChannelName(const std::string& label);
 // Keys in ControlSpaceKey.
 std::string serializeControlSpace(const ControlSpace& space);
 
-// One constraint of a rig as getRigConstraints reports it. A driver's source is the node that drives (a module for a socket, a
-// control for a control driver), and its label is the name the animator sees.
+// One constraint of a rig as getRigConstraints reports it. A driver's source is its id, "module.name", and its label is the name the
+// animator sees. A driver whose source cannot be read (an unconnected one) has an empty source.
 struct ConstraintReportDriver
 {
 	std::string label;
 	std::string source;
-	bool isControl = false;
 	double weight = 0.0;
 };
 
@@ -71,17 +70,16 @@ struct ConstraintReport
 };
 
 // One JSON object: {"constraints": [{"constraint": ..., "control": ..., "type": "Orient",
-// "drivers": [{"label": ..., "source": ..., "kind": "socket", "weight": 1.0}]}]}. Keys in ConstraintReportKey.
+// "drivers": [{"label": ..., "source": "layout_00_M_MOD.end", "weight": 1.0}]}]}. Keys in ConstraintReportKey.
 std::string serializeConstraintReports(const std::vector<ConstraintReport>& reports);
 
-// A driver a control may be given: its id is what createRigConstraint takes ("module.socket", or a control's name).
+// A driver a control may be given: its id is what createRigConstraint takes, "module.name".
 struct ConstraintCandidate
 {
 	std::string id;
-	bool isControl = false;
 };
 
-// One JSON object: {"candidates": [{"id": "layout_00_M_MOD.end", "kind": "socket"}, {"id": "arm_00_L_CTRL", "kind": "control"}]}.
+// One JSON object: {"candidates": [{"id": "layout_00_M_MOD.end"}, {"id": "fkchain_01_M_MOD.a_00_M"}]}.
 // Keys in ConstraintReportKey.
 std::string serializeConstraintCandidates(const std::vector<ConstraintCandidate>& candidates);
 

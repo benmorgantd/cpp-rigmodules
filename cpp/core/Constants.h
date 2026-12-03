@@ -566,12 +566,9 @@ namespace ConstraintReportKey
 	inline constexpr const char* Type{ "type" };
 	inline constexpr const char* Drivers{ "drivers" };         // in order
 	inline constexpr const char* Label{ "label" };
-	inline constexpr const char* Source{ "source" };           // the module (a socket driver) or the control (a control driver) that drives
-	inline constexpr const char* Kind{ "kind" };               // "socket" or "control"
+	inline constexpr const char* Source{ "source" };           // the driver's id, "module.name"
 	inline constexpr const char* Weight{ "weight" };
-	inline constexpr const char* SocketKind{ "socket" };
-	inline constexpr const char* ControlKind{ "control" };
-	inline constexpr const char* Candidates{ "candidates" };   // getRigConstraintCandidates' result: [{id, kind}]
+	inline constexpr const char* Candidates{ "candidates" };   // getRigConstraintCandidates' result: [{id}]
 	inline constexpr const char* Id{ "id" };                   // what createRigConstraint and addRigConstraintDriver take as a driver
 }
 
@@ -673,7 +670,7 @@ namespace TemplateKey
 	inline constexpr const char* ConstraintTargetControl{ "targetControl" };   // [side, usage] of a control with no child plug, in place of target
 	inline constexpr const char* ConstraintDrivers{ "drivers" };
 	inline constexpr const char* ConstraintWeight{ "constraintWeight" };   // a collision's weight, 0..1, default 1
-	inline constexpr const char* DriverSocket{ "socket" };   // a "module.socket", or a control's name (no dot) for a control driver
+	inline constexpr const char* Driver{ "driver" };   // "module.name": an entry of the module's driver catalog, or one of its parent sockets
 	inline constexpr const char* DriverLabel{ "label" };
 	inline constexpr const char* DriverWeight{ "weight" };   // 0..1, the driver's weight when the rig is built. Unset: 1 for the first driver, 0 for the rest
 

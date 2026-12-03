@@ -129,7 +129,9 @@ RigModuleBuildResult SingleJointModuleNode::createModule(
 			result.parentSockets[socketName] = socketInfo;
 		}
 		DagPlugAndSocketUtils::setParentSocketNames(oModule, i, socketNames, dagMod);
-		DagPlugAndSocketUtils::setDriverName(oModule, i, baseName, getFullSideName(side), dagMod);
+		std::string driverName;
+		DagPlugAndSocketUtils::setDriverName(oModule, i, baseName, getFullSideName(side), driverName, dagMod);
+		result.catalog[driverName] = socketInfo;
 
 		if (i == 0)
 		{
@@ -199,6 +201,11 @@ bool SingleJointModuleNode::planFromJson(const nlohmann::json& args, PlanContext
 
 	outPlan.moduleInterface = FkChainModuleNode::makeInterface(static_cast<unsigned int>(controlMarkups.size()));
 	outPlan.moduleInterface.controls = controlMarkups;
+	for (const std::string& leadName : singleJointArgs.leadControls)
+	{
+		outPlan.moduleInterface.drivers.push_back(DagPlugAndSocketUtils::driverNameFor(leadName.c_str(), ctx.moduleData.side));
+	}
+	outPlan.moduleInterface.drivers.push_back(DagPlugAndSocketUtils::driverNameFor(MFnTransform(oJoint).name(), ctx.moduleData.side));
 
 	const MString moduleName = ctx.moduleData.name.c_str();
 	const Side side = getSideFromString(ctx.moduleData.side);

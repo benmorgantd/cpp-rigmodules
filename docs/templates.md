@@ -30,8 +30,8 @@ Templates never name joints. Modules pick joints by their markup (`[side, usage]
       "name": "armSpace_00_L_CON",
       "target": "arm_00_L_MOD.start",
       "drivers": [
-        { "socket": "spine_00_M_MOD.end", "label": "Chest", "weight": 1.0 },
-        { "socket": "layout_00_M_MOD.end", "label": "World" }
+        { "driver": "spine_00_M_MOD.end", "label": "Chest", "weight": 1.0 },
+        { "driver": "layout_00_M_MOD.end", "label": "World" }
       ]
     }
   ]
@@ -161,8 +161,8 @@ In the README's quick start rig, the arm's `start` attaches to `spine_00_M_MOD.e
   "type": "Orient",
   "target": "arm_00_L_MOD.start",
   "drivers": [
-    { "socket": "layout_00_M_MOD.end", "label": "World", "weight": 1.0 },
-    { "socket": "spine_00_M_MOD.end", "label": "Chest" }
+    { "driver": "layout_00_M_MOD.end", "label": "World", "weight": 1.0 },
+    { "driver": "spine_00_M_MOD.end", "label": "Chest" }
   ]
 }
 ```
@@ -195,7 +195,7 @@ The `collisions` list holds [push outs](push-out.md): `{ "name": ..., "type": "P
   ],
   "constraints": [
     { "name": "armSpace_00_L_CON", "target": "arm_00_L_MOD.start", "mirror": true,
-      "drivers": [ { "socket": "clavicle_00_L_MOD.end", "label": "Clavicle", "weight": 1.0 }, { "socket": "layout_00_M_MOD.end", "label": "World" } ] }
+      "drivers": [ { "driver": "clavicle_00_L_MOD.end", "label": "Clavicle", "weight": 1.0 }, { "driver": "layout_00_M_MOD.end", "label": "World" } ] }
   ]
 }
 ```
@@ -217,7 +217,7 @@ A [`TwoBoneIk`](modules.md#twoboneik) limb mirrors the same way. Its three selec
   ],
   "constraints": [
     { "name": "armIkSpace_00_L_CON", "target": "arm_00_L_MOD.ik", "mirror": true,
-      "drivers": [ { "socket": "layout_00_M_MOD.end", "label": "World", "weight": 1.0 }, { "socket": "layout_00_M_MOD.index_0", "label": "Hips" } ] }
+      "drivers": [ { "driver": "layout_00_M_MOD.end", "label": "World", "weight": 1.0 }, { "driver": "layout_00_M_MOD.index_0", "label": "Hips" } ] }
   ]
 }
 ```

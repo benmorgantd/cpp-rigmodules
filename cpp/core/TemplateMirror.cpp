@@ -43,6 +43,13 @@ namespace
 	// "right_upperArm". No other module names a socket that way, so every other socket name stays as it is.
 	std::string swapSocketSide(const std::string& socket)
 	{
+		// A driver catalog name ("a_00_L") is a control's name without its type, so it swaps like the full name does.
+		constexpr const char* kControlSuffix = "_CTRL";
+		const std::string swappedControl = NamingConvention::swapSide(socket + kControlSuffix);
+		if (!swappedControl.empty())
+		{
+			return swappedControl.substr(0, swappedControl.size() - std::string(kControlSuffix).size());
+		}
 		for (const auto& [from, to] : { std::pair<const char*, const char*>{ "left_", "right_" }, { "right_", "left_" } })
 		{
 			if (socket.rfind(from, 0) == 0)
@@ -226,12 +233,12 @@ namespace TemplateMirror
 			}
 			for (std::size_t d = 0; d < mirror.drivers.size(); ++d)
 			{
-				const std::string driverPath = where + "." + TemplateKey::ConstraintDrivers + "[" + std::to_string(d) + "]." + TemplateKey::DriverSocket;
-				mirror.drivers[d].socket = mirrorIdentifier(source.drivers[d].socket, moduleSides, driverPath, report);
-				// A label left out defaults to the socket id. Re-reading the mirror's own JSON would default to its own socket.
-				if (source.drivers[d].label == source.drivers[d].socket)
+				const std::string driverPath = where + "." + TemplateKey::ConstraintDrivers + "[" + std::to_string(d) + "]." + TemplateKey::Driver;
+				mirror.drivers[d].driver = mirrorIdentifier(source.drivers[d].driver, moduleSides, driverPath, report);
+				// A label left out defaults to the driver id. Re-reading the mirror's own JSON would default to its own driver.
+				if (source.drivers[d].label == source.drivers[d].driver)
 				{
-					mirror.drivers[d].label = mirror.drivers[d].socket;
+					mirror.drivers[d].label = mirror.drivers[d].driver;
 				}
 			}
 			mirrorConstraints.push_back(std::move(mirror));

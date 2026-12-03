@@ -366,67 +366,36 @@ MStatus RigConstraintNode::compute(const MPlug& plug, MDataBlock& data)
 // Scene resolution
 // ------------------------------------------------------------------
 
-// "module.socket" -> module node, socket index, rest matrix. Socket names live in socketNames as JSON string lists.
+// "module.name" -> module node, entry or socket index, rest matrix. Socket names live in socketNames as JSON string lists, a catalog's in driverName.
 // A module name that already carries a namespace ("other:layout") is used as given.
-MStatus RigConstraintNode::resolveSocket(const std::string& socketId, const MString& rigNamespace, ConstraintDriverInfo& outDriver)
+MStatus RigConstraintNode::resolveDriver(const std::string& driverId, const MString& rigNamespace, ConstraintDriverInfo& outDriver)
 {
 	MObject oModule;
-	RigModuleSocketInfo socketInfo;
+	RigModuleSocketInfo info;
+	bool fromCatalog = false;
 	std::string error;
-	if (!RigModuleNodeBase::findSocketById(rigNamespace, socketId, oModule, socketInfo, error))
+	if (!RigModuleNodeBase::findDriverById(rigNamespace, driverId, oModule, info, fromCatalog, error))
 	{
-		MGlobal::displayError(MString("Driver ") + socketId.c_str() + ": " + error.c_str());
+		MGlobal::displayError(MString("Driver ") + driverId.c_str() + ": " + error.c_str());
 		return MStatus::kFailure;
 	}
 
 	outDriver.oModule = oModule;
-	outDriver.socketIndex = socketInfo.outputIndex;
-	outDriver.mRestWorld = socketInfo.mRestWorld;
+	outDriver.socketIndex = info.outputIndex;
+	outDriver.fromCatalog = fromCatalog;
+	outDriver.mRestWorld = info.mRestWorld;
 	if (outDriver.label.empty())
 	{
-		outDriver.label = socketId;
-	}
-	return MStatus::kSuccess;
-}
-
-MStatus RigConstraintNode::resolveControlDriver(const std::string& controlId, const MString& rigNamespace, ConstraintDriverInfo& outDriver)
-{
-	// A name with no namespace of its own is in the rig the target control is in.
-	MString name(controlId.c_str());
-	if (name.index(':') < 0)
-	{
-		name = rigNamespace + ":" + name;
-	}
-
-	MObject oControl;
-	if (!DagUtils::getMObjectFromName(name, oControl) || MFnDependencyNode(oControl).typeId() != RigControlNode::id)
-	{
-		MGlobal::displayError(MString("Driver ") + controlId.c_str() + ": '" + name + "' is not a rig control. A driver is 'module.socket' or a control's name.");
-		return MStatus::kFailure;
-	}
-
-	outDriver.oControl = oControl;
-	outDriver.oModule = RigTraversal::getNodeModule(oControl);
-	if (outDriver.oModule.isNull())
-	{
-		MGlobal::displayError(MString("Driver ") + controlId.c_str() + ": the control belongs to no rig module.");
-		return MStatus::kFailure;
-	}
-	MStatus status = RigTraversal::getControlRestWorld(oControl, outDriver.mRestWorld);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	if (outDriver.label.empty())
-	{
-		outDriver.label = controlId;
+		outDriver.label = driverId;
 	}
 	return MStatus::kSuccess;
 }
 
 MPlug RigConstraintNode::getDriverMatrixPlug(const ConstraintDriverInfo& driver)
 {
-	if (!driver.oControl.isNull())
+	if (driver.fromCatalog)
 	{
-		// Every control has inheritsTransform off, so its world matrix is what its module computed for it.
-		return MFnDependencyNode(driver.oControl).findPlug("worldMatrix", false).elementByLogicalIndex(0);
+		return MPlug(driver.oModule, MFnDependencyNode(driver.oModule).attribute(RigAttr::DriverWorld)).elementByLogicalIndex(driver.socketIndex);
 	}
 	return RigModuleNodeBase::getSocketMatrixPlug(driver.oModule, driver.socketIndex);
 }
@@ -618,24 +587,23 @@ MStatus RigConstraintNode::listCandidates(const MObject& oControl, const MObject
 			}
 			for (const std::string& name : names)
 			{
-				outCandidates.push_back({ moduleName + "." + name, false });
+				outCandidates.push_back({ moduleName + "." + name });
 			}
 		}
-	}
 
-	MObjectArray oControls;
-	status = RigTraversal::getRigControls(oRigRoot, RigControlFilter(), oControls);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	for (unsigned int c = 0; c < oControls.length(); ++c)
-	{
-		if (oControls[c] == oControl || RigTraversal::getNodeModule(oControls[c]) == oModule)
+		// The module's catalog entries (its controls).
+		const MPlug pDriverNames = fnModule.findPlug(RigAttr::DriverName, false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		const MObject oDriverWorld = fnModule.attribute(RigAttr::DriverWorld, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		for (unsigned int e = 0; e < pDriverNames.numElements(); ++e)
 		{
-			continue;
-		}
-		const MPlug pWorld = MFnDependencyNode(oControls[c]).findPlug("worldMatrix", false).elementByLogicalIndex(0);
-		if (!downstream.contains(pWorld))
-		{
-			outCandidates.push_back({ MNamespace::stripNamespaceFromName(MFnDependencyNode(oControls[c]).name()).asChar(), true });
+			const MPlug pName = pDriverNames.elementByPhysicalIndex(e);
+			const MPlug pWorld = MPlug(oModules[m], oDriverWorld).elementByLogicalIndex(pName.logicalIndex());
+			if (!downstream.contains(pWorld))
+			{
+				outCandidates.push_back({ moduleName + "." + pName.asString().asChar() });
+			}
 		}
 	}
 	return MStatus::kSuccess;
@@ -917,9 +885,9 @@ MStatus RigConstraintNode::buildFromTemplate(
 
 			ConstraintDriverInfo driver;
 			driver.label = driverData.label;
-			if (RigTemplateValidation::isParentSocketId(driverData.socket))
+			if (RigTemplateValidation::isParentSocketId(driverData.driver))
 			{
-				if (!resolveSocket(RigTemplateValidation::stripParentPrefix(driverData.socket), parentNamespace, driver))
+				if (!resolveDriver(RigTemplateValidation::stripParentPrefix(driverData.driver), parentNamespace, driver))
 				{
 					driversValid = false;
 					break;
@@ -928,16 +896,18 @@ MStatus RigConstraintNode::buildFromTemplate(
 			else
 			{
 				const RigModuleBuildResult* pDriverModule = nullptr;
-				const RigModuleSocketInfo* pSocket = nullptr;
-				if (!RigModuleNodeBase::lookupParentSocket(rigModuleMap, driverData.socket, pDriverModule, pSocket))
+				const RigModuleSocketInfo* pEntry = nullptr;
+				bool fromCatalog = false;
+				if (!RigModuleNodeBase::lookupDriver(rigModuleMap, driverData.driver, pDriverModule, pEntry, fromCatalog))
 				{
-					MGlobal::displayError(MString("Driver must be an existing 'module.socket': ") + driverData.socket.c_str());
+					MGlobal::displayError(MString("Driver must be an existing 'module.name': ") + driverData.driver.c_str());
 					driversValid = false;
 					break;
 				}
 				driver.oModule = pDriverModule->moduleNode;
-				driver.socketIndex = pSocket->outputIndex;
-				driver.mRestWorld = pSocket->mRestWorld;
+				driver.socketIndex = pEntry->outputIndex;
+				driver.fromCatalog = fromCatalog;
+				driver.mRestWorld = pEntry->mRestWorld;
 			}
 			// An unset weight makes the first driver the full constraint and the rest ready to be blended in.
 			driver.weight = driverData.weight >= 0.0 ? driverData.weight : (i == 0 ? 1.0 : 0.0);
@@ -1327,8 +1297,7 @@ void RigConstraintNode::getReport(const MObject& oConstraint, ConstraintReport& 
 		const MPlug pSource = pDriver.child(aDriverMatrix).source();
 		if (!pSource.isNull())
 		{
-			driver.source = MFnDependencyNode(pSource.node()).name().asChar();
-			driver.isControl = MFnDependencyNode(pSource.node()).typeId() == RigControlNode::id;
+			driver.source = RigModuleNodeBase::describeDriverSource(pSource);
 		}
 		outReport.drivers.push_back(driver);
 	}

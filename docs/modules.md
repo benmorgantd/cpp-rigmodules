@@ -418,9 +418,9 @@ The sine goes on after the twist.
   ],
   "constraints": [
     { "name": "upperStartSwing_00_M_CON", "type": "Swing", "target": "upper_01_M_MOD.start",
-      "drivers": [{ "socket": "arm_01_L_MOD.start", "label": "Shoulder", "weight": 1.0 }] },
+      "drivers": [{ "driver": "arm_01_L_MOD.start", "label": "Shoulder", "weight": 1.0 }] },
     { "name": "upperEndPoint_00_M_CON", "type": "Point", "target": "upper_01_M_MOD.end",
-      "drivers": [{ "socket": "arm_01_L_MOD.index_1", "label": "Elbow", "weight": 1.0 }] }
+      "drivers": [{ "driver": "arm_01_L_MOD.index_1", "label": "Elbow", "weight": 1.0 }] }
   ]
 }
 ```

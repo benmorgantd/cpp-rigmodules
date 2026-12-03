@@ -65,6 +65,8 @@ struct ModuleInterface
 	// matrix parents, but not DAG parents: a child plug with a control cannot name one in parentStructure. The module's built sockets must match.
 	std::vector<std::string> matrixOnlySockets;
 	std::vector<ControlMarkup> controls;   // One per control the module creates, in creation order
+	// The driver catalog's names (design/driver-catalog.md): one per control, "spine_00_M". A constraint's driver is one of these or a socket.
+	std::vector<std::string> drivers;
 	// True for a module whose controls after the first (the one on its start child plug) can take a constraint's drivers on the module itself
 	// (a slot override): FkChain and FkHierarchy. A constraint's targetControl must name one of those controls.
 	bool takesSlotDrivers = false;
@@ -80,6 +82,7 @@ struct ModuleInterface
 
 	const ModulePlugInfo* findChildPlug(const std::string& name) const;
 	bool hasSocket(const std::string& name) const;
+	bool hasDriver(const std::string& name) const;   // a catalog name or a socket
 	bool isMatrixOnly(const std::string& socketName) const;
 };
 

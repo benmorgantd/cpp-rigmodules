@@ -493,7 +493,7 @@ def _constraint_entry(name, constraint_type, target, drivers, side, side_of):
             socket_id = "layout_00_M_MOD.end"
         else:
             socket_id = "%s.%s" % (module_name(driver_base, side_of[driver_base]), socket)
-        driver = {"socket": socket_id, "label": label}
+        driver = {"driver": socket_id, "label": label}
         if index == 0:
             driver["weight"] = 1.0
         entry["drivers"].append(driver)
@@ -540,8 +540,8 @@ def build_template(fk_style=False):
             "name": constraint_name(aim["base"] + "Space", "Left"),
             "type": "Parent",
             "target": "%s.target" % name,
-            "drivers": [{"socket": "%s.end" % module_name(aim["parent"][0], "Center"), "label": "Head", "weight": 1.0},
-                        {"socket": "layout_00_M_MOD.end", "label": "World"}],
+            "drivers": [{"driver": "%s.end" % module_name(aim["parent"][0], "Center"), "label": "Head", "weight": 1.0},
+                        {"driver": "layout_00_M_MOD.end", "label": "World"}],
             "mirror": True,
         })
     for limb in limb_specs():
@@ -730,7 +730,7 @@ def attachment_template():
         modules.append({"moduleType": "FkChain", "name": module_name(base, "Center"), "side": "Center",
                         "moduleArgs": {"joints": [["Center", usage_name(base, 0)]]}})
         constraints.append({"name": constraint_name(base + "Follow", "Center"), "type": "Parent", "target": module_name(base, "Center") + ".start",
-                            "drivers": [{"socket": "parent:" + socket, "label": "Body", "weight": 1.0}]})
+                            "drivers": [{"driver": "parent:" + socket, "label": "Body", "weight": 1.0}]})
     return {"formatVersion": 1, "rigName": "attachment", "rigVersion": 1, "rigTemplateName": "ComplexAttachment",
             "rigAuthor": "perf_scenes.py", "rigModules": modules, "constraints": constraints}
 

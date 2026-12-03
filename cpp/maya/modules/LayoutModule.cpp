@@ -115,7 +115,9 @@ RigModuleBuildResult LayoutModuleNode::createModule(
 			result.parentSockets[socketName] = socketInfo;
 		}
 		DagPlugAndSocketUtils::setParentSocketNames(oLayoutModule, i, socketNames, dagMod);
-		DagPlugAndSocketUtils::setDriverName(oLayoutModule, i, markup.usage.c_str(), getFullSideName(Side::Center), dagMod);
+		std::string driverName;
+		DagPlugAndSocketUtils::setDriverName(oLayoutModule, i, markup.usage.c_str(), getFullSideName(Side::Center), driverName, dagMod);
+		result.catalog[driverName] = socketInfo;
 
 		// Decreasing scale, rotated about Z, through the shape transform
 		const double scaleValue = 1.0 - (0.1 * i);
@@ -167,6 +169,7 @@ ModuleInterface LayoutModuleNode::makeInterface(unsigned int count)
 		const std::vector<std::string> names = socketNamesAt(i, count);
 		moduleInterface.sockets.insert(moduleInterface.sockets.end(), names.begin(), names.end());
 		moduleInterface.controls.push_back(controlMarkupAt(i));
+		moduleInterface.drivers.push_back(DagPlugAndSocketUtils::driverNameFor(moduleInterface.controls.back().usage.c_str(), SideNames::Center));
 	}
 	return moduleInterface;
 }

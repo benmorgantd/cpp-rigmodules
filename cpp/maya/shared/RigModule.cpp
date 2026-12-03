@@ -21,9 +21,11 @@
 #include <maya/MDagModifier.h>
 #include <maya/MDataBlock.h>
 #include <maya/MDGModifier.h>
+#include <maya/MFnAttribute.h>
 #include <maya/MFnDependencyNode.h>
 #include <maya/MGlobal.h>
 #include <maya/MMatrix.h>
+#include <maya/MNamespace.h>
 #include <maya/MPlugArray.h>
 
 // NOTE that RigModuleNodeBase can NOT define any static node attributes!
@@ -342,6 +344,30 @@ bool RigModuleNodeBase::lookupParentSocket(
 	return pOutSocket != nullptr;
 }
 
+bool RigModuleNodeBase::lookupDriver(
+	const RigModuleMap& moduleMap, const std::string& identifier,
+	const RigModuleBuildResult*& pOutModule, const RigModuleSocketInfo*& pOutInfo, bool& outIsCatalog)
+{
+	std::string moduleName, driverName;
+	if (!StringUtils::splitIdentifier(identifier, moduleName, driverName))
+	{
+		return false;
+	}
+
+	pOutModule = findInfo(moduleMap, moduleName);
+	if (!pOutModule)
+	{
+		return false;
+	}
+	pOutInfo = findInfo(pOutModule->catalog, driverName);
+	outIsCatalog = pOutInfo != nullptr;
+	if (!pOutInfo)
+	{
+		pOutInfo = findInfo(pOutModule->parentSockets, driverName);
+	}
+	return pOutInfo != nullptr;
+}
+
 bool RigModuleNodeBase::lookupChildPlug(
 	const RigModuleMap& moduleMap, const std::string& identifier,
 	const RigModuleBuildResult*& pOutModule, const RigModuleChildPlugInfo*& pOutChildPlug)
@@ -564,6 +590,90 @@ MStatus RigModuleNodeBase::findSocketById(
 		return MStatus::kFailure;
 	}
 	return MStatus::kSuccess;
+}
+
+MStatus RigModuleNodeBase::findDriverIndex(const MObject& oModule, const MString& driverName, unsigned int& outIndex)
+{
+	MStatus status;
+	const MPlug pNames = MFnDependencyNode(oModule).findPlug(RigAttr::DriverName, false, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	for (unsigned int e = 0; e < pNames.numElements(); ++e)
+	{
+		const MPlug pElement = pNames.elementByPhysicalIndex(e);
+		if (pElement.asString() == driverName)
+		{
+			outIndex = pElement.logicalIndex();
+			return MStatus::kSuccess;
+		}
+	}
+	return MStatus::kNotFound;
+}
+
+MStatus RigModuleNodeBase::findDriverById(
+	const MString& rigNamespace, const std::string& driverId,
+	MObject& oOutModule, RigModuleSocketInfo& outInfo, bool& outIsCatalog, std::string& outError)
+{
+	std::string moduleName, memberName;
+	if (!StringUtils::splitIdentifier(driverId, moduleName, memberName))
+	{
+		outError = "'" + driverId + "' must be 'module.name'";
+		return MStatus::kFailure;
+	}
+
+	MString moduleNodeName(moduleName.c_str());
+	if (moduleName.find(':') == std::string::npos)
+	{
+		moduleNodeName = rigNamespace + ":" + moduleNodeName;
+	}
+	if (!DagUtils::getMObjectFromName(moduleNodeName, oOutModule) || !isRigModule(oOutModule))
+	{
+		oOutModule = MObject::kNullObj;
+		outError = std::string("no module '") + moduleNodeName.asChar() + "'";
+		return MStatus::kFailure;
+	}
+
+	unsigned int index = 0;
+	outIsCatalog = findDriverIndex(oOutModule, memberName.c_str(), index);
+	if (outIsCatalog)
+	{
+		outInfo.outputIndex = index;
+		outInfo.oTransform = findControlAtIndex(oOutModule, index);
+		outInfo.mRestWorld = DagUtils::getMatrixFromPlug(MPlug(oOutModule, MFnDependencyNode(oOutModule).attribute(RigAttr::DriverRest)).elementByLogicalIndex(index));
+		return MStatus::kSuccess;
+	}
+	if (!resolveSocket(oOutModule, memberName.c_str(), outInfo))
+	{
+		outError = "no driver '" + memberName + "' on module '" + moduleName + "'";
+		return MStatus::kFailure;
+	}
+	return MStatus::kSuccess;
+}
+
+std::string RigModuleNodeBase::describeDriverSource(const MPlug& pSource)
+{
+	if (pSource.isNull() || !isRigModule(pSource.node()))
+	{
+		return std::string();
+	}
+	const MFnDependencyNode fnModule(pSource.node());
+	const std::string moduleName = MNamespace::stripNamespaceFromName(fnModule.name()).asChar();
+	const MString attrName = MFnAttribute(pSource.attribute()).name();
+
+	if (attrName == RigAttr::DriverWorld)
+	{
+		const MPlug pName = fnModule.findPlug(RigAttr::DriverName, false).elementByLogicalIndex(pSource.logicalIndex());
+		return moduleName + "." + pName.asString().asChar();
+	}
+
+	// A socket: the first name it has.
+	const MPlug pSocketNames = fnModule.findPlug(RigAttr::SocketNames, false);
+	std::vector<std::string> names;
+	std::string error;
+	if (!JsonUtils::readJsonString(pSocketNames.elementByLogicalIndex(pSource.logicalIndex()).asString().asChar(), names, error) || names.empty())
+	{
+		return moduleName;
+	}
+	return moduleName + "." + names.front();
 }
 
 // Child plug index == control index on every current module. That assumption now lives only here.
