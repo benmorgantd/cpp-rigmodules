@@ -55,6 +55,12 @@ bool ModuleInterface::hasDriver(const std::string& name) const
 	return std::find(drivers.begin(), drivers.end(), name) != drivers.end() || hasSocket(name);
 }
 
+int ModuleInterface::driverIndex(const std::string& name) const
+{
+	const auto it = std::find(drivers.begin(), drivers.end(), name);
+	return it == drivers.end() ? -1 : static_cast<int>(it - drivers.begin());
+}
+
 bool ModuleInterface::isMatrixOnly(const std::string& socketName) const
 {
 	return std::find(matrixOnlySockets.begin(), matrixOnlySockets.end(), socketName) != matrixOnlySockets.end();
@@ -434,7 +440,8 @@ namespace
 		const std::string& path,
 		const ModuleInterfaceMap& interfaces,
 		ValidationReport& report,
-		std::string& outModule)
+		std::string& outModule,
+		std::size_t& outSlot)
 	{
 		for (const auto& [moduleName, moduleInterface] : interfaces)
 		{
@@ -456,6 +463,7 @@ namespace
 					return false;
 				}
 				outModule = moduleName;
+				outSlot = i;
 				return true;
 			}
 		}
@@ -495,13 +503,14 @@ namespace
 			// Target child plug, or a control with no child plug
 			std::string targetModule;
 			std::string targetPlug;
+			std::size_t targetSlot = 0;
 			const ModuleInterface* pTargetInterface = nullptr;
 			const bool isSlot = constraint.isSlotOverride();
 			const std::string targetPath = where + "." + (isSlot ? TemplateKey::ConstraintTargetControl : TemplateKey::ConstraintTarget);
 			LookupResult targetResult = LookupResult::Failed;
 			if (isSlot)
 			{
-				if (resolveSlotControl(constraint.targetControl, targetPath, interfaces, report, targetModule))
+				if (resolveSlotControl(constraint.targetControl, targetPath, interfaces, report, targetModule, targetSlot))
 				{
 					targetResult = LookupResult::Found;
 					const std::string control = constraint.targetControl[0] + "/" + constraint.targetControl[1];
@@ -607,7 +616,23 @@ namespace
 				{
 					if (driverModule == targetModule)
 					{
-						report.addError(socketPath, std::string("a module cannot drive its own ") + (isSlot ? "control" : "child plug") + ", it makes a DG cycle");
+						// A control with no child plug may follow a control of its own module that the module solves before it. Compute reads
+						// that control from the worlds it has solved, so nothing is connected and the rig's graph gets no edge. A control that
+						// comes later is a child of this one or has not been solved yet, and a socket is a connection back into the module.
+						const int driverSlot = pDriverInterface->driverIndex(socketName);
+						if (!isSlot)
+						{
+							report.addError(socketPath, "a module cannot drive its own child plug, it makes a DG cycle");
+						}
+						else if (driverSlot < 0)
+						{
+							report.addError(socketPath, "a control can follow a control of its own module, not its socket '" + socketName + "'");
+						}
+						else if (static_cast<std::size_t>(driverSlot) >= targetSlot)
+						{
+							report.addError(socketPath, "'" + socketName + "' comes at or after the control it would drive, so '" + driverModule
+								+ "' has not solved it yet (a control can follow only a control before it)");
+						}
 						continue;
 					}
 					graph[driverModule].push_back({ targetModule, socketName, targetPlug });

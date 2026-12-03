@@ -879,9 +879,10 @@ class Candidates(ConstraintTestCase):
 
 
 # fkchain_01_M's middle control. It has no child plug, so a constraint on it is drivers on its module (a slot override).
-# The drivers are Layout's, which sits above the chain: the chain's own controls, and the Aim and the second chain below it, would loop.
+# The drivers are Layout's, which sits above the chain (the Aim and the second chain below it would loop), or a control of the chain before it.
 MID = rig_name("fkchain2_00_M_CTRL")
 MID_ROOT = rig_name("fkchain1_00_M_CTRL")
+LAST = rig_name("fkchain3_00_M_CTRL")
 SLOT_DRIVER = rig_name("layout_02_M_CTRL")
 SLOT_DRIVER_ID = "layout_00_M_MOD.layout_02_M"   # the same control, as a driver
 
@@ -899,9 +900,9 @@ class SlotOverride(ConstraintTestCase):
     def space(self):
         return json.loads(cmds.getRigControlSpace(MID))
 
-    def mine(self):
-        short = MID.rpartition(":")[2]
-        found = [c for c in json.loads(cmds.getRigConstraints(rigmodules.query.get_rig_info(MID).rig_root))["constraints"] if c["constraint"].rpartition(":")[2] == short]
+    def mine(self, control=MID):
+        short = control.rpartition(":")[2]
+        found = [c for c in json.loads(cmds.getRigConstraints(rigmodules.query.get_rig_info(control).rig_root))["constraints"] if c["constraint"].rpartition(":")[2] == short]
         return found[0] if found else None
 
     def test_the_result_is_the_controls_name(self):
@@ -993,8 +994,9 @@ class SlotOverride(ConstraintTestCase):
 
     def test_it_is_refused_for(self):
         for bad, message in (
-            (dict(driver=["fkchain_01_M_MOD.end"]), "own control"),
-            (dict(driver=["fkchain_01_M_MOD.fkchain1_00_M"]), "own control"),
+            (dict(driver=["fkchain_01_M_MOD.end"]), "only a control before it"),
+            (dict(driver=["fkchain_01_M_MOD.fkchain2_00_M"]), "only a control before it"),
+            (dict(driver=["fkchain_01_M_MOD.fkchain3_00_M"]), "only a control before it"),
             (dict(driver=self.ONE, weight=[1.5]), "between 0 and 1"),
             (dict(driver=self.BLEND, label=["a", "a"]), "label"),
             (dict(driver=["persp"]), "module.name"),
@@ -1012,12 +1014,49 @@ class SlotOverride(ConstraintTestCase):
         cmds.createRigConstraint(MID, driver=self.ONE)
         self.assertMayaError(lambda: cmds.removeRigConstraintDriver(MID), "one driver")
 
-    def test_the_candidates_leave_out_its_own_module(self):
+    def test_the_candidates_on_its_own_module_are_the_controls_before_it(self):
         ids = [c.id for c in rigmodules.query.get_constraint_candidates(MID)]
         self.assertIn("layout_00_M_MOD.end", ids)
         self.assertIn(SLOT_DRIVER_ID, ids)
-        for candidate in ids:
-            self.assertFalse(candidate.startswith("fkchain_01_M_MOD."), candidate)
+        own = [candidate for candidate in ids if candidate.startswith("fkchain_01_M_MOD.")]
+        self.assertEqual(own, ["fkchain_01_M_MOD.fkchain1_00_M"])
+
+    def test_a_control_follows_an_earlier_control_of_its_own_module_and_not_its_parent(self):
+        """fkchain3 follows fkchain1 (not the control before it, fkchain2), at full weight: it takes fkchain1's motion and ignores fkchain2's."""
+        rest = world_matrix(LAST)
+        first_rest = world_matrix(MID_ROOT)
+        cmds.createRigConstraint(LAST, driver=["fkchain_01_M_MOD.fkchain1_00_M"])
+        cmds.setAttr(MID_ROOT + ".rotateZ", 30)
+        cmds.setAttr(MID + ".rotateZ", 40)
+        self.assertWorldMatrix(LAST, rest * first_rest.inverse() * world_matrix(MID_ROOT), "does not follow fkchain1")
+
+    def test_a_chain_of_overrides_reads_the_world_after_each(self):
+        """fkchain2 follows the layout control, fkchain3 follows fkchain2: fkchain3 takes fkchain2's motion, which is the layout control's."""
+        mid_rest = world_matrix(MID)
+        last_rest = world_matrix(LAST)
+        driver_rest = world_matrix(SLOT_DRIVER)
+        cmds.createRigConstraint(MID, driver=self.ONE)
+        cmds.createRigConstraint(LAST, driver=["fkchain_01_M_MOD.fkchain2_00_M"])
+        cmds.setAttr(SLOT_DRIVER + ".rotateZ", 45)
+        driven = mid_rest * driver_rest.inverse() * world_matrix(SLOT_DRIVER)
+        self.assertWorldMatrix(MID, driven, "fkchain2 does not follow its driver")
+        self.assertWorldMatrix(LAST, last_rest * mid_rest.inverse() * driven, "fkchain3 does not follow fkchain2")
+
+    def test_an_own_module_driver_keeps_the_world_matrix_when_posed(self):
+        cmds.setAttr(MID_ROOT + ".rotateZ", 30)
+        cmds.setAttr(MID + ".rotateZ", 20)
+        before = world_matrix(LAST)
+        cmds.createRigConstraint(LAST, driver=["fkchain_01_M_MOD.fkchain1_00_M"])
+        self.assertWorldMatrix(LAST, before, "moved when the driver was made")
+
+    def test_an_own_module_driver_is_added_reported_and_removed(self):
+        cmds.createRigConstraint(LAST, driver=["layout_00_M_MOD.end"], label=["World"])
+        cmds.addRigConstraintDriver(LAST, driver="fkchain_01_M_MOD.fkchain1_00_M", label="First")
+        report = self.mine(LAST)
+        self.assertEqual([d["source"] for d in report["drivers"]], ["layout_00_M_MOD.index_2", "fkchain_01_M_MOD.fkchain1_00_M"])
+        self.assertEqual(cmds.getAttr(rig_name("fkchain_01_M_MOD") + ".slotDrivers[1].slotDriverInternal"), 0)
+        cmds.removeRigConstraintDriver(LAST)
+        self.assertEqual(len(self.mine(LAST)["drivers"]), 1)
 
 
 class SlotOverrideInverse(SolveTestCase):
@@ -1045,6 +1084,12 @@ class SlotOverrideInverse(SolveTestCase):
         with CapturedWarnings() as warnings:
             self.round_trip({"fkchain1_00_M_CTRL.rotateZ": 40})
         self.assertFalse(warnings.contain("has a control as a driver"), warnings.messages)
+
+    def test_a_driver_on_its_own_module_is_warned_about_until_the_inverse_follows_it(self):
+        cmds.createRigConstraint(LAST, driver=["fkchain_01_M_MOD.fkchain1_00_M"])
+        with CapturedWarnings() as warnings:
+            self.round_trip({"fkchain1_00_M_CTRL.rotateZ": 40})
+        self.assertTrue(warnings.contain("follows a control of its own module"), warnings.messages)
 
 
 CHILD_CTRL = rig_name("c_00_L_CTRL")
@@ -1130,6 +1175,16 @@ class TemplateSlotOverride(ConstraintTypeCase):
         self.assertEqual([d["weight"] for d in report[0]["drivers"]], [0.5])
         self.assertEqual(cmds.getRigControlSpace(self.B_CTRL), "")
 
+    def test_an_earlier_control_of_the_same_module_is_a_driver(self):
+        self.build_template(self.template([{"driver": A_DRIVER, "label": "A", "weight": 1.0}]))
+        report = [c for c in json.loads(cmds.getRigConstraints(rigmodules.query.get_rig_info(self.B_CTRL).rig_root))["constraints"]
+                  if c["constraint"].rpartition(":")[2] == self.B_CTRL.rpartition(":")[2]]
+        self.assertEqual([d["source"] for d in report[0]["drivers"]], [A_DRIVER])
+        rest = world_matrix(self.B_CTRL)
+        a_rest = world_matrix(A_CTRL)
+        cmds.setAttr(A_CTRL + ".rotateZ", 90)
+        self.assertWorldMatrix(self.B_CTRL, rest * a_rest.inverse() * world_matrix(A_CTRL), "does not follow a")
+
     def test_the_control_follows_its_driver_and_not_its_parent(self):
         self.build_template(self.template([{"driver": "layout_00_M_MOD.end", "label": "World", "weight": 1.0}]))
         before = world_matrix(self.B_CTRL)
@@ -1157,7 +1212,8 @@ class TemplateSlotOverride(ConstraintTypeCase):
                 {"name": "x_00_M_CON", "drivers": [{"driver": "layout_00_M_MOD.end"}]}]), "needs one of"),
             (self.template([{"driver": "layout_00_M_MOD.end"}], targetControl=["Center", "a"]), "start"),
             (self.template([{"driver": "layout_00_M_MOD.end"}], targetControl=["Center", "nothing"]), "no module makes a control"),
-            (self.template([{"driver": "fkchain_01_M_MOD.end"}]), "cannot drive its own control"),
+            (self.template([{"driver": "fkchain_01_M_MOD.end"}]), "not its socket"),
+            (self.template([{"driver": "fkchain_01_M_MOD.b_00_M"}]), "at or after the control it would drive"),
             (self.template([{"driver": "layout_00_M_MOD.end", "weight": 1.5}]), "between 0 and 1"),
             (self.template([{"driver": "layout_02_M_CTRL"}]), "module.name"),
         ):

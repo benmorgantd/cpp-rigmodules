@@ -20,6 +20,7 @@ struct SlotOverrideAttrs
 	MObject rest;
 	MObject label;
 	MObject weight;
+	MObject internal;   // -1: the driver is another module's and matrix/rest are connected. 0 or more: an entry of this module's own catalog
 };
 
 // One driver as compute reads it. A driver with no weight is not read: its motion is the identity.
@@ -28,7 +29,8 @@ struct SlotDriverInput
 	unsigned int slot = 0;
 	int type = 0;
 	double weight = 0.0;
-	MMatrix mMotion;   // the driver's motion since rest
+	int internal = -1;   // the module's own catalog entry this driver follows, -1 for another module's
+	MMatrix mMotion;   // the driver's motion since rest. For an internal driver, SlotOverrideSolve::setInternalMotion fills it
 };
 
 namespace SlotOverrideSolve
@@ -39,6 +41,14 @@ namespace SlotOverrideSolve
 	// The drivers of the module this evaluation, empty when there are none. Weights are read first and a driver's matrices only when its
 	// weight is above 0, so a driver at 0 is never evaluated.
 	MStatus read(MDataBlock& data, const SlotOverrideAttrs& attrs, std::vector<SlotDriverInput>& outDrivers);
+
+	// True when a driver follows an entry of the module's own catalog, so the solve has to keep each solved control's motion.
+	bool usesInternal(const std::vector<SlotDriverInput>& drivers);
+
+	// Fills the motion of the internal drivers of control `slot` from the motions the module has solved so far, one per earlier control
+	// (entry i is control i's). A driver that follows a control not solved yet is left at the identity: the commands and the template
+	// refuse it, so only a hand-edited scene gets here.
+	void setInternalMotion(std::vector<SlotDriverInput>& drivers, unsigned int slot, const std::vector<MMatrix>& solvedMotion);
 
 	// The parent motion control `slot` follows: the blend of its drivers (ConstraintBlend: the natural parent keeps what the weights
 	// leave under 1), or mParentDelta when the slot has no driver or none has weight.

@@ -123,6 +123,11 @@ MStatus FkHierarchyModuleNode::computeHierarchyOutputs(const MPlug& plug, MDataB
 	status = SlotOverrideSolve::read(data, aSlotOverride, slotDrivers);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
+	// A driver that follows one of this module's own controls reads that control's motion, kept for every control solved so far (a
+	// parent's slot is always lower, so what a driver names is solved before the control that follows it).
+	const bool followsOwnControls = SlotOverrideSolve::usesInternal(slotDrivers);
+	std::vector<MMatrix> solvedMotion;
+
 	for (unsigned int i = 0; i < count; ++i)
 	{
 		MMatrix mControlLocal = MMatrix::identity;
@@ -131,15 +136,23 @@ MStatus FkHierarchyModuleNode::computeHierarchyOutputs(const MPlug& plug, MDataB
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 
 		const MMatrix& mNaturalDelta = fParent[i] < 0 ? mRootDelta : fMotion[static_cast<std::size_t>(fParent[i])];
+		if (followsOwnControls)
+		{
+			SlotOverrideSolve::setInternalMotion(slotDrivers, i, solvedMotion);
+		}
 		const MMatrix mParentDelta = slotDrivers.empty() ? mNaturalDelta : SlotOverrideSolve::apply(slotDrivers, i, mControlRestWorld, mNaturalDelta);
 		const ControlSolveStep step = solveControlStep(mControlLocal, mControlRestWorld, mParentDelta);
 		writeSolvedSlot(outputs, i, step.mOPM, step.mWorld);
 		writeDriverEntry(outputs, i, step.mWorld, mControlRestWorld);
 
-		// A leaf has no child to hand its motion to, so its matrix inverse is skipped.
-		if (fHasChild[i])
+		// A leaf has no child to hand its motion to, so its matrix inverse is skipped. A driver may follow a leaf, so then it is kept.
+		if (fHasChild[i] || followsOwnControls)
 		{
 			fMotion[i] = MathUtils::computeDeltaFromRest(mControlRestWorld, step.mWorld);
+		}
+		if (followsOwnControls)
+		{
+			solvedMotion.push_back(fMotion[i]);
 		}
 	}
 

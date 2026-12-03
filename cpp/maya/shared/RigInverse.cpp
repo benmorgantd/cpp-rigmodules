@@ -491,6 +491,7 @@ namespace
 		MObject oMatrix = fnModule.attribute(SlotDriverAttr::Matrix);
 		MObject oRest = fnModule.attribute(SlotDriverAttr::Rest);
 		MObject oWeight = fnModule.attribute(SlotDriverAttr::Weight);
+		MObject oInternal = fnModule.attribute(SlotDriverAttr::Internal);
 		for (unsigned int e = 0; e < pDrivers.numElements(); ++e)
 		{
 			const MPlug pElement = pDrivers.elementByPhysicalIndex(e);
@@ -502,8 +503,11 @@ namespace
 			readDriverWeight(pElement.child(oWeight), controlByKey, state.driver);
 			if (state.driver.socket.module < 0 && state.driver.weight > 0.0)
 			{
+				const bool followsOwnControl = pElement.child(oInternal).asInt() >= 0;
 				fWarnings.insert("The control at slot " + std::to_string(state.slot) + " of " + module.name
-					+ " has a control as a driver, which the inverse does not follow: that part of the pose may not be reproduced.");
+					+ (followsOwnControl ? " follows a control of its own module, which the inverse does not follow yet"
+						: " has a control as a driver, which the inverse does not follow")
+					+ ": that part of the pose may not be reproduced.");
 			}
 			module.slotDrivers.push_back(state);
 		}

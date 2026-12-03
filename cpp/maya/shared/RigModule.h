@@ -596,7 +596,7 @@ MStatus RigModuleWithControlsNode<Derived>::initializeSlotOverride(std::initiali
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	CHECK_MSTATUS_AND_RETURN_IT(Base::addAttribute(aSlotOverride.drivers));
 
-	for (const MObject& oInput : { aSlotOverride.slot, aSlotOverride.type, aSlotOverride.matrix, aSlotOverride.rest, aSlotOverride.weight })
+	for (const MObject& oInput : { aSlotOverride.slot, aSlotOverride.type, aSlotOverride.matrix, aSlotOverride.rest, aSlotOverride.weight, aSlotOverride.internal })
 	{
 		for (const MObject& oOutput : outputs)
 		{
@@ -663,6 +663,10 @@ MStatus RigModuleWithControlsNode<Derived>::solveFkChain(
 	status = SlotOverrideSolve::read(data, aSlotOverride, slotDrivers);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
+	// A driver that follows one of this module's own controls reads that control's motion, kept as the controls are solved in order.
+	const bool followsOwnControls = SlotOverrideSolve::usesInternal(slotDrivers);
+	std::vector<MMatrix> solvedMotion;
+
 	for (unsigned int i = 0; i < elementCount; ++i)
 	{
 		MMatrix mControlLocal = MMatrix::identity;
@@ -672,6 +676,10 @@ MStatus RigModuleWithControlsNode<Derived>::solveFkChain(
 
 		if (!slotDrivers.empty())
 		{
+			if (followsOwnControls)
+			{
+				SlotOverrideSolve::setInternalMotion(slotDrivers, i, solvedMotion);
+			}
 			mParentDelta = SlotOverrideSolve::apply(slotDrivers, i, mControlRestWorld, mParentDelta);
 		}
 		const ControlSolveStep step = RigModuleNodeBase::solveControlStep(mControlLocal, mControlRestWorld, mParentDelta);
@@ -690,6 +698,10 @@ MStatus RigModuleWithControlsNode<Derived>::solveFkChain(
 		if (i + 1 < elementCount)
 		{
 			mParentDelta = MathUtils::computeDeltaFromRest(mControlRestWorld, step.mWorld);
+			if (followsOwnControls)
+			{
+				solvedMotion.push_back(mParentDelta);
+			}
 		}
 	}
 	return MStatus::kSuccess;

@@ -83,6 +83,7 @@ struct ModuleInterface
 	const ModulePlugInfo* findChildPlug(const std::string& name) const;
 	bool hasSocket(const std::string& name) const;
 	bool hasDriver(const std::string& name) const;   // a catalog name or a socket
+	int driverIndex(const std::string& name) const;   // the catalog entry's index (its control's slot), -1 for a socket or no such name
 	bool isMatrixOnly(const std::string& socketName) const;
 };
 

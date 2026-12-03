@@ -188,7 +188,10 @@ public:
 	static MStatus getCandidates(const MObject& oControl, std::vector<ConstraintCandidate>& outCandidates);
 
 	// The candidates once the downstream set is known: every socket and control of the control's rig that is not in it and not on oModule.
-	static MStatus listCandidates(const MObject& oControl, const MObject& oModule, const DownstreamPlugs& downstream, std::vector<ConstraintCandidate>& outCandidates);
+	// ownControls: how many of the control's own module's catalog entries are candidates too (the controls before a control that takes drivers
+	// of its own, which its module reads from its own solve). 0 for a control on a child plug.
+	static MStatus listCandidates(const MObject& oControl, const MObject& oModule, const DownstreamPlugs& downstream, unsigned int ownControls,
+		std::vector<ConstraintCandidate>& outCandidates);
 
 	// What a constraint holds, for getRigConstraints. Read only.
 	static void getReport(const MObject& oConstraint, ConstraintReport& outReport);

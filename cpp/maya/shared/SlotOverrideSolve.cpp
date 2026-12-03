@@ -48,9 +48,13 @@ MStatus SlotOverrideSolve::createAttributes(SlotOverrideAttrs& attrs)
 	nAttr.setStorable(true);
 	nAttr.setKeyable(false);
 
+	attrs.internal = nAttr.create(SlotDriverAttr::Internal, SlotDriverAttr::Internal, MFnNumericData::kInt, -1, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	nAttr.setStorable(true);
+
 	attrs.drivers = cAttr.create(RigAttr::SlotDrivers, RigAttr::SlotDrivers, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
-	for (const MObject& oChild : { attrs.slot, attrs.type, attrs.matrix, attrs.rest, attrs.label, attrs.weight })
+	for (const MObject& oChild : { attrs.slot, attrs.type, attrs.matrix, attrs.rest, attrs.label, attrs.weight, attrs.internal })
 	{
 		CHECK_MSTATUS_AND_RETURN_IT(cAttr.addChild(oChild));
 	}
@@ -81,14 +85,34 @@ MStatus SlotOverrideSolve::read(MDataBlock& data, const SlotOverrideAttrs& attrs
 		driver.slot = static_cast<unsigned int>(std::max(0, hDriver.child(attrs.slot).asInt()));
 		driver.type = hDriver.child(attrs.type).asShort();
 		driver.weight = std::clamp(hDriver.child(attrs.weight).asDouble(), 0.0, 1.0);
+		driver.internal = hDriver.child(attrs.internal).asInt();
 		driver.mMotion = MMatrix::identity;
-		if (driver.weight > 0.0)
+		if (driver.weight > 0.0 && driver.internal < 0)
 		{
 			driver.mMotion = MathUtils::computeDeltaFromRest(hDriver.child(attrs.rest).asMatrix(), hDriver.child(attrs.matrix).asMatrix());
 		}
 		outDrivers.push_back(driver);
 	}
 	return MStatus::kSuccess;
+}
+
+bool SlotOverrideSolve::usesInternal(const std::vector<SlotDriverInput>& drivers)
+{
+	return std::any_of(drivers.begin(), drivers.end(), [](const SlotDriverInput& driver)
+		{
+			return driver.internal >= 0 && driver.weight > 0.0;
+		});
+}
+
+void SlotOverrideSolve::setInternalMotion(std::vector<SlotDriverInput>& drivers, unsigned int slot, const std::vector<MMatrix>& solvedMotion)
+{
+	for (SlotDriverInput& driver : drivers)
+	{
+		if (driver.slot == slot && driver.internal >= 0 && driver.weight > 0.0 && static_cast<std::size_t>(driver.internal) < solvedMotion.size())
+		{
+			driver.mMotion = solvedMotion[static_cast<std::size_t>(driver.internal)];
+		}
+	}
 }
 
 MMatrix SlotOverrideSolve::apply(const std::vector<SlotDriverInput>& drivers, unsigned int slot, const MMatrix& mRestWorld, const MMatrix& mParentDelta)

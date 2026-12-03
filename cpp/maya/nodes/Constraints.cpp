@@ -524,10 +524,13 @@ MStatus RigConstraintNode::getCandidates(const MObject& oControl, std::vector<Co
 	MObject oModule;
 	unsigned int plugIndex = 0;
 	DownstreamPlugs downstream;
+	unsigned int ownControls = 0;
 	if (SlotOverrideScene::findSlotTarget(oControl, oModule, plugIndex))
 	{
-		// A control with no child plug of its own: what its module's outputs feed would make a loop.
+		// A control with no child plug of its own: what its module's outputs feed would make a loop. The controls before it on its own module
+		// are fine, since the module reads them from its solve.
 		downstream = SlotOverrideScene::downstreamOfModule(oModule);
+		ownControls = plugIndex;
 	}
 	else
 	{
@@ -541,10 +544,11 @@ MStatus RigConstraintNode::getCandidates(const MObject& oControl, std::vector<Co
 		// Anything downstream of the plug would make a loop.
 		downstream.add(pParentMatrix);
 	}
-	return listCandidates(oControl, oModule, downstream, outCandidates);
+	return listCandidates(oControl, oModule, downstream, ownControls, outCandidates);
 }
 
-MStatus RigConstraintNode::listCandidates(const MObject& oControl, const MObject& oModule, const DownstreamPlugs& downstream, std::vector<ConstraintCandidate>& outCandidates)
+MStatus RigConstraintNode::listCandidates(const MObject& oControl, const MObject& oModule, const DownstreamPlugs& downstream, unsigned int ownControls,
+	std::vector<ConstraintCandidate>& outCandidates)
 {
 	MStatus status;
 	const MObject oRigRoot = RigTraversal::findModuleRigRoot(oModule);
@@ -554,13 +558,14 @@ MStatus RigConstraintNode::listCandidates(const MObject& oControl, const MObject
 		return MStatus::kFailure;
 	}
 
-	// Anything on the control's own module would make a loop too.
+	// Anything on the control's own module would make a loop too, except the controls it reads from its own solve.
 	MObjectArray oModules;
 	status = RigTraversal::getRigModules(oRigRoot, oModules);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	for (unsigned int m = 0; m < oModules.length(); ++m)
 	{
-		if (oModules[m] == oModule)
+		const bool isOwnModule = oModules[m] == oModule;
+		if (isOwnModule && ownControls == 0)
 		{
 			continue;
 		}
@@ -581,7 +586,7 @@ MStatus RigConstraintNode::listCandidates(const MObject& oControl, const MObject
 				return MStatus::kFailure;
 			}
 			const MPlug pSocket = RigModuleNodeBase::getSocketMatrixPlug(oModules[m], pElement.logicalIndex());
-			if (pSocket.isNull() || downstream.contains(pSocket))
+			if (pSocket.isNull() || isOwnModule || downstream.contains(pSocket))
 			{
 				continue;
 			}
@@ -600,6 +605,10 @@ MStatus RigConstraintNode::listCandidates(const MObject& oControl, const MObject
 		{
 			const MPlug pName = pDriverNames.elementByPhysicalIndex(e);
 			const MPlug pWorld = MPlug(oModules[m], oDriverWorld).elementByLogicalIndex(pName.logicalIndex());
+			if (isOwnModule && pName.logicalIndex() >= ownControls)
+			{
+				continue;
+			}
 			if (!downstream.contains(pWorld))
 			{
 				outCandidates.push_back({ moduleName + "." + pName.asString().asChar() });

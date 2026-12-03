@@ -737,6 +737,9 @@ namespace SlotDriverAttr
 	inline constexpr const char* Rest{ "slotDriverRest" };       // and its world matrix at rest
 	inline constexpr const char* Label{ "slotDriverLabel" };
 	inline constexpr const char* Weight{ "slotDriverWeight" };
+	// -1 for a driver of another module, whose matrices are connected. 0 or more for a driver on the module's own catalog: the entry's index,
+	// read from the worlds the module has just solved, with nothing connected.
+	inline constexpr const char* Internal{ "slotDriverInternal" };
 }
 
 namespace ConstraintAttr

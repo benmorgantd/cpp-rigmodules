@@ -28,6 +28,7 @@ namespace
 		MObject rest;
 		MObject label;
 		MObject weight;
+		MObject internal;
 	};
 
 	bool lookupAttrs(const MObject& oModule, SlotAttrs& outAttrs)
@@ -44,7 +45,59 @@ namespace
 		outAttrs.rest = fnModule.attribute(SlotDriverAttr::Rest);
 		outAttrs.label = fnModule.attribute(SlotDriverAttr::Label);
 		outAttrs.weight = fnModule.attribute(SlotDriverAttr::Weight);
+		outAttrs.internal = fnModule.attribute(SlotDriverAttr::Internal);
 		return true;
+	}
+
+	// The plug of a driver that is an entry of the control's own module: the module's catalog arrays, read the way compute reads them.
+	MPlug internalCatalogPlug(const MObject& oModule, const char* arrayName, int index)
+	{
+		MObject oArray = MFnDependencyNode(oModule).attribute(arrayName);
+		return MPlug(oModule, oArray).elementByLogicalIndex(static_cast<unsigned int>(index));
+	}
+
+	// An element's driver motion since rest: from its connected matrices, or for an internal driver from the module's own catalog entry.
+	MMatrix driverMotion(const MObject& oModule, MPlug& pElement, SlotAttrs& attrs)
+	{
+		const int internal = pElement.child(attrs.internal).asInt();
+		if (internal < 0)
+		{
+			return MathUtils::computeDeltaFromRest(DagUtils::getMatrixFromPlug(pElement.child(attrs.rest)), DagUtils::getMatrixFromPlug(pElement.child(attrs.matrix)));
+		}
+		return MathUtils::computeDeltaFromRest(
+			DagUtils::getMatrixFromPlug(internalCatalogPlug(oModule, RigAttr::DriverRest, internal)),
+			DagUtils::getMatrixFromPlug(internalCatalogPlug(oModule, RigAttr::DriverWorld, internal)));
+	}
+
+	// A driver on the control's own module has to be a control before it: compute reads it from the worlds it has solved, so nothing is
+	// connected, and a control that comes later (a child of this one, in a chain) is not solved yet.
+	bool refusesOwnModuleDriver(const ConstraintDriverInfo& driver, const MObject& oModule, unsigned int slot)
+	{
+		if (driver.oModule != oModule)
+		{
+			return false;
+		}
+		if (driver.fromCatalog && driver.socketIndex < slot)
+		{
+			return false;
+		}
+		MGlobal::displayError(MString("A control can follow only a control before it on its own module, not ") + driver.label.c_str() + ".");
+		return true;
+	}
+
+	// Queues what makes an element follow the driver: the live and rest matrices of another module's driver, or for an entry of the control's
+	// own module only the entry's index, since the module reads that from its own solve.
+	MStatus connectDriver(const MObject& oModule, const ConstraintDriverInfo& driver, MPlug& pElement, SlotAttrs& attrs, MDagModifier& dagMod)
+	{
+		if (driver.oModule == oModule)
+		{
+			return dagMod.newPlugValueInt(pElement.child(attrs.internal), static_cast<int>(driver.socketIndex));
+		}
+		MPlug pMatrix = pElement.child(attrs.matrix);
+		MPlug pRest = pElement.child(attrs.rest);
+		MStatus status = dagMod.connect(RigConstraintNode::getDriverMatrixPlug(driver), pMatrix);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		return DagUtils::setMatrixPlug(pRest, driver.mRestWorld, dagMod);
 	}
 
 	// The elements that hold one control's drivers, in driver order. Walks the elements that exist, since a logical lookup would create one.
@@ -115,7 +168,7 @@ namespace
 	}
 
 	// The delta the module makes of control `slot` for the given weights (one per element), built the way compute builds it.
-	MMatrix blendSlot(std::vector<MPlug>& elements, SlotAttrs& attrs, const MMatrix& mRestWorld, const MMatrix& mNatural, const std::vector<double>& weights)
+	MMatrix blendSlot(const MObject& oModule, std::vector<MPlug>& elements, SlotAttrs& attrs, const MMatrix& mRestWorld, const MMatrix& mNatural, const std::vector<double>& weights)
 	{
 		double weightSum = 0.0;
 		for (const double weight : weights)
@@ -127,8 +180,7 @@ namespace
 		{
 			if (weights[e] > 0.0)
 			{
-				blend.add(MathUtils::computeDeltaFromRest(
-					DagUtils::getMatrixFromPlug(elements[e].child(attrs.rest)), DagUtils::getMatrixFromPlug(elements[e].child(attrs.matrix))), weights[e]);
+				blend.add(driverMotion(oModule, elements[e], attrs), weights[e]);
 			}
 		}
 		return blend.result();
@@ -156,8 +208,8 @@ namespace
 		status = RigTraversal::getControlRestWorld(oControl, mRest);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 
-		const MMatrix mOld = oldWeights.empty() ? mNatural : blendSlot(elements, attrs, mRest, mNatural, oldWeights);
-		const MMatrix mNew = blendSlot(elements, attrs, mRest, mNatural, newWeights);
+		const MMatrix mOld = oldWeights.empty() ? mNatural : blendSlot(oModule, elements, attrs, mRest, mNatural, oldWeights);
+		const MMatrix mNew = blendSlot(oModule, elements, attrs, mRest, mNatural, newWeights);
 		return RigPoseScene::matchControlToNewDelta(oControl, mOld, mNew, dagMod);
 	}
 
@@ -275,9 +327,8 @@ MStatus SlotOverrideScene::create(const SlotOverrideBuildArgs& args, MDagModifie
 	const DownstreamPlugs downstream = downstreamOfModule(oModule);
 	for (const ConstraintDriverInfo& driver : args.drivers)
 	{
-		if (driver.oModule == oModule)
+		if (refusesOwnModuleDriver(driver, oModule, slot))
 		{
-			MGlobal::displayError(MString("A module cannot drive its own control: ") + driver.label.c_str());
 			return MStatus::kFailure;
 		}
 		if (!(driver.weight >= 0.0 && driver.weight <= 1.0))
@@ -285,7 +336,7 @@ MStatus SlotOverrideScene::create(const SlotOverrideBuildArgs& args, MDagModifie
 			MGlobal::displayError(MString("The weight of driver ") + driver.label.c_str() + " must be between 0 and 1.");
 			return MStatus::kFailure;
 		}
-		if (downstream.contains(RigConstraintNode::getDriverMatrixPlug(driver)))
+		if (driver.oModule != oModule && downstream.contains(RigConstraintNode::getDriverMatrixPlug(driver)))
 		{
 			MGlobal::displayError(MString("Constraint on ") + fnControl.name() + ": driver " + driver.label.c_str()
 				+ " already depends on this control's module, so driving it would make a dependency cycle.");
@@ -328,7 +379,10 @@ MStatus SlotOverrideScene::create(const SlotOverrideBuildArgs& args, MDagModifie
 	{
 		if (driver.weight > 0.0)
 		{
-			initialBlend.add(MathUtils::computeDeltaFromRest(driver.mRestWorld, DagUtils::getMatrixFromPlug(RigConstraintNode::getDriverMatrixPlug(driver))), driver.weight);
+			// An own-module driver's rest comes from the module's catalog, as compute reads it.
+			const MMatrix mDriverRest = driver.oModule == oModule
+				? DagUtils::getMatrixFromPlug(internalCatalogPlug(oModule, RigAttr::DriverRest, static_cast<int>(driver.socketIndex))) : driver.mRestWorld;
+			initialBlend.add(MathUtils::computeDeltaFromRest(mDriverRest, DagUtils::getMatrixFromPlug(RigConstraintNode::getDriverMatrixPlug(driver))), driver.weight);
 		}
 	}
 
@@ -352,16 +406,13 @@ MStatus SlotOverrideScene::create(const SlotOverrideBuildArgs& args, MDagModifie
 
 		MPlug pSlot = pElement.child(attrs.slot);
 		MPlug pType = pElement.child(attrs.type);
-		MPlug pMatrix = pElement.child(attrs.matrix);
-		MPlug pRest = pElement.child(attrs.rest);
 		MPlug pLabel = pElement.child(attrs.label);
 		MPlug pWeight = pElement.child(attrs.weight);
 
 		dagMod.newPlugValueInt(pSlot, static_cast<int>(slot));
 		dagMod.newPlugValueShort(pType, static_cast<short>(args.type));
-		status = dagMod.connect(RigConstraintNode::getDriverMatrixPlug(driver), pMatrix);
+		status = connectDriver(oModule, driver, pElement, attrs, dagMod);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
-		DagUtils::setMatrixPlug(pRest, driver.mRestWorld, dagMod);
 		dagMod.newPlugValueString(pLabel, MString(driver.label.c_str()));
 
 		if (!channelNames.empty())
@@ -448,9 +499,8 @@ MStatus SlotOverrideScene::addDriver(const MObject& oControl, const ConstraintDr
 		MGlobal::displayError(fnControl.name() + " has no drivers. Make them with createRigConstraint.");
 		return MStatus::kFailure;
 	}
-	if (driver.oModule == oModule)
+	if (refusesOwnModuleDriver(driver, oModule, slot))
 	{
-		MGlobal::displayError(MString("A module cannot drive its own control: ") + driver.label.c_str());
 		return MStatus::kFailure;
 	}
 	if (!(driver.weight >= 0.0 && driver.weight <= 1.0))
@@ -458,7 +508,7 @@ MStatus SlotOverrideScene::addDriver(const MObject& oControl, const ConstraintDr
 		MGlobal::displayError(MString("The weight of driver ") + driver.label.c_str() + " must be between 0 and 1.");
 		return MStatus::kFailure;
 	}
-	if (downstreamOfModule(oModule).contains(RigConstraintNode::getDriverMatrixPlug(driver)))
+	if (driver.oModule != oModule && downstreamOfModule(oModule).contains(RigConstraintNode::getDriverMatrixPlug(driver)))
 	{
 		MGlobal::displayError(MString("Drivers of ") + fnControl.name() + ": driver " + driver.label.c_str()
 			+ " already depends on this control's module, so driving it would make a dependency cycle.");
@@ -509,15 +559,12 @@ MStatus SlotOverrideScene::addDriver(const MObject& oControl, const ConstraintDr
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	MPlug pNewSlot = pNew.child(attrs.slot);
 	MPlug pNewType = pNew.child(attrs.type);
-	MPlug pNewMatrix = pNew.child(attrs.matrix);
-	MPlug pNewRest = pNew.child(attrs.rest);
 	MPlug pNewLabel = pNew.child(attrs.label);
 	MPlug pNewWeight = pNew.child(attrs.weight);
 	dagMod.newPlugValueInt(pNewSlot, static_cast<int>(slot));
 	dagMod.newPlugValueShort(pNewType, type);
-	status = dagMod.connect(RigConstraintNode::getDriverMatrixPlug(driver), pNewMatrix);
+	status = connectDriver(oModule, driver, pNew, attrs, dagMod);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
-	DagUtils::setMatrixPlug(pNewRest, driver.mRestWorld, dagMod);
 	dagMod.newPlugValueString(pNewLabel, MString(driver.label.c_str()));
 
 	const MPlug pNewChannel = fnControl.findPlug(channelNames.back().c_str(), false, &status);
@@ -670,7 +717,8 @@ bool SlotOverrideScene::getReport(const MObject& oControl, ConstraintReport& out
 		ConstraintReportDriver driver;
 		driver.label = pElement.child(attrs.label).asString().asChar();
 		driver.weight = pElement.child(attrs.weight).asDouble();
-		const MPlug pSource = pElement.child(attrs.matrix).source();
+		const int internal = pElement.child(attrs.internal).asInt();
+		const MPlug pSource = internal >= 0 ? internalCatalogPlug(oModule, RigAttr::DriverWorld, internal) : pElement.child(attrs.matrix).source();
 		if (!pSource.isNull())
 		{
 			driver.source = RigModuleNodeBase::describeDriverSource(pSource);
