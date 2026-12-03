@@ -159,6 +159,55 @@ class OrientConstraintExamples(RigTestCase):
         self.assertAlmostEqual(math.degrees(2.0 * math.acos(min(1.0, abs(turned.w)))), 45.0, delta=0.1)
 
 
+class ConstraintDriverDocExamples(RigTestCase):
+    """The docs/commands.md examples under setRigConstraintWeights, addRigConstraintDriver, removeRigConstraintDriver and
+    getRigConstraintCandidates, and the targetControl row of docs/templates.md, on the quick start rig."""
+
+    def setUp(self):
+        super().setUp()
+        self.build(readme_quick_start_template(), self.make_skeleton("readme_quick_start"), asset=DOC_ASSET, namespace=None)
+        self.con = cmds.createRigConstraint(ARM_CTRL, driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"])
+
+    def weights(self):
+        return json.loads(cmds.getRigControlSpace(ARM_CTRL))["weights"]
+
+    def test_set_rig_constraint_weights_examples(self):
+        cmds.setRigConstraintWeights("hero_body:arm_00_L_CON", weight=[0.5, 0.5])
+        self.assertEqual(self.weights(), [0.5, 0.5])
+        cmds.setRigConstraintWeights("hero_body:arm_00_L_CON", weight=[1.0, 0.0])
+        self.assertEqual(self.weights(), [1.0, 0.0])
+
+    def test_add_and_remove_driver_examples(self):
+        node = cmds.addRigConstraintDriver(ARM_CTRL, driver="spine_00_M_MOD.index_0", label="Hips", weight=0.0)
+        self.assertEqual(node.lstrip(":"), "hero_body:arm_00_L_CON")
+        self.assertEqual(json.loads(cmds.getRigControlSpace(ARM_CTRL))["labels"], ["World", "Chest", "Hips"])
+        self.assertEqual(self.weights(), [1.0, 0.0, 0.0])
+        cmds.removeRigConstraintDriver(ARM_CTRL)
+        self.assertEqual(json.loads(cmds.getRigControlSpace(ARM_CTRL))["labels"], ["World", "Chest"])
+
+    def test_candidates_example_lists_sockets_then_catalog_entries(self):
+        ids = [c["id"] for c in json.loads(cmds.getRigConstraintCandidates(ARM_CTRL))["candidates"]]
+        self.assertIn("layout_00_M_MOD.end", ids)
+        self.assertIn("spine_00_M_MOD.end", ids)
+        self.assertIn("spine_00_M_MOD.spine1_00_M", ids)
+        self.assertLess(ids.index("spine_00_M_MOD.end"), ids.index("spine_00_M_MOD.spine1_00_M"))
+
+
+class TargetControlDocExample(RigTestCase):
+    """The targetControl row of docs/templates.md, on the quick start rig."""
+
+    def test_target_control_row_gives_a_control_with_no_child_plug_a_driver(self):
+        template = readme_quick_start_template()
+        template["constraints"] = [{"name": "spine2Space_00_M_CON", "targetControl": ["Center", "spine2"],
+                                    "drivers": [{"driver": "layout_00_M_MOD.end", "label": "World"},
+                                                {"driver": "spine_00_M_MOD.spine1_00_M", "label": "Spine1"}]}]
+        self.build(template, self.make_skeleton("readme_quick_start"), asset=DOC_ASSET, namespace=None)
+        spine2 = rig_name("spine2_00_M_CTRL", DOC_NAMESPACE)
+        space = json.loads(cmds.getRigControlSpace(spine2))
+        self.assertEqual(space["labels"], ["World", "Spine1"])
+        self.assertEqual(space["weights"], [1.0, 0.0])
+
+
 CONTROLS_DOC = os.path.join(config.REPO_DIR, "docs", "controls.md")
 
 
