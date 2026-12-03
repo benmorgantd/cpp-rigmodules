@@ -43,6 +43,23 @@ constraint space. `cmds.setRigControlSpace` no longer switches a constraint, and
 - Add driver (menu of candidates), and remove last (disabled with one driver).
 - A create tool: select a control and its drivers, pick the type, optionally set weights.
 
+### Two defects found in a GUI session (2026-12-02)
+
+Both are in the view, found by the author testing solomon in Maya. Both were then applied in mayadev (uncommitted there, 2026-12-02): every Space reload goes through one zero-delay timer (`queue_reload_space`), the sections sit in a `QScrollArea`, and the add menu no longer reads `candidate.kind`. The view tests gained a release test and a scroll test.
+
+1. **Crash when a driver slider is released** (twice, on the upper arm's "space" sliders; setting the same weights in the channel box does not
+   crash). The Maya crash dump is an access violation inside `Qt6Widgets.dll`, with the `RigModules.mll` plugin loaded but not at the crash
+   address, so the plugin is not the crash site. Probable cause, read from the code and not reproduced: `_on_weights_changed`
+   (`maya_ui/rigpanel.py` 269-272) runs from the slider's `sliderReleased` signal and calls `reload_space()`, which deletes and rebuilds
+   every slider while that signal is still being delivered. The fix is to leave the signal before rebuilding: queue the reload
+   (`QTimer.singleShot(0, self.reload_space)`) and take the old widgets out with `deleteLater()`. Any other `reload_*` call made from a
+   widget's own signal needs the same. A stack from the dump (WinDbg) would confirm it. A GUI check belongs in the tests: release a
+   slider on a three-driver space and expect no crash and the new weights.
+2. **The panel is squeezed when the dock is short.** The five collapsible sections sit in one `QVBoxLayout` (`rigpanel.py` 61-70) with no scroll
+   area, so Qt shrinks the children to their minimum heights and clips the overflow. Wrap the sections in a `QScrollArea` with
+   `setWidgetResizable(True)` (the pattern in `tool_registry_editor.py` 156-157), keep the stretch inside the scrolled widget, and give the dock a
+   minimum height.
+
 ## Tests (mayadev)
 
 Core view test: the stub records `set_weights` and `add_driver`. Asset test: switch by weight, blend, key, add, remove, and a slot

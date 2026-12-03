@@ -346,7 +346,7 @@ namespace
 			// That entry's motion is not the joint's, so it reads as no motion and the solve warns.
 			const bool isLimbFkEntry = MFnAttribute(pSource.attribute()).name() == RigAttr::DriverWorld
 				&& pSource.logicalIndex() < TwoBoneIkSlot::LimbCount
-				&& MFnDependencyNode(pSource.node()).hasAttribute(RigAttr::IkFkBlend);
+				&& MFnDependencyNode(pSource.node()).hasAttribute(RigAttr::HandleSocketMatrix);   // the TwoBoneIk's alone: the ReverseFoot has an ikFkBlend too
 			if (isLimbFkEntry || isPlainRibbonEndEntry(pSource))
 			{
 				return ref;

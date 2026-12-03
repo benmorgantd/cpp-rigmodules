@@ -1128,3 +1128,74 @@ class TwoBoneIkInverse(SolveTestCase):
         cmds.animateRigFromJointClip(rig_root(), jointClip=clip)
         for frame, x in zip((1, 2, 3), (-1.0, 0.0, 1.0)):
             self.assertAlmostEqual(cmds.getAttr(rig_name(HANDLE + ".translateX"), time=frame), x, places=3)
+
+
+class ModuleEntryDrivers(SolveTestCase):
+    """A control of one module that follows a catalog entry of another (`module.name`). The inverse reads an entry as the socket
+    of the same index, so it follows the entry and says nothing, except where the entry is a control's world that the joints do not
+    carry: a TwoBoneIk's FK control (hidden in IK) and the end entries of a plain Ribbon (derived) read as no motion, and the solve
+    warns."""
+
+    WARNING = "has a control as a driver"
+    ARM_FK_BLEND_ZERO = {"Left": {"armSettings": {"ikFkBlend": 0}}}
+
+    def build_arm(self):
+        self.build_standard("ribbon_arm_swing", "ribbon_arm")
+        cmds.setAttr(rig_name("armSettings_00_L_CTRL.ikFkBlend"), 0)
+        root = rig_root()
+        ribbon = rigmodules.query.get_rig_controls(root, module_type="Ribbon")
+        fore = [c.node for c in ribbon if c.module.rpartition(":")[2] == "fore_01_M_MOD"]
+        upper = [c.node for c in ribbon if c.module.rpartition(":")[2] == "upper_01_M_MOD"]
+        self.assertTrue(fore and upper)
+        for control in fore:
+            try:
+                rigmodules.query.get_constraint_candidates(control)
+            except RuntimeError:
+                continue
+            return control, upper[0]   # the first fore control a constraint can be put on, and the upper Ribbon's first control
+        self.fail("the fore Ribbon has no control on a child plug")
+
+    def warnings_of(self, target, driver, posed):
+        cmds.createRigConstraint(target, driver=[driver])
+        with CapturedWarnings() as warnings:
+            self.round_trip(posed, sidecar=self.write_sidecar(self.ARM_FK_BLEND_ZERO))
+        return warnings
+
+    def test_a_plain_ribbons_end_entry_warns(self):
+        """The upper Ribbon's two ik controls are its first and last entries, the plain ribbon's ends. A tweaker entry is followed."""
+        target, _ = self.build_arm()
+        for entry in ("upIK_00_M", "upIK_01_M"):
+            with self.subTest(entry=entry):
+                cmds.undoInfo(openChunk=True)
+                warnings = self.warnings_of(target, "upper_01_M_MOD." + entry, {"upperArm_00_L_CTRL.rotateZ": 20})
+                cmds.undoInfo(closeChunk=True)
+                cmds.undo()
+                self.assertTrue(warnings.contain(self.WARNING), warnings.messages)
+
+    def test_a_plain_ribbons_tweaker_entry_does_not_warn(self):
+        target, _ = self.build_arm()
+        warnings = self.warnings_of(target, "upper_01_M_MOD.up3_00_M", {"upperArm_00_L_CTRL.rotateZ": 20})
+        self.assertFalse(warnings.contain(self.WARNING), warnings.messages)
+
+    def test_a_limb_fk_entry_warns(self):
+        target, _ = self.build_arm()
+        warnings = self.warnings_of(target, "arm_01_L_MOD.lowerArm_00_L", {"upperArm_00_L_CTRL.rotateZ": 20})
+        self.assertTrue(warnings.contain(self.WARNING), warnings.messages)
+
+    def test_the_ik_handle_entry_does_not_warn(self):
+        target, _ = self.build_arm()
+        warnings = self.warnings_of(target, "arm_01_L_MOD.armIK_00_L", {"upperArm_00_L_CTRL.rotateZ": 20})
+        self.assertFalse(warnings.contain(self.WARNING), warnings.messages)
+
+    def test_the_feet_toe_fk_entry_is_followed_and_does_not_warn(self):
+        """The foot's one entry is the toe FK control, read as the toeFk socket (and not socket 0, the ankle)."""
+        self.build_standard("reverse_foot", "reverse_foot", markers="reverse_foot")
+        cmds.setAttr(rig_name("armSettings_00_L_CTRL.ikFkBlend"), 0)
+        cmds.createRigConstraint(rig_name("dummy_00_L_CTRL"), driver=["foot_00_L_MOD.toeFK_00_L"])
+        with CapturedWarnings() as warnings:
+            rest, posed_joints, _ = self.round_trip({"toeFK_00_L_CTRL.rotateZ": 25}, sidecar=self.write_sidecar(self.ARM_FK_BLEND_ZERO))
+        self.assertFalse(warnings.contain(self.WARNING), warnings.messages)
+        self.assertJointsAt(posed_joints)
+        dummies = [joint for joint in posed_joints if "dummy" in joint]
+        self.assertTrue(dummies)
+        self.assertFalse(posed_joints[dummies[0]].isEquivalent(rest[dummies[0]], 1e-4), "the toe did not move the constrained control")

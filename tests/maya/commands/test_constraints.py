@@ -1142,7 +1142,75 @@ class TwoBoneIkSlotOverride(SolveTestCase):
             self.assertValues(control, posed[control.lstrip(":")])
 
 
-CHILD_CTRL =rig_name("c_00_L_CTRL")
+ARM_IK = rig_name("armIK_00_L_CTRL")
+
+
+class ModuleControlsAsDrivers(RigTestCase):
+    """A TwoBoneIk's and a Ribbon's controls are drivers of other modules' controls (`module.name`, the name without the type suffix).
+    In ribbon_arm_swing the upper Ribbon hangs from the arm's sockets, so the arm cannot take a driver from it, and the fore Ribbon
+    (on the layout, with no constraint of its own) can take both."""
+
+    def setUp(self):
+        super().setUp()
+        self.build_standard("ribbon_arm_swing", "ribbon_arm")
+        cmds.setAttr(rig_name("armSettings_00_L_CTRL.ikFkBlend"), 0)
+        self.root = rigmodules.query.get_rig_info(ARM_UPPER).rig_root
+        self.target = self.first_control_of("fore_01_M_MOD", constrainable=True)
+
+    def first_control_of(self, module, constrainable=False):
+        """The module's first control, or its first one on a child plug (the one a constraint can be put on)."""
+        controls = [c.node for c in rigmodules.query.get_rig_controls(self.root, module_type="Ribbon") if c.module.rpartition(":")[2] == module]
+        self.assertTrue(controls, module)
+        if not constrainable:
+            return controls[0]
+        for control in controls:
+            try:
+                rigmodules.query.get_constraint_candidates(control)
+            except RuntimeError:
+                continue
+            return control
+        self.fail("%s has no control on a child plug" % module)
+
+    def driver_id(self, module, control):
+        """The control as a driver of its module: its name without the namespace and the type suffix."""
+        return "%s.%s" % (module, control.rpartition(":")[2].rpartition("_")[0])
+
+    def assertFollows(self, driver_control, driver_id, move):
+        """The target, constrained to the driver, takes the driver's motion since rest: rest * driver rest^-1 * driver world."""
+        target_rest = world_matrix(self.target)
+        driver_rest = world_matrix(driver_control)
+        cmds.createRigConstraint(self.target, driver=[driver_id])
+        move()
+        expected = target_rest * driver_rest.inverse() * world_matrix(driver_control)
+        self.assertFalse(world_matrix(driver_control).isEquivalent(driver_rest, 1e-4), "the driver did not move")
+        self.assertTrue(world_matrix(self.target).isEquivalent(expected, 1e-4), "%s does not follow %s" % (self.target, driver_id))
+
+    def test_a_limb_fk_control_is_a_driver(self):
+        self.assertFollows(ARM_LOWER, "arm_01_L_MOD.lowerArm_00_L", lambda: cmds.setAttr(ARM_LOWER + ".rotateZ", 30))
+
+    def test_the_ik_handle_is_a_driver(self):
+        self.assertFollows(ARM_IK, "arm_01_L_MOD.armIK_00_L", lambda: cmds.setAttr(ARM_IK + ".translateX", 0.5))
+
+    def test_a_ribbon_control_is_a_driver(self):
+        control = self.first_control_of("upper_01_M_MOD")
+        self.assertFollows(control, self.driver_id("upper_01_M_MOD", control), lambda: cmds.setAttr(control + ".translateY", 0.5))
+
+    def test_every_limb_control_and_ribbon_control_is_a_candidate_of_the_other_ribbon(self):
+        ids = [c.id for c in rigmodules.query.get_constraint_candidates(self.target)]
+        for entry in ("upperArm_00_L", "lowerArm_00_L", "hand_00_L", "armIK_00_L", "armPole_00_L", "armSettings_00_L"):
+            self.assertIn("arm_01_L_MOD." + entry, ids)
+        for control in rigmodules.query.get_rig_controls(self.root, module_type="Ribbon"):
+            if control.module.rpartition(":")[2] == "upper_01_M_MOD":
+                self.assertIn(self.driver_id("upper_01_M_MOD", control.node), ids)
+
+    def test_the_arm_may_not_follow_the_ribbon_that_hangs_from_it(self):
+        control = self.first_control_of("upper_01_M_MOD")
+        driver = self.driver_id("upper_01_M_MOD", control)
+        self.assertNotIn(driver, [c.id for c in rigmodules.query.get_constraint_candidates(ARM_IK)])
+        self.assertMayaError(lambda: cmds.createRigConstraint(ARM_IK, driver=[driver]), "dependency cycle")
+
+
+CHILD_CTRL = rig_name("c_00_L_CTRL")
 CHILD_JNT = rig_name("c_00_M_JNT")
 A_CTRL = rig_name("a_00_M_CTRL")
 A_DRIVER = "fkchain_01_M_MOD.a_00_M"   # the same control, as a driver
