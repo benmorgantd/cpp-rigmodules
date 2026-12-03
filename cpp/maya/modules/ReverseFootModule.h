@@ -133,6 +133,7 @@ private:
 		MMatrix mHandleDelta;   // the ik plug's motion since rest
 		MMatrix mToe;
 		MMatrix mToeFkWorld;    // the toe FK control's world, whatever the blend (the toeFk socket)
+		MMatrix mToeFkRest;     // the toe FK control's rest world
 
 		std::span<const FootSolve::Pivot> chain() const
 		{

@@ -352,6 +352,11 @@ namespace
 			}
 			ref.module = it->second;
 			ref.socket = pSource.logicalIndex();
+			// A foot's one entry is its toe FK control, which is the toeFk socket and not socket 0 (the ankle).
+			if (MFnAttribute(pSource.attribute()).name() == RigAttr::DriverWorld && MFnDependencyNode(pSource.node()).hasAttribute(RigAttr::AnkleRestWorld))
+			{
+				ref.socket = ReverseFootSlot::ToeFkSocket;
+			}
 		}
 		return ref;
 	}

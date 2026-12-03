@@ -640,6 +640,8 @@ namespace ReverseFootSlot
 	// The toe FK control's socket, after the pivots' whole range so a foot with fewer pivots leaves a gap rather than moving it.
 	inline constexpr unsigned int ToeFkSocket{ FirstPivotSocket + PivotCap };
 	inline constexpr unsigned int SocketCount{ ToeFkSocket + 1 };
+	// The driver catalog's one entry, the toe FK control. Its world is the toeFk socket's, not the socket of the same index (the ankle).
+	inline constexpr unsigned int ToeFkEntry{ 0 };
 }
 
 // JSON keys in a rig template. Public API: every saved template depends on them.

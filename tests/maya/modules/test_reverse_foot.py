@@ -119,6 +119,40 @@ class ReverseFootPoses(RigTestCase):
 add_pose_cases(ReverseFootPoses, "reverse_foot")
 
 
+class ReverseFootDriverCatalog(RigTestCase):
+    """The driver catalog (design/driver-catalog.md): one entry, the toe FK control. The toe and toe tip joints stay sockets only."""
+
+    def _build(self):
+        self.build_standard("reverse_foot", "reverse_foot", markers="reverse_foot")
+
+    def _matrix(self, attribute):
+        return cmds.getAttr("{}.{}".format(rig_name(FOOT_MODULE), attribute))
+
+    def assertMatricesClose(self, actual, expected, places=4):
+        self.assertEqual(len(actual), 16)
+        for a, e in zip(actual, expected):
+            self.assertAlmostEqual(a, e, places=places)
+
+    def test_the_one_entry_is_named_for_the_toe_fk_control(self):
+        self._build()
+        module = rig_name(FOOT_MODULE)
+        self.assertEqual(cmds.getAttr(module + ".driverName", size=True), 1)
+        self.assertEqual(cmds.getAttr(module + ".driverName[0]"), "toeFK_00_L")
+
+    def test_the_entry_is_the_toe_fk_controls_world_at_every_blend(self):
+        self._build()
+        cmds.setAttr(rig_name(TOE_FK) + ".rotateZ", 25)
+        self.assertMatricesClose(self._matrix("driverWorld[0]"), world_matrix(TOE_FK))
+        cmds.setAttr(rig_name(HANDLE + ".footRoll"), 20)
+        self.assertMatricesClose(self._matrix("driverWorld[0]"), world_matrix(TOE_FK))
+
+    def test_the_entrys_rest_is_the_toe_fk_controls_rest_world(self):
+        self._build()
+        rest = world_matrix(TOE_FK)
+        cmds.setAttr(rig_name(TOE_FK) + ".rotateZ", 25)
+        self.assertMatricesClose(self._matrix("driverRest[0]"), rest)
+
+
 class ReverseFootBehaviour(RigTestCase):
 
     def _build(self):

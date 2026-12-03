@@ -260,6 +260,8 @@ MStatus ReverseFootModuleNode::initialize()
 	{
 		attributeAffects(oInput, aJointOPM);
 		attributeAffects(oInput, aOutputSocketMatrix);
+		attributeAffects(oInput, aDriverWorld);
+		attributeAffects(oInput, aDriverRest);
 		// The match reads what the toe does.
 		attributeAffects(oInput, aFkMatchLocal);
 		attributeAffects(oInput, aIkMatchToeTap);
@@ -280,7 +282,7 @@ MStatus ReverseFootModuleNode::compute(const MPlug& plug, MDataBlock& data)
 	{
 		return computeAnkle(plug, data);
 	}
-	if (oOutputAttr == aJointOPM || oOutputAttr == aOutputSocketMatrix)
+	if (oOutputAttr == aJointOPM || oOutputAttr == aOutputSocketMatrix || isDriverCatalogOutput(oOutputAttr))
 	{
 		return computeToe(plug, data);
 	}
@@ -485,6 +487,7 @@ MStatus ReverseFootModuleNode::solveToe(MDataBlock& data, ToeSolve& outSolve, bo
 	// FK, then the blend.
 	const MMatrix mFkToe = solveControlStep(mToeFkLocal, mToeRest, outSolve.mAnkleDelta).mWorld;
 	outSolve.mToeFkWorld = mFkToe;
+	outSolve.mToeFkRest = mToeFkRest;
 	const double blend = std::clamp(data.inputValue(aIkFkBlend).asDouble(), 0.0, 1.0);
 	outSolve.mToe = MathUtils::blendMatrices(mFkToe, mIkToe, blend);
 	outIsBuilt = true;
@@ -527,8 +530,17 @@ MStatus ReverseFootModuleNode::computeToe(const MPlug& plug, MDataBlock& data)
 		const MMatrix mPivot = MathUtils::translationMatrix(pivots[i].position) * MathUtils::toMMatrix(FootSolve::foldChain(chain, i + 1, frame, channels)) * mHandleDelta;
 		writeOutputMatrix(hSocket, ReverseFootSlot::FirstPivotSocket + static_cast<unsigned int>(i), mPivot);
 	}
+	// The catalog's one entry is the toe FK control (the same world as its socket).
+	MArrayDataHandle hDriverWorld = data.outputArrayValue(aDriverWorld, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	MArrayDataHandle hDriverRest = data.outputArrayValue(aDriverRest, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	writeOutputMatrix(hDriverWorld, ReverseFootSlot::ToeFkEntry, solve.mToeFkWorld);
+	writeOutputMatrix(hDriverRest, ReverseFootSlot::ToeFkEntry, solve.mToeFkRest);
 	commitOutput(data, plug.node(), aJointOPM, hJointOPM);
 	commitOutput(data, plug.node(), aOutputSocketMatrix, hSocket);
+	commitOutput(data, plug.node(), aDriverWorld, hDriverWorld);
+	commitOutput(data, plug.node(), aDriverRest, hDriverRest);
 	data.setClean(plug);
 	return MStatus::kSuccess;
 }
@@ -840,6 +852,11 @@ RigModuleBuildResult ReverseFootModuleNode::createModule(
 	}
 	// The toe FK control carries its transform, so a child plug can name it as its DAG parent.
 	addSocket(PlugAndSocketNames::ToeFk, ReverseFootSlot::ToeFkSocket, plan.mToeJointRests[0], oToeFk);
+	// The one catalog entry: the toe FK control, whose world is the toeFk socket's. The toe and toe tip joints stay sockets only.
+	std::string driverName;
+	status = DagPlugAndSocketUtils::setDriverName(oModule, ReverseFootSlot::ToeFkEntry, MString(plan.toeFkUsage.c_str()), getFullSideName(side), driverName, dagMod);
+	CHECK_MSTATUS_AND_RETURN(status, result);
+	result.catalog[driverName] = result.parentSockets[PlugAndSocketNames::ToeFk];
 	result.childPlugs[PlugAndSocketNames::Ik] = RigModuleChildPlugInfo{ MObject::kNullObj, ReverseFootSlot::IkPlug };
 	DagPlugAndSocketUtils::setChildPlugName(oModule, ReverseFootSlot::IkPlug, PlugAndSocketNames::Ik, dagMod);
 	result.childPlugs[PlugAndSocketNames::Ankle] = RigModuleChildPlugInfo{ oToeFk, ReverseFootSlot::AnklePlug };
@@ -1034,6 +1051,7 @@ bool ReverseFootModuleNode::planFromJson(const nlohmann::json& args, PlanContext
 
 	outPlan.moduleInterface = makeInterface(plan.chain);
 	outPlan.moduleInterface.controls.push_back(plan.toeFkMarkup);
+	outPlan.moduleInterface.drivers.push_back(DagPlugAndSocketUtils::driverNameFor(MString(plan.toeFkUsage.c_str()), ctx.moduleData.side));
 	// The foot follows the blend of the module it hangs from, which validateBlendDrivers checks.
 	outPlan.moduleInterface.blendDriver = plan.ikFkDriver;
 	// The Limb must take the foot's ankle as its ikTarget, or the channels move nothing (the author's solomon build did exactly that).
