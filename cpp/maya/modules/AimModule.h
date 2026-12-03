@@ -78,6 +78,7 @@ private:
 	{
 		MMatrix mControlOPM[AimPart::Count];   // Control rest carried by parent motion (no local)
 		MMatrix mPartWorld[AimPart::Count];    // Control world. Aim slot holds the solved joint world.
+		MMatrix mPartRestWorld[AimPart::Count];
 	};
 
 	static MStatus solveAim(MDataBlock& data, AimSolveResult& outResult);

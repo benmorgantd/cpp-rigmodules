@@ -106,6 +106,7 @@ MStatus AimModuleNode::initialize()
 	declareStandardAffects();
 	attributeAffects(aAimRestOffset, aJointOPM);
 	attributeAffects(aAimRestOffset, aOutputSocketMatrix);
+	attributeAffects(aAimRestOffset, aDriverWorld);
 
 	return MStatus::kSuccess;
 }
@@ -132,6 +133,7 @@ MStatus AimModuleNode::solveAim(MDataBlock& data, AimSolveResult& outResult)
 
 		outResult.mControlOPM[i] = step.mOPM;
 		outResult.mPartWorld[i] = step.mWorld;
+		outResult.mPartRestWorld[i] = mControlRestWorld;
 	}
 
 	// 2. Aim solve (+X toward target, +Z toward up) from the three world positions.
@@ -146,7 +148,7 @@ MStatus AimModuleNode::solveAim(MDataBlock& data, AimSolveResult& outResult)
 MStatus AimModuleNode::compute(const MPlug& plug, MDataBlock& data)
 {
 	const MObject oOutputAttr = plug.attribute();
-	if (oOutputAttr != aControlOPM && oOutputAttr != aJointOPM && oOutputAttr != aOutputSocketMatrix)
+	if (oOutputAttr != aControlOPM && oOutputAttr != aJointOPM && oOutputAttr != aOutputSocketMatrix && !isDriverCatalogOutput(oOutputAttr))
 	{
 		return MStatus::kUnknownParameter;
 	}
@@ -161,6 +163,8 @@ MStatus AimModuleNode::compute(const MPlug& plug, MDataBlock& data)
 	for (unsigned int i = 0; i < AimPart::Count; ++i)
 	{
 		writeSolvedSlot(outputs, i, solve.mControlOPM[i], solve.mPartWorld[i]);   // controlOPM[0]: there is no aim control, so it is skipped
+		// Entry i is part i: the aim joint (solved, no control), then the target and up controls.
+		writeDriverEntry(outputs, i, solve.mPartWorld[i], solve.mPartRestWorld[i]);
 	}
 	commitSolvedOutputs(data, plug, aJointOPM, outputs);
 	return MStatus::kSuccess;
@@ -271,6 +275,11 @@ RigModuleBuildResult AimModuleNode::createModule(
 
 		DagPlugAndSocketUtils::setParentSocketNames(oAimModule, i, { partName }, dagMod);
 		DagPlugAndSocketUtils::setChildPlugName(oAimModule, i, partName, dagMod);
+
+		// Entry i of the driver catalog is part i, named from its joint (the aim joint has no control to stand for it).
+		std::string driverName;
+		DagPlugAndSocketUtils::setDriverName(oAimModule, i, fnJoint.name(), getFullSideName(side), driverName, dagMod);
+		result.catalog[driverName] = socketInfo;
 	}
 
 	// 3. Orientation offset so the aim joint keeps its original rest orientation (bind pose safe).
@@ -334,6 +343,10 @@ bool AimModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ctx, M
 
 	outPlan.moduleInterface = makeAimInterface();
 	outPlan.moduleInterface.controls = { parts[AimPart::Target].controlMarkup, parts[AimPart::Up].controlMarkup };
+	for (const AimPartInput& part : parts)
+	{
+		outPlan.moduleInterface.drivers.push_back(DagPlugAndSocketUtils::driverNameFor(MFnDependencyNode(part.oJoint).name(), ctx.moduleData.side));
+	}
 
 	const MString moduleName = ctx.moduleData.name.c_str();
 	const Side side = getSideFromString(ctx.moduleData.side);
