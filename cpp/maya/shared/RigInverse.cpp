@@ -312,8 +312,16 @@ namespace
 		const auto it = moduleByKey.find(nodeKey(pSource.node()));
 		if (it != moduleByKey.end())
 		{
-			// A catalog entry (driverWorld[i]) is read as socket i: on every module that publishes a catalog so far, entry i is slot i's
-			// world, which is socket i. A module whose entries are not its slots must say so here before it publishes one.
+			// A catalog entry (driverWorld[i]) is read as socket i: entry i is slot i's control world, which is socket i's world on every
+			// module but the TwoBoneIk's limb slots, where the socket is the blended joint and the entry is the FK control (hidden in IK).
+			// That entry's motion is not the joint's, so it reads as no motion and the solve warns.
+			const bool isLimbFkEntry = MFnAttribute(pSource.attribute()).name() == RigAttr::DriverWorld
+				&& pSource.logicalIndex() < TwoBoneIkSlot::LimbCount
+				&& MFnDependencyNode(pSource.node()).hasAttribute(RigAttr::IkFkBlend);
+			if (isLimbFkEntry)
+			{
+				return ref;
+			}
 			ref.module = it->second;
 			ref.socket = pSource.logicalIndex();
 		}

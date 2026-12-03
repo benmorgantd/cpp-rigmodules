@@ -212,14 +212,16 @@ namespace Part
 			TwoBoneIkNode::aRestBendNormal, TwoBoneIkNode::aRestPlaneAngle, TwoBoneIkNode::aLimbLengths, TwoBoneIkNode::aIkTargetConnected, TwoBoneIkNode::aIkTargetMatrix, TwoBoneIkNode::aIkTargetRestMatrix })
 		{
 			MPxNode::attributeAffects(oInput, TwoBoneIkNode::aJointOPM);
-			MPxNode::attributeAffects(oInput, TwoBoneIkNode::aOutputSocketMatrix);
-		}
+			MPxNode::attributeAffects(oInput, TwoBoneIkNode::aOutputSocketMatrix);		}
 		// The handle's sockets follow the controls and the plugs they hang from, and nothing the target moves.
 		for (const MObject& oInput : { TwoBoneIkNode::aControlMatrix, TwoBoneIkNode::aControlRestWorld, TwoBoneIkNode::aChildPlugParentMatrix, TwoBoneIkNode::aChildPlugParentRestMatrix, TwoBoneIkNode::aPoleSpace })
 		{
 			MPxNode::attributeAffects(oInput, TwoBoneIkNode::aHandleSocketMatrix);
 		}
 		MPxNode::attributeAffects(TwoBoneIkNode::aPoleSpace, TwoBoneIkNode::aControlOPM);
+			// The catalog holds the controls' own worlds, which no setting but the pole's space changes (the pole follows the handle in Ik space).
+			MPxNode::attributeAffects(TwoBoneIkNode::aPoleSpace, TwoBoneIkNode::aDriverWorld);
+			MPxNode::attributeAffects(TwoBoneIkNode::aPoleSpace, TwoBoneIkNode::aDriverRest);
 		MPxNode::attributeAffects(TwoBoneIkNode::aIkFkBlend, TwoBoneIkNode::aFkVisible);
 		MPxNode::attributeAffects(TwoBoneIkNode::aIkFkBlend, TwoBoneIkNode::aIkVisible);
 	}
@@ -514,6 +516,10 @@ namespace Part
 				result.parentSockets[socketName] = socketInfo;
 			}
 			DagPlugAndSocketUtils::setParentSocketNames(oModule, slot, socketNames, dagMod);
+			// Entry `slot` of the driver catalog is this control, whether FK or derived.
+			std::string driverName;
+			DagPlugAndSocketUtils::setDriverName(oModule, slot, controlBaseName, getFullSideName(side), driverName, dagMod);
+			result.catalog[driverName] = socketInfo;
 
 			if (const char* plugName = TwoBoneIkSolve::childPlugNameAt(slot))
 			{
@@ -687,7 +693,7 @@ MStatus TwoBoneIkNode::compute(const MPlug& plug, MDataBlock& data)
 		return Part::computeHandleSockets(plug, data);
 	}
 
-	if (oOutputAttr != aControlOPM && oOutputAttr != aJointOPM && oOutputAttr != aOutputSocketMatrix)
+	if (oOutputAttr != aControlOPM && oOutputAttr != aJointOPM && oOutputAttr != aOutputSocketMatrix && !isDriverCatalogOutput(oOutputAttr))
 	{
 		return MStatus::kUnknownParameter;
 	}
@@ -704,6 +710,7 @@ MStatus TwoBoneIkNode::compute(const MPlug& plug, MDataBlock& data)
 	for (unsigned int slot = 0; slot < TwoBoneIkSlot::Count; ++slot)
 	{
 		writeSolvedSlot(outputs, slot, result.mControlOPM[slot], result.mJointWorld[slot]);
+		writeDriverEntry(outputs, slot, result.mControlWorld[slot], eval.mRest[slot]);
 	}
 	commitSolvedOutputs(data, plug, aJointOPM, outputs);
 	return MStatus::kSuccess;
@@ -998,6 +1005,9 @@ bool TwoBoneIkNode::planFromJson(const nlohmann::json& args, PlanContext& ctx, M
 	for (const TwoBoneIkSlotInput& slot : slots)
 	{
 		outPlan.moduleInterface.controls.push_back(slot.controlMarkup);
+		// The same source createSlots names the control from: the joint, or the usage of a derived control.
+		const MString source = slot.oJoint.isNull() ? MString(slot.baseName.c_str()) : MFnDependencyNode(slot.oJoint).name();
+		outPlan.moduleInterface.drivers.push_back(DagPlugAndSocketUtils::driverNameFor(source, ctx.moduleData.side));
 	}
 
 	const MString moduleName = ctx.moduleData.name.c_str();

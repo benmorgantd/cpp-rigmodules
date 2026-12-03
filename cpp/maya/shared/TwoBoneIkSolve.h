@@ -137,6 +137,7 @@ struct TwoBoneIkSolveResult
 {
 	MMatrix mControlOPM[TwoBoneIkSlot::Count];   // Control rest carried by parent motion (no local)
 	MMatrix mJointWorld[TwoBoneIkSlot::Count];   // Slots 0 to 2 are the blended limb joints, the rest are the controls' worlds
+	MMatrix mControlWorld[TwoBoneIkSlot::Count]; // Every control's own world: the FK controls' (not the blended joints'), then the same as mJointWorld
 };
 
 // What one evaluation reads, as plain values: compute() fills it from plugs and the inverse from its input.

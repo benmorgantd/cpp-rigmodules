@@ -123,6 +123,7 @@ void TwoBoneIkSolve::evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& o
 		const ControlSolveStep step = RigModuleNodeBase::solveControlStep(eval.mLocal[slot], eval.mRest[slot], mParentDelta);
 		outResult.mControlOPM[slot] = step.mOPM;
 		mFkWorld[slot] = step.mWorld;
+		outResult.mControlWorld[slot] = step.mWorld;
 		if (slot + 1 < TwoBoneIkSlot::LimbCount)
 		{
 			mParentDelta = MathUtils::computeDeltaFromRest(eval.mRest[slot], step.mWorld);
@@ -143,6 +144,9 @@ void TwoBoneIkSolve::evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& o
 	outResult.mJointWorld[TwoBoneIkSlot::Ik] = ikStep.mWorld;
 	outResult.mJointWorld[TwoBoneIkSlot::Pole] = poleStep.mWorld;
 	outResult.mJointWorld[TwoBoneIkSlot::Settings] = settingsStep.mWorld;
+	outResult.mControlWorld[TwoBoneIkSlot::Ik] = ikStep.mWorld;
+	outResult.mControlWorld[TwoBoneIkSlot::Pole] = poleStep.mWorld;
+	outResult.mControlWorld[TwoBoneIkSlot::Settings] = settingsStep.mWorld;
 
 	// 3. The limb joints: FK at blend 0 and IK at blend 1 exactly, the solve skipped at 0, a blend between.
 	if (eval.blend <= 0.0)

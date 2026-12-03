@@ -45,6 +45,45 @@ class TwoBoneIkContract(ModuleContract, RigTestCase):
         return [c for c in rigmodules.query.get_rig_controls(root) if cmds.nodeType(c.module) == self.MODULE_TYPE]
 
 
+class TwoBoneIkDriverCatalog(RigTestCase):
+    """The driver catalog (design/driver-catalog.md): entry i is control i, FK or derived, with its own world and rest.
+    At blend 1 the FK controls are hidden and the limb joints follow the handle, so an FK entry is the control's world, not its joint's."""
+
+    MODULE = "arm_01_L_MOD"
+
+    def _plug(self, name, index):
+        return "{}.{}[{}]".format(rig_name(self.MODULE), name, index)
+
+    def assertMatricesClose(self, actual, expected, places=5):
+        self.assertEqual(len(actual), 16)
+        for a, e in zip(actual, expected):
+            self.assertAlmostEqual(a, e, places=places)
+
+    def test_an_entry_is_named_for_each_control(self):
+        self.build_standard("twoboneik_basic", "twoboneik_basic")
+        module = rig_name(self.MODULE)
+        count = cmds.getAttr(module + ".driverName", size=True)
+        names = [cmds.getAttr("{}.driverName[{}]".format(module, i)) for i in range(count)]
+        self.assertEqual(names, [c[:-len("_CTRL")] for c in ALL_CONTROLS])
+
+    def test_an_entrys_world_is_its_controls_world(self):
+        self.build_standard("twoboneik_basic", "twoboneik_basic")
+        set_attr(ARM[0], "rotateZ", 25)
+        set_attr(ARM[1], "rotateY", -15)
+        set_attr(HANDLE, "translateX", -2)
+        set_attr(POLE, "translateY", 3)
+        for index, control in enumerate(ALL_CONTROLS):
+            self.assertMatricesClose(cmds.getAttr(self._plug("driverWorld", index)), world_matrix(control))
+
+    def test_an_entrys_rest_is_its_controls_rest_world(self):
+        self.build_standard("twoboneik_basic", "twoboneik_basic")
+        rest = [world_matrix(control) for control in ALL_CONTROLS]
+        set_attr(ARM[0], "rotateZ", 25)
+        set_attr(HANDLE, "translateX", -2)
+        for index, expected in enumerate(rest):
+            self.assertMatricesClose(cmds.getAttr(self._plug("driverRest", index)), expected)
+
+
 class TwoBoneIkPoses(RigTestCase):
     pass
 
