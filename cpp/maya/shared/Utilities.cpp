@@ -442,6 +442,16 @@ MString DagUtils::getAbsoluteName(const MString& namespaceName, const MString& s
 	return MString(":") + namespaceName + ":" + shortName;
 }
 
+MString DagUtils::toAbsoluteNamespace(const MString& namespaceName)
+{
+	return namespaceName.length() == 0 ? MString(":") : MString(":") + namespaceName;
+}
+
+std::string DagUtils::getShortName(const MObject& oNode)
+{
+	return MNamespace::stripNamespaceFromName(MFnDependencyNode(oNode).name()).asChar();
+}
+
 MString DagUtils::getPartialPathName(const MObject& oDagNode)
 {
 	MDagPath dagPath;
@@ -778,6 +788,17 @@ MStatus CommandUtils::readDoubleList(const MArgDatabase& argData, const char* fl
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		outValues.push_back(flagArgs.asDouble(0));
 	}
+	return MStatus::kSuccess;
+}
+
+MStatus CommandUtils::readNamespace(const MArgDatabase& argData, const char* flag, MString& outNamespace)
+{
+	MString namespaceName = MNamespace::currentNamespace();
+	if (argData.isFlagSet(flag))
+	{
+		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(flag, 0, namespaceName));
+	}
+	outNamespace = StringUtils::trim(namespaceName.asChar(), ':').c_str();
 	return MStatus::kSuccess;
 }
 

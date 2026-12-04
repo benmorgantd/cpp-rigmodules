@@ -1,10 +1,14 @@
 #include "maya/commands/GuideCmds.h"
 #include "core/Constants.h"
+#include "core/GuideBuild.h"
 #include "core/GuideFile.h"
 #include "core/GuideSolve.h"
 #include "core/NamingConvention.h"
 #include "core/RigTemplateValidation.h"
 #include "maya/shared/GuideScene.h"
+#include "maya/shared/JointMarkupScene.h"
+#include "maya/shared/MarkerScene.h"
+#include "maya/shared/SkeletonScene.h"
 
 #include <nlohmann/json.hpp>
 
@@ -43,6 +47,9 @@ namespace
 	constexpr const char* kDisplaySizeFlag{ "-displaySize" };
 	constexpr const char* kFileFlag{ "-file" };
 	constexpr const char* kGuidesFlag{ "-guides" };
+	constexpr const char* kNamespaceFlag{ "-namespace" };
+	constexpr const char* kRemoveUnguidedFlag{ "-removeUnguided" };
+	constexpr const char* kQueryFlag{ "-query" };
 
 	// The environment variable that names the presets folder, put there by RigModules.mod.
 	constexpr const char* kPresetsFolderVariable{ "RIGMODULES_GUIDES" };
@@ -566,6 +573,323 @@ MStatus GetRigGuidesCmd::doIt(const MArgList&)
 	}
 	setResult(result);
 	return MStatus::kSuccess;
+}
+
+// createRigSkeletonFromGuides and createRigMarkersFromGuides ---------------------------------------
+namespace
+{
+	MSyntax newFromGuidesSyntax(bool hasDisplaySize)
+	{
+		MSyntax syntax;
+		syntax.setObjectType(MSyntax::kStringObjects, 0, 1);
+		CHECK_MSTATUS(syntax.addFlag("-ns", kNamespaceFlag, MSyntax::kString));
+		CHECK_MSTATUS(syntax.addFlag("-ru", kRemoveUnguidedFlag, MSyntax::kBoolean));
+		CHECK_MSTATUS(syntax.addFlag("-qy", kQueryFlag, MSyntax::kBoolean));
+		if (hasDisplaySize)
+		{
+			CHECK_MSTATUS(syntax.addFlag("-ds", kDisplaySizeFlag, MSyntax::kDouble));
+		}
+		return syntax;
+	}
+
+	struct FromGuidesRequest
+	{
+		MString namespaceName;
+		bool isQuery = false;
+		bool removeUnguided = false;
+	};
+
+	bool readBoolFlag(const MArgDatabase& argData, const char* flag)
+	{
+		bool value = false;
+		if (argData.isFlagSet(flag))
+		{
+			argData.getFlagArgument(flag, 0, value);
+		}
+		return value;
+	}
+
+	// The flags both commands share, and the optional object, which must be the set's root: the scene has one set.
+	MStatus readFromGuidesRequest(const MArgDatabase& argData, const char* commandName, FromGuidesRequest& outRequest)
+	{
+		MStringArray objects;
+		argData.getObjects(objects);
+		if (objects.length() == 1 && objects[0] != GuideScene::SetRootName)
+		{
+			MGlobal::displayError(MString(commandName) + ": '" + objects[0] + "' is not the guide set's root, " + GuideScene::SetRootName + ".");
+			return MStatus::kInvalidParameter;
+		}
+		CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readNamespace(argData, kNamespaceFlag, outRequest.namespaceName));
+		outRequest.isQuery = readBoolFlag(argData, kQueryFlag);
+		outRequest.removeUnguided = readBoolFlag(argData, kRemoveUnguidedFlag);
+		return MStatus::kSuccess;
+	}
+
+	// Reads the scene's guides and makes what they describe. Every problem is displayed.
+	MStatus buildFromScene(const char* commandName, GuideBuild::Built& outBuilt)
+	{
+		GuideSet set;
+		ValidationReport report;
+		const MStatus status = GuideScene::readGuides(set, report);
+		if (status)
+		{
+			GuideBuild::build(set, outBuilt, report);
+		}
+		ReportUtils::displayReport(report);
+		if (!status || report.hasErrors())
+		{
+			MGlobal::displayError(MString(commandName) + ": the guides can't make a skeleton, so nothing was changed.");
+			return MStatus::kFailure;
+		}
+		return MStatus::kSuccess;
+	}
+
+	std::string changesJson(const GuideBuild::Changes& changes)
+	{
+		nlohmann::json report;
+		report["created"] = changes.created;
+		report["moved"] = changes.moved;
+		report["changed"] = changes.changed;
+		report["unguided"] = changes.unguided;
+		return report.dump();
+	}
+
+	// What a create did, and what it left that no guide makes, so a hand edit is never lost without a word.
+	void displayOutcome(const char* commandName, const GuideBuild::Changes& changes, bool removeUnguided)
+	{
+		const std::string summary = std::string(commandName) + ": " + std::to_string(changes.created.size()) + " created, "
+			+ std::to_string(changes.moved.size()) + " moved, " + std::to_string(changes.changed.size()) + " changed.";
+		MGlobal::displayInfo(summary.c_str());
+		if (changes.unguided.empty())
+		{
+			return;
+		}
+		std::string names;
+		for (const std::string& name : changes.unguided)
+		{
+			names += (names.empty() ? "" : ", ") + name;
+		}
+		const std::string warning = std::string(commandName) + ": " + (removeUnguided ? "deleted" : "left") + " the nodes no guide makes: " + names + ".";
+		MGlobal::displayWarning(warning.c_str());
+	}
+
+	MStringArray partialNames(const MObjectArray& oNodes)
+	{
+		MStringArray names;
+		for (unsigned int i = 0; i < oNodes.length(); ++i)
+		{
+			names.append(DagUtils::getPartialPathName(oNodes[i]));
+		}
+		return names;
+	}
+}
+
+const char* CreateRigSkeletonFromGuidesCmd::aCommandString = "createRigSkeletonFromGuides";
+
+void* CreateRigSkeletonFromGuidesCmd::creator()
+{
+	return new CreateRigSkeletonFromGuidesCmd();
+}
+
+bool CreateRigSkeletonFromGuidesCmd::isUndoable() const
+{
+	return !fIsQuery;
+}
+
+MSyntax CreateRigSkeletonFromGuidesCmd::newSyntax()
+{
+	return newFromGuidesSyntax(false);
+}
+
+MStatus CreateRigSkeletonFromGuidesCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	if (!status)
+	{
+		MGlobal::displayError(MString("Error parsing ") + aCommandString + " arguments.");
+		return status;
+	}
+	FromGuidesRequest request;
+	status = readFromGuidesRequest(argData, aCommandString, request);
+	if (!status)
+	{
+		return status;
+	}
+	fNamespace = request.namespaceName;
+	fIsQuery = request.isQuery;
+
+	GuideBuild::Built built;
+	status = buildFromScene(aCommandString, built);
+	if (!status)
+	{
+		return status;
+	}
+
+	ValidationReport report;
+	GuideBuild::Changes changes;
+	if (fIsQuery)
+	{
+		SkeletonScene::compareToScene(built.skeleton, fNamespace, changes, report);
+		ReportUtils::displayReport(report);
+		if (report.hasErrors())
+		{
+			MGlobal::displayError(MString(aCommandString) + ": the guides can't make a skeleton in this namespace.");
+			return MStatus::kFailure;
+		}
+		setResult(changesJson(changes).c_str());
+		return MStatus::kSuccess;
+	}
+
+	MObjectArray oJoints;
+	fCreatedNamespaces.captureBefore();
+	{
+		ScopedRigNamespace scopedNamespace(fNamespace);
+		status = scopedNamespace.status();
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = SkeletonScene::updateSkeleton(built.skeleton, fNamespace, request.removeUnguided, fDagMod, oJoints, changes, report);
+	}
+	ReportUtils::displayReport(report);
+	if (!status)
+	{
+		MGlobal::displayError(MString(aCommandString) + ": the skeleton could not be made.");
+		return MStatus::kFailure;
+	}
+	fCreatedNamespaces.recordCreated();
+	displayOutcome(aCommandString, changes, request.removeUnguided);
+	setResult(partialNames(oJoints));
+	return MStatus::kSuccess;
+}
+
+MStatus CreateRigSkeletonFromGuidesCmd::redoIt()
+{
+	// Nodes are created relative to the current namespace, so the redo needs it current again.
+	ScopedRigNamespace scopedNamespace(fNamespace);
+	MStatus status = scopedNamespace.status();
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	return fDagMod.doIt();
+}
+
+MStatus CreateRigSkeletonFromGuidesCmd::undoIt()
+{
+	const MStatus status = fDagMod.undoIt();
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	fCreatedNamespaces.removeCreated();
+	return status;
+}
+
+const char* CreateRigMarkersFromGuidesCmd::aCommandString = "createRigMarkersFromGuides";
+
+void* CreateRigMarkersFromGuidesCmd::creator()
+{
+	return new CreateRigMarkersFromGuidesCmd();
+}
+
+bool CreateRigMarkersFromGuidesCmd::isUndoable() const
+{
+	return !fIsQuery;
+}
+
+MSyntax CreateRigMarkersFromGuidesCmd::newSyntax()
+{
+	return newFromGuidesSyntax(true);
+}
+
+MStatus CreateRigMarkersFromGuidesCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	if (!status)
+	{
+		MGlobal::displayError(MString("Error parsing ") + aCommandString + " arguments.");
+		return status;
+	}
+	FromGuidesRequest request;
+	status = readFromGuidesRequest(argData, aCommandString, request);
+	if (!status)
+	{
+		return status;
+	}
+	fNamespace = request.namespaceName;
+	fIsQuery = request.isQuery;
+	double displaySize = MarkerScene::DefaultDisplaySize;
+	if (argData.isFlagSet(kDisplaySizeFlag))
+	{
+		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kDisplaySizeFlag, 0, displaySize));
+		if (!(displaySize > 0.0))
+		{
+			MGlobal::displayError(MString(aCommandString) + ": displaySize must be more than 0.");
+			return MStatus::kInvalidParameter;
+		}
+	}
+
+	GuideBuild::Built built;
+	status = buildFromScene(aCommandString, built);
+	if (!status)
+	{
+		return status;
+	}
+
+	// The markers sit on the joints of the namespace, so those are read first: a joint that is missing fails the create.
+	MarkedJointSet joints;
+	ValidationReport report;
+	JointMarkupScene::collectNamespaceJoints(DagUtils::toAbsoluteNamespace(fNamespace), joints, report);
+	GuideBuild::Changes changes;
+	if (fIsQuery)
+	{
+		if (!report.hasErrors())
+		{
+			MarkerScene::compareToScene(built.markers, joints, fNamespace, changes, report);
+		}
+		ReportUtils::displayReport(report);
+		if (report.hasErrors())
+		{
+			MGlobal::displayError(MString(aCommandString) + ": the markers can't be made in this namespace.");
+			return MStatus::kFailure;
+		}
+		setResult(changesJson(changes).c_str());
+		return MStatus::kSuccess;
+	}
+
+	MObjectArray oNodes;
+	fCreatedNamespaces.captureBefore();
+	if (!report.hasErrors())
+	{
+		ScopedRigNamespace scopedNamespace(fNamespace);
+		status = scopedNamespace.status();
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = MarkerScene::updateMarkerNodes(built.markers, joints, displaySize, fNamespace, request.removeUnguided, fDagMod, oNodes, changes, report);
+	}
+	else
+	{
+		status = MStatus::kFailure;
+	}
+	ReportUtils::displayReport(report);
+	if (!status)
+	{
+		MGlobal::displayError(MString(aCommandString) + ": the markers could not be made. Make the skeleton first with createRigSkeletonFromGuides.");
+		return MStatus::kFailure;
+	}
+	fCreatedNamespaces.recordCreated();
+	displayOutcome(aCommandString, changes, request.removeUnguided);
+	setResult(partialNames(oNodes));
+	return MStatus::kSuccess;
+}
+
+MStatus CreateRigMarkersFromGuidesCmd::redoIt()
+{
+	ScopedRigNamespace scopedNamespace(fNamespace);
+	MStatus status = scopedNamespace.status();
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	return fDagMod.doIt();
+}
+
+MStatus CreateRigMarkersFromGuidesCmd::undoIt()
+{
+	const MStatus status = fDagMod.undoIt();
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	fCreatedNamespaces.removeCreated();
+	return status;
 }
 
 // getRigJointPlanarity ---------------------------------------------------------------------------

@@ -1,0 +1,210 @@
+// core/GuideBuild: the names, markup, parents and rests a guide set makes (design/skeleton-guides.md section 10), and the
+// comparison that shows what a create would change in a skeleton already in the scene.
+
+#include "CoreTests.h"
+
+#include "core/GuideBuild.h"
+#include "core/GuideFile.h"
+#include "core/RigTemplateValidation.h"
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+namespace
+{
+	using VectorMath::Mat4;
+	using VectorMath::Vec3;
+
+	std::array<double, 16> translation(double x, double y, double z)
+	{
+		std::array<double, 16> out{ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x, y, z, 1.0 };
+		return out;
+	}
+
+	// A guide with every pin of its kind at the same place relative to the first, spread along X.
+	Guide makeGuide(const std::string& name, GuideKind kind, const std::string& side)
+	{
+		Guide guide;
+		guide.name = name;
+		guide.kind = kind;
+		guide.side = side;
+		return guide;
+	}
+
+	void spreadPins(Guide& guide, double step)
+	{
+		guide.pins.clear();
+		const std::vector<std::string> names = guidePinNames(guide);
+		for (std::size_t i = 0; i < names.size(); ++i)
+		{
+			GuidePin pin;
+			pin.name = names[i];
+			pin.matrix = i == 0 ? translation(0.0, 0.0, 0.0) : translation(step * static_cast<double>(i), 0.0, 0.0);
+			guide.pins.push_back(pin);
+		}
+	}
+
+	Guide makeChain(const std::string& name, const std::string& side, int jointCount)
+	{
+		Guide guide = makeGuide(name, GuideKind::Chain, side);
+		guide.jointCount = jointCount;
+		spreadPins(guide, 2.0);
+		return guide;
+	}
+
+	Guide makePoint(const std::string& name, const std::string& side)
+	{
+		Guide guide = makeGuide(name, GuideKind::Point, side);
+		spreadPins(guide, 0.0);
+		return guide;
+	}
+
+	GuideSet makeSet(const std::vector<Guide>& guides)
+	{
+		GuideSet set;
+		set.guides = guides;
+		return set;
+	}
+
+	const SkeletonJoint* findJoint(const GuideBuild::Built& built, const std::string& name)
+	{
+		for (const SkeletonJoint& joint : built.skeleton.joints)
+		{
+			if (joint.name == name)
+			{
+				return &joint;
+			}
+		}
+		return nullptr;
+	}
+
+	bool contains(const std::vector<std::string>& names, const std::string& name)
+	{
+		return std::find(names.begin(), names.end(), name) != names.end();
+	}
+
+	GuideBuild::Built buildOk(const GuideSet& set)
+	{
+		GuideBuild::Built built;
+		ValidationReport report;
+		CHECK(GuideBuild::build(set, built, report));
+		CHECK(!report.hasErrors());
+		return built;
+	}
+}
+
+// A chain's joints are numbered along it, its usages are <name>_NN and each joint hangs from the one before.
+CORE_TEST(guideBuildNamesAChainsJointsAlongIt)
+{
+	const GuideBuild::Built built = buildOk(makeSet({ makeChain("tail_00_L_GDE", "Left", 3) }));
+	CHECK(built.skeleton.joints.size() == 3);
+	const SkeletonJoint* second = findJoint(built, "tail_01_L_JNT");
+	CHECK(second != nullptr);
+	if (second != nullptr)
+	{
+		CHECK(second->markup.usage == "tail_01");
+		CHECK(second->markup.side == "Left");
+		CHECK(second->hasParent);
+		CHECK(second->parent.usage == "tail_00");
+	}
+	const SkeletonJoint* first = findJoint(built, "tail_00_L_JNT");
+	CHECK(first != nullptr);
+	if (first != nullptr)
+	{
+		CHECK(!first->hasParent);
+	}
+}
+
+// A limb names its joints from jointNames, and a guide under a joint of another puts its first joint under that joint.
+CORE_TEST(guideBuildHangsAGuideUnderItsParentJoint)
+{
+	Guide hand = makePoint("hand_00_L_GDE", "Left");
+	hand.parent = GuideParent{ "arm_00_L_GDE", kEndJoint };
+	Guide arm = makeChain("arm_00_L_GDE", "Left", 3);
+	const GuideBuild::Built built = buildOk(makeSet({ arm, hand }));
+	const SkeletonJoint* handJoint = findJoint(built, "hand_00_L_JNT");
+	CHECK(handJoint != nullptr);
+	if (handJoint != nullptr)
+	{
+		CHECK(handJoint->markup.usage == "hand");
+		CHECK(handJoint->hasParent);
+		CHECK(handJoint->parent.usage == "arm_02");
+	}
+}
+
+// A marker is a marker, not a joint, and follows the joint it hangs under.
+CORE_TEST(guideBuildMakesAMarkerOfAMarkerGuide)
+{
+	Guide marker = makeGuide("heel_00_L_GDE", GuideKind::Marker, "Left");
+	spreadPins(marker, 0.0);
+	marker.parent = GuideParent{ "leg_00_L_GDE", 1 };
+	Guide leg = makeChain("leg_00_L_GDE", "Left", 3);
+	const GuideBuild::Built built = buildOk(makeSet({ leg, marker }));
+	CHECK(built.skeleton.joints.size() == 3);
+	CHECK(built.markers.markers.size() == 1);
+	if (built.markers.markers.size() == 1)
+	{
+		const Marker& made = built.markers.markers[0];
+		CHECK(made.name == "heel_00_L_MRK");
+		CHECK(made.markup.usage == "heel");
+		CHECK(made.joint.usage == "leg_01");
+	}
+}
+
+// Two guides making one (side, usage) would make a bad skeleton, so the build fails and names both.
+CORE_TEST(guideBuildFailsOnASideAndUsageClash)
+{
+	Guide first = makePoint("spine_00_M_GDE", "Center");
+	Guide second = makePoint("spine_01_M_GDE", "Center");
+	GuideBuild::Built built;
+	ValidationReport report;
+	CHECK(!GuideBuild::build(makeSet({ first, second }), built, report));
+	CHECK(report.hasErrors());
+	CHECK(built.skeleton.joints.empty());
+}
+
+// Two root guides are a skeleton with two roots, which stays a warning so the guides remain light.
+CORE_TEST(guideBuildWarnsOnTwoRoots)
+{
+	GuideBuild::Built built;
+	ValidationReport report;
+	CHECK(GuideBuild::build(makeSet({ makePoint("hips_00_M_GDE", "Center"), makePoint("prop_00_M_GDE", "Center") }), built, report));
+	CHECK(!report.hasErrors());
+	CHECK(!report.warnings.empty());
+}
+
+// The comparison matches joints by name, so a renumbered joint is the same node moved, and what only the guides lack is unguided.
+CORE_TEST(guideBuildComparisonSortsJointsByWhatChanged)
+{
+	const GuideBuild::Built built = buildOk(makeSet({ makeChain("tail_00_L_GDE", "Left", 3) }));
+	Skeleton existing = built.skeleton;
+	existing.joints[1].restLocal[12] += 0.5;   // moved
+	existing.joints[2].markup.isSkinned = !existing.joints[2].markup.isSkinned;   // changed
+	SkeletonJoint extra = existing.joints[0];
+	extra.name = "prop_00_L_JNT";
+	extra.markup.usage = "prop";
+	existing.joints.push_back(extra);
+	existing.joints.erase(existing.joints.begin());   // tail_00 missing: created
+
+	const GuideBuild::Changes changes = GuideBuild::compareSkeletons(existing, built.skeleton, 1.0e-3);
+	CHECK(changes.created.size() == 1);
+	CHECK(contains(changes.created, "tail_00_L_JNT"));
+	CHECK(changes.moved.size() == 1);
+	CHECK(contains(changes.moved, "tail_01_L_JNT"));
+	CHECK(changes.changed.size() == 1);
+	CHECK(contains(changes.changed, "tail_02_L_JNT"));
+	CHECK(changes.unguided.size() == 1);
+	CHECK(contains(changes.unguided, "prop_00_L_JNT"));
+}
+
+// A skeleton the guides just made differs in nothing.
+CORE_TEST(guideBuildComparisonOfTheSameSkeletonIsEmpty)
+{
+	const GuideBuild::Built built = buildOk(makeSet({ makeChain("tail_00_L_GDE", "Left", 4) }));
+	const GuideBuild::Changes changes = GuideBuild::compareSkeletons(built.skeleton, built.skeleton, 1.0e-3);
+	CHECK(changes.created.empty());
+	CHECK(changes.moved.empty());
+	CHECK(changes.changed.empty());
+	CHECK(changes.unguided.empty());
+}

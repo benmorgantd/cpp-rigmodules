@@ -156,6 +156,7 @@
     <ClCompile Include="core\ControlShapeLibrary.cpp" />
     <ClCompile Include="core\ControlShapes.cpp" />
     <ClCompile Include="core\FormatUpdate.cpp" />
+    <ClCompile Include="core\GuideBuild.cpp" />
     <ClCompile Include="core\GuideFile.cpp" />
     <ClCompile Include="core\GuideSolve.cpp" />
     <ClCompile Include="core\HierarchyPlan.cpp" />
@@ -287,6 +288,7 @@
     <ClInclude Include="core\ControlShapeLibrary.h" />
     <ClInclude Include="core\ControlShapes.h" />
     <ClInclude Include="core\FormatUpdate.h" />
+    <ClInclude Include="core\GuideBuild.h" />
     <ClInclude Include="core\GuideFile.h" />
     <ClInclude Include="core\GuideSolve.h" />
     <ClInclude Include="core\HierarchyPlan.h" />

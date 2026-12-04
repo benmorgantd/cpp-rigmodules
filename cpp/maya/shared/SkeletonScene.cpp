@@ -6,6 +6,7 @@
 #include "maya/shared/Utilities.h"
 
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -14,9 +15,11 @@
 #include <maya/MDagPath.h>
 #include <maya/MDistance.h>
 #include <maya/MEulerRotation.h>
+#include <maya/MFnDagNode.h>
 #include <maya/MFnDependencyNode.h>
 #include <maya/MFnTransform.h>
 #include <maya/MGlobal.h>
+#include <maya/MItDag.h>
 #include <maya/MMatrix.h>
 #include <maya/MNamespace.h>
 #include <maya/MPlug.h>
@@ -315,6 +318,275 @@ MStatus SkeletonScene::createSkeleton(const Skeleton& skeleton, MDagModifier& da
 	for (std::size_t i = 0; i < count; ++i)
 	{
 		MPlug pMarkup(oJoints[i], oMarkupAttrs[static_cast<unsigned int>(i)]);
+		status = dagMod.newPlugValueString(pMarkup, serializeJointMarkup(skeleton.joints[i].markup).c_str());
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+	}
+	status = dagMod.doIt();
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	oOutJoints.clear();
+	for (const MObject& oJoint : oJoints)
+	{
+		oOutJoints.append(oJoint);
+	}
+	return MStatus::kSuccess;
+}
+
+namespace
+{
+	// The joints of a namespace that a create matches or leaves alone: every marked joint and every joint a skeleton joint
+	// names, read as the Skeleton a compare needs. nodes is by name without namespace.
+	struct ExistingJoints
+	{
+		Skeleton skeleton;
+		std::map<std::string, MObject> nodes;
+	};
+
+	// The parent a joint reads as: its DAG parent when that is a marked joint, else none.
+	void readParentSelector(const MObject& oJoint, SkeletonJoint& outJoint)
+	{
+		const MFnDagNode fnJoint(oJoint);
+		if (fnJoint.parentCount() == 0)
+		{
+			return;
+		}
+		const MObject oParent = fnJoint.parent(0);
+		JointMarkup parentMarkup;
+		bool hasMarkup = false;
+		if (oParent.hasFn(MFn::kJoint) && JointMarkupScene::readMarkup(oParent, hasMarkup, parentMarkup) && hasMarkup)
+		{
+			outJoint.hasParent = true;
+			outJoint.parent = JointSelector{ parentMarkup.side, parentMarkup.usage };
+		}
+	}
+
+	// Reads the existing joints and finds what would make a bad skeleton. The errors go into report.
+	void collectExisting(const Skeleton& guided, const MString& namespaceName, ExistingJoints& outExisting, ValidationReport& report)
+	{
+		std::set<std::string> guidedNames;
+		std::map<std::pair<std::string, std::string>, std::string> guidedMarkups;
+		for (const SkeletonJoint& joint : guided.joints)
+		{
+			guidedNames.insert(joint.name);
+			guidedMarkups[std::make_pair(joint.markup.side, joint.markup.usage)] = joint.name;
+		}
+
+		for (const std::string& name : guidedNames)
+		{
+			MObject oNode;
+			if (DagUtils::getMObjectFromName(DagUtils::getAbsoluteName(namespaceName, name.c_str()), oNode) == MStatus::kSuccess
+				&& !oNode.hasFn(MFn::kJoint))
+			{
+				report.addError(name, "a node named '" + name + "' that is not a joint already exists in the namespace '" + namespaceName.asChar()
+					+ "', so the joint can't have its name");
+			}
+		}
+
+		MStatus status;
+		const MString absoluteNamespace = DagUtils::toAbsoluteNamespace(namespaceName);
+		for (MItDag itDag(MItDag::kDepthFirst, MFn::kJoint, &status); status && !itDag.isDone(); itDag.next())
+		{
+			MDagPath jointPath;
+			itDag.getPath(jointPath);
+			if (jointPath.instanceNumber() != 0 || DagUtils::getAbsoluteNamespace(jointPath.node()) != absoluteNamespace)
+			{
+				continue;
+			}
+			const MObject oJoint = jointPath.node();
+			bool hasMarkup = false;
+			JointMarkup markup;
+			if (!JointMarkupScene::readMarkup(oJoint, hasMarkup, markup))
+			{
+				hasMarkup = false;
+			}
+			const std::string name = DagUtils::getShortName(oJoint);
+			if (!hasMarkup && guidedNames.count(name) == 0)
+			{
+				continue;
+			}
+
+			SkeletonJoint joint;
+			joint.name = name;
+			if (hasMarkup)
+			{
+				joint.markup = markup;
+			}
+			readParentSelector(oJoint, joint);
+			const MFnDependencyNode fnJoint(oJoint);
+			joint.rotateOrder = MPlug(oJoint, MPxTransform::rotateOrder).asShort();
+			const MMatrix mLocal = DagUtils::getMatrixFromPlug(fnJoint.findPlug("matrix", false));
+			for (unsigned int row = 0; row < 4; ++row)
+			{
+				for (unsigned int column = 0; column < 4; ++column)
+				{
+					joint.restLocal[row * 4 + column] = mLocal(row, column);
+				}
+			}
+			outExisting.skeleton.joints.push_back(joint);
+			outExisting.nodes[name] = oJoint;
+
+			// A joint kept under another name with a (side, usage) a guide joint needs is a second joint with it.
+			const auto needed = guidedMarkups.find(std::make_pair(markup.side, markup.usage));
+			if (hasMarkup && needed != guidedMarkups.end() && needed->second != name)
+			{
+				report.addError(name, "has the markup " + formatJointSelector(JointSelector{ markup.side, markup.usage }) + " that the guide joint "
+					+ needed->second + " needs. Rename, re-mark or delete it");
+			}
+		}
+	}
+
+	MStatus queueZeroRotate(const MObject& oJoint, MDagModifier& dagMod)
+	{
+		const MObject* rotateAttrs[3]{ &MPxTransform::rotateX, &MPxTransform::rotateY, &MPxTransform::rotateZ };
+		for (const MObject* pAttr : rotateAttrs)
+		{
+			const MStatus status = dagMod.newPlugValueMAngle(MPlug(oJoint, *pAttr), MAngle(0.0));
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+		}
+		return MStatus::kSuccess;
+	}
+
+	// The DAG parent to hang children on when their own parent is deleted: the nearest one that is kept. kNullObj is the world.
+	MObject nearestKeptParent(const MObject& oNode, const std::set<std::string>& deleted)
+	{
+		MObject oParent = MFnDagNode(oNode).parent(0);
+		while (oParent.hasFn(MFn::kJoint) && deleted.count(DagUtils::getShortName(oParent)) != 0)
+		{
+			oParent = MFnDagNode(oParent).parent(0);
+		}
+		return oParent.hasFn(MFn::kWorld) ? MObject::kNullObj : oParent;
+	}
+}
+
+void SkeletonScene::compareToScene(const Skeleton& skeleton, const MString& namespaceName, GuideBuild::Changes& outChanges, ValidationReport& report)
+{
+	ExistingJoints existing;
+	collectExisting(skeleton, namespaceName, existing, report);
+	outChanges = GuideBuild::compareSkeletons(existing.skeleton, skeleton, SkeletonFileFormat::RestGrid);
+}
+
+MStatus SkeletonScene::updateSkeleton(
+	const Skeleton& skeleton,
+	const MString& namespaceName,
+	bool removeUnguided,
+	MDagModifier& dagMod,
+	MObjectArray& oOutJoints,
+	GuideBuild::Changes& outChanges,
+	ValidationReport& report)
+{
+	MStatus status;
+	const std::size_t errorCount = report.errors.size();
+	ExistingJoints existing;
+	collectExisting(skeleton, namespaceName, existing, report);
+	if (report.errors.size() != errorCount)
+	{
+		return MStatus::kFailure;
+	}
+	outChanges = GuideBuild::compareSkeletons(existing.skeleton, skeleton, SkeletonFileFormat::RestGrid);
+
+	const std::size_t count = skeleton.joints.size();
+	std::vector<MObject> oJoints(count);
+	std::vector<char> isNew(count, 0);
+	for (const std::size_t index : skeletonParentsFirst(skeleton))
+	{
+		const SkeletonJoint& joint = skeleton.joints[index];
+		const auto found = existing.nodes.find(joint.name);
+		if (found != existing.nodes.end())
+		{
+			oJoints[index] = found->second;
+			continue;
+		}
+		MObject oParent;
+		if (joint.hasParent)
+		{
+			oParent = oJoints[static_cast<std::size_t>(findSkeletonJoint(skeleton, joint.parent))];
+		}
+		oJoints[index] = dagMod.createNode(MayaNodeType::Joint, oParent, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = dagMod.renameNode(oJoints[index], joint.name.c_str());
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		isNew[index] = 1;
+	}
+	status = dagMod.doIt();
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	// renameNode makes a clashing name unique, and a renamed joint is another skeleton, so a clash undoes everything.
+	for (std::size_t i = 0; i < count; ++i)
+	{
+		if (isNew[i] != 0 && DagUtils::getShortName(oJoints[i]) != skeleton.joints[i].name)
+		{
+			dagMod.undoIt();
+			report.addError(skeleton.joints[i].name, "a node with this name already exists in the namespace '" + std::string(namespaceName.asChar())
+				+ "', so the joint can't have it");
+			return MStatus::kFailure;
+		}
+	}
+
+	for (std::size_t i = 0; i < count; ++i)
+	{
+		const SkeletonJoint& joint = skeleton.joints[i];
+		status = queueJointRest(oJoints[i], joint, dagMod);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		if (isNew[i] == 0)
+		{
+			status = queueZeroRotate(oJoints[i], dagMod);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+			if (joint.hasParent)
+			{
+				const MObject oTarget = oJoints[static_cast<std::size_t>(findSkeletonJoint(skeleton, joint.parent))];
+				const MObject oCurrentParent = MFnDagNode(oJoints[i]).parent(0);
+				if (MFnDagNode(oCurrentParent).fullPathName() != MFnDagNode(oTarget).fullPathName())
+				{
+					status = dagMod.reparentNode(oJoints[i], oTarget);
+					CHECK_MSTATUS_AND_RETURN_IT(status);
+				}
+			}
+		}
+		if (!MFnDependencyNode(oJoints[i]).hasAttribute(RigAttr::JointMarkup))
+		{
+			MObject oMarkupAttr;
+			status = JointMarkupScene::queueAddMarkupAttribute(oJoints[i], dagMod, oMarkupAttr);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+		}
+	}
+
+	if (removeUnguided)
+	{
+		const std::set<std::string> deleted(outChanges.unguided.begin(), outChanges.unguided.end());
+		std::map<std::string, bool> guidedHasParent;
+		for (const SkeletonJoint& joint : skeleton.joints)
+		{
+			guidedHasParent[joint.name] = joint.hasParent;
+		}
+		for (const std::string& name : outChanges.unguided)
+		{
+			const MObject oNode = existing.nodes.at(name);
+			const MObject oKept = nearestKeptParent(oNode, deleted);
+			const MFnDagNode fnNode(oNode);
+			for (unsigned int c = 0; c < fnNode.childCount(); ++c)
+			{
+				const MObject oChild = fnNode.child(c);
+				const std::string childName = DagUtils::getShortName(oChild);
+				const auto guidedChild = guidedHasParent.find(childName);
+				// A guide joint with a parent is moved under that parent above. Everything else moves up.
+				if (!oChild.hasFn(MFn::kTransform) || deleted.count(childName) != 0 || (guidedChild != guidedHasParent.end() && guidedChild->second))
+				{
+					continue;
+				}
+				status = dagMod.reparentNode(oChild, oKept);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+			}
+			status = dagMod.deleteNode(oNode);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+		}
+	}
+	status = dagMod.doIt();
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	for (std::size_t i = 0; i < count; ++i)
+	{
+		const MPlug pMarkup = MFnDependencyNode(oJoints[i]).findPlug(RigAttr::JointMarkup, false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
 		status = dagMod.newPlugValueString(pMarkup, serializeJointMarkup(skeleton.joints[i].markup).c_str());
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 	}

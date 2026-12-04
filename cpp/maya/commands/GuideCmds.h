@@ -87,6 +87,60 @@ public:
 	static const char* aCommandString;
 };
 
+// cmds.createRigSkeletonFromGuides("guides_00_M_GDE", namespace="skel", removeUnguided=False, query=False)
+//   -> the joints the guides make, in guide order, or with query=True one JSON text
+//   {"created": [...], "moved": [...], "changed": [...], "unguided": [...]} of joint names: what a create would do to the joints
+//   already in the namespace, changing nothing.
+//   Makes the joints the guides preview, named (<name>_00 to <name>_<n-1> for a chain, the jointNames of a limb), marked,
+//   parented and at rest. It updates in place: a joint of the namespace with a name the guides make is kept, the same node, and
+//   only its rest, markup and parent change. A joint no guide makes stays, with what hangs under it, unless removeUnguided is
+//   True. The optional object is the set's root and may be left out. Fails, and changes nothing, when two guides would make one
+//   (side, usage) or a joint of the namespace already has one a guide needs. namespace defaults to the current one. Undoable
+//   except with query=True.
+class CreateRigSkeletonFromGuidesCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MDagModifier fDagMod;
+	MString fNamespace;   // without colons at its ends, "" for the root
+	bool fIsQuery = false;
+	CreatedNamespaces fCreatedNamespaces;
+};
+
+// cmds.createRigMarkersFromGuides("guides_00_M_GDE", namespace="skel", removeUnguided=False, query=False, displaySize=2.0)
+//   -> the marker locators the guides make, in guide order, or with query=True the JSON report of createRigSkeletonFromGuides
+//   with an empty "changed".
+//   Makes the marker guides' locators, marked, on the joints of the namespace: the skeleton is made first, so a marker whose
+//   joint is missing fails, and nothing is changed. It updates in place by name, as the skeleton does: a locator that exists is
+//   moved and re-marked, and one no marker guide makes stays unless removeUnguided is True. Undoable except with query=True.
+class CreateRigMarkersFromGuidesCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MDagModifier fDagMod;
+	MString fNamespace;
+	bool fIsQuery = false;
+	CreatedNamespaces fCreatedNamespaces;
+};
+
 // cmds.getRigJointPlanarity("skel:thigh_00_L_JNT", "skel:shin_00_L_JNT")
 //   -> two numbers per joint, in the order given: the X and Y angles in degrees of its rest rotation relative to its parent.
 //   Both are zero for a joint that bends on Z only, so this finds the joints of any skeleton, guided or not, that break the

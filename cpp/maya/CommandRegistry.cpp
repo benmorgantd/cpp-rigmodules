@@ -78,6 +78,8 @@ const std::vector<CommandDescriptor>& CommandRegistry::all()
 		{ SaveRigGuidesCmd::aCommandString, SaveRigGuidesCmd::creator, SaveRigGuidesCmd::newSyntax },
 		{ LoadRigGuidesCmd::aCommandString, LoadRigGuidesCmd::creator, LoadRigGuidesCmd::newSyntax },
 		{ GetRigGuidesCmd::aCommandString, GetRigGuidesCmd::creator, GetRigGuidesCmd::newSyntax },
+		{ CreateRigSkeletonFromGuidesCmd::aCommandString, CreateRigSkeletonFromGuidesCmd::creator, CreateRigSkeletonFromGuidesCmd::newSyntax },
+		{ CreateRigMarkersFromGuidesCmd::aCommandString, CreateRigMarkersFromGuidesCmd::creator, CreateRigMarkersFromGuidesCmd::newSyntax },
 		{ GetRigJointPlanarityCmd::aCommandString, GetRigJointPlanarityCmd::creator, GetRigJointPlanarityCmd::newSyntax }
 	};
 	return descriptors;

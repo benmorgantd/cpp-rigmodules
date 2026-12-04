@@ -108,6 +108,9 @@
     <ClCompile Include="core\MarkerFile.cpp">
       <Filter>core</Filter>
     </ClCompile>
+    <ClCompile Include="core\GuideBuild.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
     <ClCompile Include="core\GuideFile.cpp">
       <Filter>core</Filter>
     </ClCompile>
@@ -432,6 +435,9 @@
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="core\MarkerFile.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="core\GuideBuild.h">
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="core\GuideFile.h">

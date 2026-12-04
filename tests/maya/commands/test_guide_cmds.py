@@ -1,5 +1,5 @@
-"""Skeleton guides (design/skeleton-guides.md, phase 2a): createRigGuide, the rigGuide node and its anchors, saveRigGuides,
-loadRigGuides, getRigGuides and getRigJointPlanarity.
+"""Skeleton guides (design/skeleton-guides.md, phases 2a and 2b): createRigGuide, the rigGuide node and its anchors,
+saveRigGuides, loadRigGuides, getRigGuides, getRigJointPlanarity, createRigSkeletonFromGuides and createRigMarkersFromGuides.
 
 The solve itself is held by the core tests (tests/core/GuideSolveTests.cpp). These tests check that the scene feeds it right:
 the default layouts, that moving a pin moves the joint, that the guides hang under anchors, and that a file round trips.
@@ -276,6 +276,192 @@ class GuideFiles(GuideTestCase):
         cmds.setAttr("leg_00_L_GDE_pole.translateZ", 0.0)
         self.assertEqual(len(self.guides()["leg_00_L_GDE"]["warnings"]), 1)
         self.assertIn("pole", self.guides()["leg_00_L_GDE"]["warnings"][0])
+
+
+class SkeletonFromGuides(GuideTestCase):
+    """createRigSkeletonFromGuides (phase 2b). The names, markup and rests are held by tests/core/GuideBuildTests.cpp. These
+    check the scene side: the joints it makes, that a second create keeps the same nodes, and what it leaves alone."""
+
+    def make(self, **kwargs):
+        return cmds.createRigSkeletonFromGuides(namespace="skel", **kwargs)
+
+    def query(self):
+        return json.loads(cmds.createRigSkeletonFromGuides(namespace="skel", query=True))
+
+    def uuid(self, node):
+        return cmds.ls(node, uuid=True)[0]
+
+    def markup(self, joint):
+        return json.loads(cmds.getAttr(joint + ".rigMarkup"))
+
+    def marked_joint(self, name, usage, parent=None):
+        """A hand-made marked joint in the skel namespace, as a prop joint a guide knows nothing about."""
+        cmds.namespace(setNamespace="skel")
+        cmds.select(clear=True)
+        joint = cmds.joint(name=name)
+        cmds.namespace(setNamespace=":")
+        if parent:
+            joint = cmds.parent(joint, parent)[0]
+        if usage:
+            cmds.rigJointMarkup(joint, usage=usage, side="Left", export=True, skin=True)
+        return joint
+
+    def test_a_chain_makes_its_joints_marked_parented_and_at_rest(self):
+        self.chain()
+        joints = self.make()
+        self.assertEqual(joints, ["skel:tail_0%d_L_JNT" % i for i in range(4)])
+        self.assertEqual(self.markup(joints[1])["usage"], "tail_01")
+        self.assertEqual(self.markup(joints[1])["side"], "Left")
+        self.assertEqual(cmds.listRelatives(joints[1], parent=True), ["skel:tail_00_L_JNT"])
+        self.assertEqual(cmds.nodeType(joints[0]), "joint")
+        self.assertClose(cmds.getAttr(joints[1] + ".translate")[0], [5.0, 0.0, 0.0])
+        self.assertClose(cmds.getAttr(joints[1] + ".rotate")[0], [0.0, 0.0, 0.0])
+        self.assertClose(self.world(joints[3]), [15.0, 0.0, 0.0])
+
+    def test_a_guide_under_another_hangs_its_joint_under_the_parent_joint(self):
+        self.chain(name="arm", count=3)
+        cmds.createRigGuide(kind="point", name="hand", side="Left", parent="arm_00_L_GDE.end")
+        joints = self.make()
+        self.assertEqual(joints[-1], "skel:hand_00_L_JNT")
+        self.assertEqual(cmds.listRelatives(joints[-1], parent=True), ["skel:arm_02_L_JNT"])
+        self.assertEqual(self.markup(joints[-1])["usage"], "hand")
+
+    def test_a_second_create_keeps_the_same_nodes_and_moves_only_what_changed(self):
+        self.chain()
+        self.make()
+        uuids = {i: self.uuid("skel:tail_0%d_L_JNT" % i) for i in range(4)}
+        self.assertEqual(self.query(), {"created": [], "moved": [], "changed": [], "unguided": []})
+
+        cmds.setAttr("tail_00_L_GDE_pin2.translateY", 3.0)
+        report = self.query()
+        self.assertIn("tail_02_L_JNT", report["moved"])
+        self.assertNotIn("tail_00_L_JNT", report["moved"])
+        self.assertEqual(report["created"], [])
+
+        self.make()
+        for i in range(4):
+            self.assertEqual(self.uuid("skel:tail_0%d_L_JNT" % i), uuids[i])
+        self.assertClose(self.world("skel:tail_02_L_JNT"), [10.0, 3.0, 0.0])
+        self.assertEqual(self.query(), {"created": [], "moved": [], "changed": [], "unguided": []})
+
+    def test_a_query_reports_what_would_be_created_and_changes_nothing(self):
+        self.chain(count=3)
+        report = self.query()
+        self.assertEqual(report["created"], ["tail_0%d_L_JNT" % i for i in range(3)])
+        self.assertNotExists("skel:tail_00_L_JNT")
+
+    def test_a_create_is_undone_whole(self):
+        self.chain()
+        self.make()
+        self.assertExists("skel:tail_03_L_JNT")
+        cmds.undo()
+        self.assertNotExists("skel:tail_03_L_JNT")
+        cmds.redo()
+        self.assertExists("skel:tail_03_L_JNT")
+
+    def test_undoing_an_update_puts_the_rest_back(self):
+        self.chain()
+        self.make()
+        cmds.setAttr("tail_00_L_GDE_pin2.translateY", 3.0)
+        self.make()
+        cmds.undo()
+        self.assertClose(self.world("skel:tail_02_L_JNT"), [10.0, 0.0, 0.0])
+
+    def test_a_joint_no_guide_makes_stays_with_its_children_unless_removeUnguided(self):
+        self.chain()
+        self.make()
+        prop = self.marked_joint("prop_00_L_JNT", "prop", parent="skel:tail_01_L_JNT")
+        tip = self.marked_joint("propTip_00_L_JNT", None, parent=prop)
+        self.assertEqual(self.query()["unguided"], ["prop_00_L_JNT"])
+
+        self.make()
+        self.assertExists(prop)
+        self.assertExists(tip)
+
+        self.make(removeUnguided=True)
+        self.assertNotExists("skel:prop_00_L_JNT")
+        self.assertEqual(cmds.listRelatives("skel:propTip_00_L_JNT", parent=True), ["skel:tail_01_L_JNT"])
+
+    def test_two_guides_making_one_side_and_usage_fail_and_change_nothing(self):
+        self.leg(name="legA")
+        self.leg(name="legB")
+        self.assertMayaError(lambda: self.make(), "thigh")
+        self.assertNotExists("skel:thigh_00_L_JNT")
+
+    def test_a_joint_holding_a_needed_markup_under_another_name_fails(self):
+        self.chain(count=2)
+        self.make()
+        cmds.rename("skel:tail_01_L_JNT", "skel:moved_00_L_JNT")
+        self.assertMayaError(lambda: self.make(), "tail_01")
+
+    def test_a_node_that_is_not_a_joint_with_a_joint_name_fails(self):
+        self.chain(count=2)
+        cmds.namespace(add="skel")
+        cmds.group(empty=True, name="skel:tail_00_L_JNT")
+        self.assertMayaError(lambda: self.make(), "not a joint")
+
+    def test_the_optional_object_must_be_the_set_root(self):
+        self.chain()
+        self.assertMayaError(lambda: cmds.createRigSkeletonFromGuides("tail_00_L_GDE", namespace="skel"), "set's root")
+        self.assertTrue(cmds.createRigSkeletonFromGuides("guides_00_M_GDE", namespace="skel"))
+
+
+class MarkersFromGuides(GuideTestCase):
+    """createRigMarkersFromGuides (phase 2b): the locators of the marker guides, on the joints of the namespace."""
+
+    def setUp(self):
+        super().setUp()
+        self.chain(name="leg", count=3)
+        cmds.createRigGuide(kind="marker", name="heel", side="Left", parent="leg_00_L_GDE.end")
+        cmds.setAttr("heel_00_L_GDE.translate", 0.0, -1.5, 2.0)
+        self.joints = cmds.createRigSkeletonFromGuides(namespace="skel")
+
+    def make(self, **kwargs):
+        return cmds.createRigMarkersFromGuides(namespace="skel", **kwargs)
+
+    def test_a_marker_guide_makes_a_marked_locator_at_its_pin(self):
+        self.assertEqual(self.make(), ["skel:heel_00_L_MRK"])
+        self.assertEqual(cmds.nodeType("skel:heel_00_L_MRK"), "rigControlNode")
+        self.assertClose(self.world("skel:heel_00_L_MRK"), self.world("heel_00_L_GDE"))
+        markup = json.loads(cmds.getAttr("skel:heel_00_L_MRK.rigMarkerMarkup"))
+        self.assertEqual((markup["side"], markup["usage"]), ("Left", "heel"))
+        self.assertEqual((markup["jointSide"], markup["jointUsage"]), ("Left", "leg_02"))
+
+    def test_a_marker_whose_joint_is_missing_fails_and_changes_nothing(self):
+        cmds.delete("skel:leg_02_L_JNT")
+        self.assertMayaError(lambda: self.make(), "leg_02")
+        self.assertNotExists("skel:heel_00_L_MRK")
+
+    def test_a_second_create_keeps_the_locator_and_moves_it(self):
+        self.make()
+        uuid = cmds.ls("skel:heel_00_L_MRK", uuid=True)[0]
+        self.assertEqual(json.loads(cmds.createRigMarkersFromGuides(namespace="skel", query=True))["moved"], [])
+        cmds.setAttr("heel_00_L_GDE.translateY", -3.0)
+        self.assertEqual(json.loads(cmds.createRigMarkersFromGuides(namespace="skel", query=True))["moved"], ["heel_00_L_MRK"])
+        self.make()
+        self.assertEqual(cmds.ls("skel:heel_00_L_MRK", uuid=True)[0], uuid)
+        self.assertClose(self.world("skel:heel_00_L_MRK"), self.world("heel_00_L_GDE"))
+
+    def test_a_locator_no_guide_makes_stays_unless_removeUnguided(self):
+        self.make()
+        # A copy of the locator with its markup renamed is a locator the guides know nothing about.
+        cmds.namespace(setNamespace="skel")
+        extra = cmds.duplicate("skel:heel_00_L_MRK", name="extra_00_L_MRK")[0]
+        cmds.namespace(setNamespace=":")
+        markup = json.loads(cmds.getAttr(extra + ".rigMarkerMarkup"))
+        markup["usage"] = "extra"
+        cmds.setAttr(extra + ".rigMarkerMarkup", json.dumps(markup), type="string")
+        self.assertEqual(json.loads(cmds.createRigMarkersFromGuides(namespace="skel", query=True))["unguided"], ["extra_00_L_MRK"])
+        self.make()
+        self.assertExists(extra)
+        self.make(removeUnguided=True)
+        self.assertNotExists(extra)
+        self.assertExists("skel:heel_00_L_MRK")
+
+    def test_a_create_is_undone(self):
+        self.make()
+        cmds.undo()
+        self.assertNotExists("skel:heel_00_L_MRK")
 
 
 class JointPlanarity(GuideTestCase):

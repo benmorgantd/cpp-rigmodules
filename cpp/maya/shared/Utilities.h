@@ -187,6 +187,12 @@ public:
 	// when the namespace is "", the root.
 	static MString getAbsoluteName(const MString& namespaceName, const MString& shortName);
 
+	// A namespace given without colons at its ends as an absolute path for MNamespace calls: ":rig", or ":" for the root.
+	static MString toAbsoluteNamespace(const MString& namespaceName);
+
+	// The node's name without its namespace.
+	static std::string getShortName(const MObject& oNode);
+
 	// The shortest name that is unique in the scene for a DAG node, which is what commands return and messages show.
 	static MString getPartialPathName(const MObject& oDagNode);
 
@@ -294,6 +300,10 @@ public:
 	// commands that document it read the selection). Selected nodes that aren't meshes are skipped; a named one that
 	// isn't a mesh is an error, and so is an empty result.
 	static MStatus readMeshesOrSelection(const MArgDatabase& argData, const char* commandName, MDagPathArray& outMeshes);
+
+	// The string argument of a namespace flag, or the current namespace when it isn't set, with the colons at its ends dropped:
+	// ":rig", "rig:" and "rig" are one namespace, and "" is the root.
+	static MStatus readNamespace(const MArgDatabase& argData, const char* flag, MString& outNamespace);
 
 	// The whole file as text. Reports "Could not read the <kind> file: <path>".
 	static MStatus readTextFile(const MString& path, const char* kind, std::string& outText);

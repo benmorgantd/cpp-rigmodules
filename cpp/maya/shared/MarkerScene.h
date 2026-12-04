@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/GuideBuild.h"
 #include "core/MarkerFile.h"
 #include "maya/shared/JointMarkupScene.h"
 
@@ -51,6 +52,35 @@ public:
 	// SkeletonScene::createSkeleton does. Fails, with everything undone, when a node in the namespace has a marker's
 	// name or a marker's joint is missing: every problem goes into report.
 	static MStatus createMarkerNodes(const MarkerSet& set, const MarkedJointSet& joints, double displaySize, MDagModifier& dagMod, MObjectArray& oOutNodes, ValidationReport& report);
+
+	// How the marker locators already in the namespace (no colons at its ends, "" for the root) differ from this set, matched by
+	// name: to create, to move (their world differs from the marker's place on the joints by more than the tolerance) and
+	// unguided (a locator the set lacks). outChanges.changed stays empty. Read-only. Errors in report: a marker's joint
+	// missing, a node with a marker's name that is not a marker locator, and a locator under another name with a (side, usage)
+	// the set needs.
+	static void compareToScene(
+		const MarkerSet& set,
+		const MarkedJointSet& joints,
+		const MString& namespaceName,
+		GuideBuild::Changes& outChanges,
+		ValidationReport& report
+	);
+
+	// Makes the namespace's locators the set, keeping every locator that already has a marker's name: the same node, moved to
+	// the marker's place with its markup rewritten. A missing locator is created. A locator the set lacks stays unless
+	// removeUnguided is true. The caller holds a ScopedRigNamespace for namespaceName. oOutNodes follows set.markers. Runs
+	// dagMod.doIt() itself, as createMarkerNodes does, and fails with everything undone on an error in report.
+	static MStatus updateMarkerNodes(
+		const MarkerSet& set,
+		const MarkedJointSet& joints,
+		double displaySize,
+		const MString& namespaceName,
+		bool removeUnguided,
+		MDagModifier& dagMod,
+		MObjectArray& oOutNodes,
+		GuideBuild::Changes& outChanges,
+		ValidationReport& report
+	);
 
 	// Queues moving a marker node, which sits at the root of the DAG, to this world matrix (translate and rotate).
 	static MStatus queueSetWorld(const MObject& oNode, const MMatrix& mWorld, MDagModifier& dagMod);
