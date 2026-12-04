@@ -1,0 +1,138 @@
+#pragma once
+
+// Maya-free core: no Maya headers in this file or its .cpp.
+// The guide file (design/skeleton-guides.md section 11): the guides that lay out a skeleton, as pins with matrices.
+// {
+//     "formatVersion": 1,
+//     "skeletonHash": "16 hex digits, or empty before a skeleton was made",
+//     "scale": 1,
+//     "guides": [
+//         {"name": "spine_00_M_GDE", "kind": "chain", "side": "Center", "parent": null, "mirror": false, "export": true, "skin": true,
+//          "placement": "pins", "jointCount": 4, "planar": false, "pins": {"pin0": [16 numbers], ..., "roll": [16 numbers]}},
+//         {"name": "leg_00_L_GDE", "kind": "limb", "side": "Left", "parent": ["spine_00_M_GDE", 0], "mirror": true, "export": true,
+//          "skin": true, "footJoints": true, "endOrient": "plane", "jointNames": ["thigh", "shin", "foot", "ball", "toeTip"],
+//          "pins": {"start": [16], "mid": [16], "end": [16], "pole": [16], "ball": [16], "toeTip": [16]}}
+//     ]
+// }
+// One guide per line, sorted by name. "parent" is null or [guide name, joint index or "end"]. A matrix is 16 numbers row by
+// row as Maya's MMatrix, translation in the last row, scale included. A guide's first pin (pin0, or start) is relative to its
+// parent joint (the set's scale when there is no parent) and every other pin is relative to the first pin.
+// Like the marker file, nothing here is a rig input: the skeleton stays the only thing a build reads.
+
+#include "VectorMath.h"
+
+#include <array>
+#include <optional>
+#include <string>
+#include <vector>
+
+struct UpdateTable;
+struct ValidationReport;
+
+// The guide file's version steps. None yet: the format is version 1.
+const UpdateTable& guideUpdateTable();
+
+enum class GuideKind
+{
+	Point,    // one joint with the full frame of its pin
+	Chain,    // jointCount joints, one pin each, and a roll pin
+	Limb,     // start, mid, end and pole, and with footJoints a ball and a toe tip
+	Marker,   // no joint: a frame that follows the joint it is parented under
+};
+
+enum class GuideEndOrient
+{
+	Plane,   // the end joint bends on Z only, in the limb's plane
+	Pin,     // the end joint takes the full frame of its pin
+};
+
+const char* guideKindName(GuideKind kind);
+const char* guideEndOrientName(GuideEndOrient endOrient);
+
+// A pin's name is its key in the file. Chain pins are chainPinName(0) to chainPinName(jointCount - 1) and roll. A point and
+// a marker have chainPinName(0).
+namespace GuidePinName
+{
+	inline constexpr const char* Start{ "start" };
+	inline constexpr const char* Mid{ "mid" };
+	inline constexpr const char* End{ "end" };
+	inline constexpr const char* Pole{ "pole" };
+	inline constexpr const char* Ball{ "ball" };
+	inline constexpr const char* ToeTip{ "toeTip" };
+	inline constexpr const char* Roll{ "roll" };
+}
+
+std::string chainPinName(int index);
+
+struct GuidePin
+{
+	std::string name;
+	std::array<double, 16> matrix{ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 };
+};
+
+// The joint a guide hangs from: a joint of another guide, by index or the last one.
+inline constexpr int kEndJoint{ -1 };
+
+struct GuideParent
+{
+	std::string guide;
+	int joint = 0;   // kEndJoint for "end"
+};
+
+struct Guide
+{
+	std::string name;
+	GuideKind kind{ GuideKind::Point };
+	std::string side{ "Center" };
+	std::optional<GuideParent> parent;   // none: under the set's root
+	bool isMirrored = false;             // JSON key "mirror"
+	bool isExported = true;              // JSON key "export"; a marker's default is false
+	bool isSkinned = true;               // JSON key "skin"; not written for a marker
+	int jointCount = 0;                  // a chain
+	bool isPlanar = false;               // JSON key "planar", a chain
+	GuideEndOrient endOrient{ GuideEndOrient::Plane };   // a limb
+	bool hasFootJoints = false;          // JSON key "footJoints", a limb
+	std::vector<std::string> jointNames;   // a limb: three names, five with the foot
+	std::vector<GuidePin> pins;            // in guidePinNames order
+};
+
+struct GuideSet
+{
+	double scale = 1.0;
+	std::string skeletonHash;
+	std::vector<Guide> guides;
+};
+
+// How many joints a guide makes: 1 for a point, jointCount for a chain, 3 or 5 for a limb, 0 for a marker.
+int guideJointCount(const Guide& guide);
+
+// The pin names a guide must have, in the order the file writes them.
+std::vector<std::string> guidePinNames(const Guide& guide);
+
+// The pin with this name, or null.
+const GuidePin* findPin(const Guide& guide, const std::string& name);
+
+// The index of the guide with this name, or -1.
+int findGuide(const GuideSet& set, const std::string& name);
+
+// Sorts guides by name, the order the file uses.
+void sortGuides(GuideSet& set);
+
+// Everything a guide set must satisfy to be solved or saved, every problem at once: unique names, a valid side, each kind's
+// own fields and exactly its pins, a parent that exists, is not a marker and has the joint, no cycle, and a marker with a
+// parent to follow. Guides stay light (D93): nothing else is checked, so any joint may parent any other.
+void validateGuides(const GuideSet& set, ValidationReport& report);
+
+// The file text above, with the guides sorted.
+std::string serializeGuides(const GuideSet& set);
+
+// Every problem goes into report: bad JSON, a missing, unknown or mistyped key, an unknown formatVersion, and everything
+// validateGuides finds. outSet's guides come back sorted. The caller creates nothing when report has errors.
+// The stored skeletonHash is kept as text: guides are one way, so a hash that differs from a skeleton's is a status for the
+// caller (D70), not an error here.
+void deserializeGuides(const std::string& text, GuideSet& outSet, ValidationReport& report);
+
+// A partial load, how a preset is used: the guides of `source` with these names, in file order, with the source's scale and
+// hash. Nothing is renamed. A guide whose parent is not among them becomes a root and keeps its offsets, so the caller can
+// place it under another joint (a marker left with no parent is invalid until the caller gives it one). An empty `names` takes every guide. A name no guide has is an error.
+bool extractGuides(const GuideSet& source, const std::vector<std::string>& names, GuideSet& outSet, ValidationReport& report);

@@ -108,6 +108,12 @@
     <ClCompile Include="core\MarkerFile.cpp">
       <Filter>core</Filter>
     </ClCompile>
+    <ClCompile Include="core\GuideFile.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="core\GuideSolve.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
     <ClCompile Include="core\SkeletonFile.cpp">
       <Filter>core</Filter>
     </ClCompile>
@@ -417,6 +423,12 @@
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="core\MarkerFile.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="core\GuideFile.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="core\GuideSolve.h">
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="core\SkeletonFile.h">

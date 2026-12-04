@@ -236,6 +236,29 @@ namespace MarkerFileKey
 	inline constexpr const char* World{ "world" };   // in getRigMarkers' result and the rig root's markers, see ResolvedMarker
 }
 
+// Keys in a guides file, see GuideFile.h. Public API: guide files and presets depend on them.
+namespace GuideFileKey
+{
+	inline constexpr const char* FormatVersion{ "formatVersion" };
+	inline constexpr const char* SkeletonHash{ "skeletonHash" };
+	inline constexpr const char* Scale{ "scale" };
+	inline constexpr const char* Guides{ "guides" };
+	inline constexpr const char* Name{ "name" };
+	inline constexpr const char* Kind{ "kind" };
+	inline constexpr const char* Side{ "side" };
+	inline constexpr const char* Parent{ "parent" };
+	inline constexpr const char* Mirror{ "mirror" };
+	inline constexpr const char* Export{ "export" };
+	inline constexpr const char* Skin{ "skin" };
+	inline constexpr const char* Placement{ "placement" };
+	inline constexpr const char* JointCount{ "jointCount" };
+	inline constexpr const char* Planar{ "planar" };
+	inline constexpr const char* EndOrient{ "endOrient" };
+	inline constexpr const char* FootJoints{ "footJoints" };
+	inline constexpr const char* JointNames{ "jointNames" };
+	inline constexpr const char* Pins{ "pins" };
+}
+
 // A transform's rotateOrder, in Maya's enum order. Skeleton files store the names.
 namespace RotateOrders
 {

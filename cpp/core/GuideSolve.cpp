@@ -1,0 +1,384 @@
+#include "GuideSolve.h"
+#include "Constants.h"
+#include "RigTemplateValidation.h"
+
+#include <cmath>
+#include <string>
+
+namespace GuideSolve
+{
+	using namespace VectorMath;
+
+	namespace
+	{
+		// Scene units. A pin this far from its plane, or two pins this close, is worth a warning.
+		constexpr double PlaneTolerance{ 1.0e-3 };
+		constexpr double CoincidentTolerance{ 1.0e-6 };
+		// sin of the angle between the start-to-end line and the pole below which the pole has no side.
+		constexpr double StraightPoleSine{ 1.0e-6 };
+
+		// The frame with its axes made orthonormal: X kept, Y made perpendicular to it, Z = X x Y. Scale and shear go.
+		Mat4 orthonormalFrame(const Mat4& a)
+		{
+			const Vec3 x = normalized(row(a, 0), { 1.0, 0.0, 0.0 });
+			const Vec3 yRaw = row(a, 1);
+			const Vec3 y = normalized(sub(yRaw, scale(x, dot(yRaw, x))), anyPerpendicular(x));
+			return makeFrame(x, y, cross(x, y), origin(a));
+		}
+
+		Mat4 withOrigin(const Mat4& frame, const Vec3& o)
+		{
+			return makeFrame(row(frame, 0), row(frame, 1), row(frame, 2), o);
+		}
+
+		Mat4 scaledFrame(const Mat4& frame, double s)
+		{
+			return makeFrame(VectorMath::scale(row(frame, 0), s), VectorMath::scale(row(frame, 1), s), VectorMath::scale(row(frame, 2), s), origin(frame));
+		}
+
+		Vec3 projectOntoPlane(const Vec3& p, const Vec3& planeOrigin, const Vec3& normal)
+		{
+			return sub(p, VectorMath::scale(normal, dot(sub(p, planeOrigin), normal)));
+		}
+
+		// base turned by `radians` about its own Z, at `o`: the bend of a planar chain.
+		Mat4 bendFrame(const Mat4& base, double radians, const Vec3& o)
+		{
+			const double c = std::cos(radians);
+			const double s = std::sin(radians);
+			const Vec3 x = add(VectorMath::scale(row(base, 0), c), VectorMath::scale(row(base, 1), s));
+			const Vec3 y = add(VectorMath::scale(row(base, 0), -s), VectorMath::scale(row(base, 1), c));
+			return makeFrame(x, y, row(base, 2), o);
+		}
+
+		// The angle about base's Z that takes its X axis to the direction d (d is in the XY plane, or projected onto it).
+		double bendAngle(const Mat4& base, const Vec3& d)
+		{
+			return std::atan2(dot(d, row(base, 1)), dot(d, row(base, 0)));
+		}
+
+		class Solver
+		{
+		public:
+			Solver(const GuideSet& guideSet, std::vector<SolvedGuide>& outGuides, ValidationReport& validationReport)
+				: set(guideSet)
+				, out(outGuides)
+				, report(validationReport)
+			{
+			}
+
+			void run()
+			{
+				const std::size_t count = set.guides.size();
+				out.assign(count, SolvedGuide());
+				done.assign(count, 0);
+				guideScale.assign(count, 1.0);
+				hasChild.assign(count, {});
+				for (std::size_t i = 0; i < count; ++i)
+				{
+					hasChild[i].assign(static_cast<std::size_t>(guideJointCount(set.guides[i])), 0);
+				}
+				for (const Guide& guide : set.guides)
+				{
+					if (guide.parent && guide.kind != GuideKind::Marker)
+					{
+						const int parentIndex = findGuide(set, guide.parent->guide);
+						hasChild[static_cast<std::size_t>(parentIndex)][static_cast<std::size_t>(parentJoint(parentIndex, *guide.parent))] = 1;
+					}
+				}
+				for (std::size_t i = 0; i < count; ++i)
+				{
+					solveGuide(static_cast<int>(i));
+				}
+			}
+
+		private:
+			const GuideSet& set;
+			std::vector<SolvedGuide>& out;
+			ValidationReport& report;
+			std::vector<char> done;
+			std::vector<double> guideScale;           // each guide's first pin scale, its parents' included
+			std::vector<std::vector<char>> hasChild;   // per joint: some other guide hangs under it
+
+			int parentJoint(int parentIndex, const GuideParent& parent) const
+			{
+				return parent.joint == kEndJoint ? guideJointCount(set.guides[static_cast<std::size_t>(parentIndex)]) - 1 : parent.joint;
+			}
+
+			void warn(const Guide& guide, const std::string& text)
+			{
+				report.addWarning("guide '" + guide.name + "'", text);
+			}
+
+			void warnOffPlane(const Guide& guide, const char* pinName, const Vec3& p, const Vec3& planeOrigin, const Vec3& normal, const char* planeName)
+			{
+				if (std::fabs(dot(sub(p, planeOrigin), normal)) > PlaneTolerance)
+				{
+					warn(guide, std::string("pin '") + pinName + "' is off " + planeName + " and is projected onto it, so the joint is not at the pin");
+				}
+			}
+
+			// The solve functions take pin worlds in Left space, aligned with guide.pins, and return the joints' worlds.
+			std::vector<Mat4> solveChain(const Guide& guide, const std::vector<Mat4>& pins)
+			{
+				const std::size_t n = static_cast<std::size_t>(guide.jointCount);
+				const Mat4& roll = pins[n];
+				std::vector<Vec3> p;
+				for (std::size_t i = 0; i < n; ++i)
+				{
+					p.push_back(origin(pins[i]));
+				}
+				if (n == 1)
+				{
+					return { withOrigin(orthonormalFrame(roll), p[0]) };
+				}
+				for (std::size_t i = 0; i + 1 < n; ++i)
+				{
+					if (length(sub(p[i + 1], p[i])) < CoincidentTolerance)
+					{
+						warn(guide, "pins " + std::to_string(i) + " and " + std::to_string(i + 1) + " are in the same place");
+					}
+				}
+
+				// The first joint: X toward the next pin, Y from the roll pin's Y made perpendicular to it.
+				const Vec3 x0 = normalized(sub(p[1], p[0]), normalized(row(roll, 0), { 1.0, 0.0, 0.0 }));
+				const Vec3 rollY = row(roll, 1);
+				const Vec3 y0 = normalized(sub(rollY, VectorMath::scale(x0, dot(rollY, x0))), anyPerpendicular(x0));
+				const Mat4 first = makeFrame(x0, y0, cross(x0, y0), p[0]);
+
+				std::vector<Mat4> frames{ first };
+				if (guide.isPlanar)
+				{
+					const Vec3 normal = row(first, 2);
+					for (std::size_t i = 1; i < n; ++i)
+					{
+						warnOffPlane(guide, chainPinName(static_cast<int>(i)).c_str(), p[i], p[0], normal, "the chain's plane");
+						p[i] = projectOntoPlane(p[i], p[0], normal);
+					}
+					for (std::size_t i = 1; i + 1 < n; ++i)
+					{
+						frames.push_back(bendFrame(first, bendAngle(first, sub(p[i + 1], p[i])), p[i]));
+					}
+				}
+				else
+				{
+					// No plane to keep: each joint is the one before turned by the shortest arc, so no twist builds up.
+					for (std::size_t i = 1; i + 1 < n; ++i)
+					{
+						const Mat4& previous = frames.back();
+						const Vec3 x = normalized(sub(p[i + 1], p[i]), row(previous, 0));
+						const Vec3 y = rotateByArc(row(previous, 1), row(previous, 0), x);
+						frames.push_back(makeFrame(x, y, cross(x, y), p[i]));
+					}
+				}
+				frames.push_back(withOrigin(frames.back(), p[n - 1]));
+				return frames;
+			}
+
+			std::vector<Mat4> solveLimb(const Guide& guide, const std::vector<Mat4>& pins)
+			{
+				const Vec3 start = origin(pins[0]);
+				const Vec3 mid = origin(pins[1]);
+				const Vec3 end = origin(pins[2]);
+				const Vec3 pole = origin(pins[3]);
+
+				// The plane runs through start, end and pole, and the pole is on the -Y side of the joints.
+				const Vec3 axis = sub(end, start);
+				Vec3 poleDirection = sub(pole, start);
+				Vec3 normal = cross(axis, poleDirection);
+				if (length(normal) <= StraightPoleSine * length(axis) * length(poleDirection) || length(normal) < kTiny)
+				{
+					warn(guide, "the pole is on the line from start to end: the start pin's -Y stands in for it");
+					poleDirection = VectorMath::scale(normalized(row(pins[0], 1), { 0.0, 1.0, 0.0 }), -1.0);
+					normal = cross(axis, poleDirection);
+					if (length(normal) < kTiny)
+					{
+						poleDirection = anyPerpendicular(axis);
+						normal = cross(axis, poleDirection);
+					}
+				}
+				const Vec3 planeNormal = normalized(normal, { 0.0, 0.0, 1.0 });
+
+				warnOffPlane(guide, GuidePinName::Mid, mid, start, planeNormal, "the limb's plane");
+				const Vec3 midOnPlane = projectOntoPlane(mid, start, planeNormal);
+				const Vec3 x1 = normalized(sub(midOnPlane, start), normalized(axis, { 1.0, 0.0, 0.0 }));
+				const Vec3 sideOfPole = sub(poleDirection, VectorMath::scale(x1, dot(poleDirection, x1)));
+				const Vec3 y1 = VectorMath::scale(normalized(sideOfPole, anyPerpendicular(x1)), -1.0);
+				const Mat4 first = makeFrame(x1, y1, cross(x1, y1), start);
+
+				std::vector<Mat4> frames{ first, bendFrame(first, bendAngle(first, sub(end, midOnPlane)), midOnPlane) };
+				const bool isPinned = guide.endOrient == GuideEndOrient::Pin;
+				if (isPinned)
+				{
+					frames.push_back(withOrigin(orthonormalFrame(pins[2]), end));
+				}
+				else if (!guide.hasFootJoints)
+				{
+					frames.push_back(withOrigin(frames[1], end));
+				}
+				if (!guide.hasFootJoints)
+				{
+					return frames;
+				}
+
+				// The foot lies in the plane of the end joint's own frame once that breaks the limb's plane.
+				const Mat4& footBase = isPinned ? frames[2] : first;
+				const Vec3 footOrigin = isPinned ? end : start;
+				const Vec3 footNormal = row(footBase, 2);
+				warnOffPlane(guide, GuidePinName::Ball, origin(pins[4]), footOrigin, footNormal, "the foot's plane");
+				warnOffPlane(guide, GuidePinName::ToeTip, origin(pins[5]), footOrigin, footNormal, "the foot's plane");
+				const Vec3 ball = projectOntoPlane(origin(pins[4]), footOrigin, footNormal);
+				const Vec3 toeTip = projectOntoPlane(origin(pins[5]), footOrigin, footNormal);
+				if (!isPinned)
+				{
+					frames.push_back(bendFrame(first, bendAngle(first, sub(ball, end)), end));
+				}
+				frames.push_back(bendFrame(footBase, bendAngle(footBase, sub(toeTip, ball)), ball));
+				frames.push_back(withOrigin(frames.back(), toeTip));
+				return frames;
+			}
+
+			void solveGuide(int index)
+			{
+				const std::size_t i = static_cast<std::size_t>(index);
+				if (done[i])
+				{
+					return;
+				}
+				done[i] = 1;
+				const Guide& guide = set.guides[i];
+
+				// The joint this guide hangs from, and its place with the scale of every guide above carried along.
+				JointRef parentRef;
+				Mat4 anchor = scaledFrame(Mat4(), set.scale);
+				const Mat4* parentWorld = nullptr;
+				if (guide.parent)
+				{
+					const int parentIndex = findGuide(set, guide.parent->guide);
+					solveGuide(parentIndex);
+					parentRef = { parentIndex, parentJoint(parentIndex, *guide.parent) };
+					parentWorld = &out[static_cast<std::size_t>(parentIndex)].joints[static_cast<std::size_t>(parentRef.joint)].world;
+					anchor = scaledFrame(*parentWorld, guideScale[static_cast<std::size_t>(parentIndex)]);
+				}
+
+				// Pin worlds: the first pin sits under the anchor and every other pin under the first.
+				std::vector<Mat4> pins;
+				for (std::size_t p = 0; p < guide.pins.size(); ++p)
+				{
+					const Mat4 local = fromRowMajor(guide.pins[p].matrix.data());
+					pins.push_back(multiply(local, p == 0 ? anchor : pins[0]));
+				}
+				guideScale[i] = length(row(pins[0], 0));
+
+				for (std::size_t p = 0; p < pins.size(); ++p)
+				{
+					if (guide.side == SideNames::Center)
+					{
+						if (std::fabs(pins[p].m[3][0]) > PlaneTolerance)
+						{
+							warn(guide, "pin '" + guide.pins[p].name + "' is off the X = 0 plane and is projected onto it");
+						}
+						pins[p].m[3][0] = 0.0;
+					}
+					if (guide.side == SideNames::Right)
+					{
+						pins[p] = mirrorBehaviour(pins[p]);
+					}
+				}
+
+				std::vector<Mat4> worlds;
+				switch (guide.kind)
+				{
+				case GuideKind::Point:
+				case GuideKind::Marker:
+					worlds = { orthonormalFrame(pins[0]) };
+					break;
+				case GuideKind::Chain:
+					worlds = solveChain(guide, pins);
+					break;
+				case GuideKind::Limb:
+					worlds = solveLimb(guide, pins);
+					break;
+				}
+				if (guide.side == SideNames::Right)
+				{
+					for (Mat4& world : worlds)
+					{
+						world = mirrorBehaviour(world);
+					}
+				}
+
+				SolvedGuide& solved = out[i];
+				if (guide.kind == GuideKind::Marker)
+				{
+					SolvedMarker marker;
+					marker.joint = parentRef;
+					marker.world = worlds[0];
+					marker.offsetLocal = multiply(marker.world, inverseAffine(*parentWorld));
+					solved.marker = marker;
+					return;
+				}
+
+				for (std::size_t j = 0; j < worlds.size(); ++j)
+				{
+					SolvedJoint joint;
+					joint.world = worlds[j];
+					const Mat4* above = parentWorld;
+					if (j > 0)
+					{
+						joint.parent = { index, static_cast<int>(j) - 1 };
+						above = &solved.joints[j - 1].world;
+					}
+					else
+					{
+						joint.parent = parentRef;
+					}
+
+					// Rule 7: a leaf copies its parent's rotation, or the world's when it has no parent.
+					const bool isLeaf = j + 1 == worlds.size() && !hasChild[i][j];
+					if (isLeaf)
+					{
+						const Mat4 rotation = above ? *above : Mat4();
+						joint.world = makeFrame(row(rotation, 0), row(rotation, 1), row(rotation, 2), origin(joint.world));
+					}
+					joint.local = above ? multiply(joint.world, inverseAffine(*above)) : joint.world;
+					joint.jointOrient = eulerXyzDegrees(joint.local);
+					solved.joints.push_back(joint);
+				}
+			}
+		};
+	}
+
+	Mat4 mirrorBehaviour(const Mat4& frame)
+	{
+		Mat4 result;
+		for (int r = 0; r < 3; ++r)
+		{
+			result.m[r][0] = frame.m[r][0];
+			result.m[r][1] = -frame.m[r][1];
+			result.m[r][2] = -frame.m[r][2];
+		}
+		result.m[3][0] = -frame.m[3][0];
+		result.m[3][1] = frame.m[3][1];
+		result.m[3][2] = frame.m[3][2];
+		return result;
+	}
+
+	Planarity planarity(const Mat4& localOrientation)
+	{
+		const Vec3 angles = eulerXyzDegrees(localOrientation);
+		return { angles.x, angles.y };
+	}
+
+	bool solve(const GuideSet& set, std::vector<SolvedGuide>& outGuides, ValidationReport& report)
+	{
+		const std::size_t errorCount = report.errors.size();
+		validateGuides(set, report);
+		if (report.errors.size() != errorCount)
+		{
+			return false;
+		}
+		Solver(set, outGuides, report).run();
+		return true;
+	}
+}

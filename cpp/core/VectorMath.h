@@ -210,6 +210,19 @@ namespace VectorMath
 		return makeFrame(x, y, z, sub(point, rotateAboutAxis(point, axis, radians)));
 	}
 
+	// The X, Y and Z angles in degrees of an orthonormal rotation matrix read as Rx * Ry * Rz with row vectors: the order of
+	// a joint's jointOrient. At gimbal lock (Y near plus or minus 90) Z is set to zero and X takes the whole turn.
+	inline Vec3 eulerXyzDegrees(const Mat4& a)
+	{
+		const double sinY = -a.m[0][2];
+		if (std::fabs(sinY) > 1.0 - 1.0e-12)
+		{
+			const double y = sinY > 0.0 ? 90.0 : -90.0;
+			return { toDegrees(std::atan2(-a.m[2][1], a.m[1][1])), y, 0.0 };
+		}
+		return { toDegrees(std::atan2(a.m[1][2], a.m[2][2])), toDegrees(std::asin(sinY)), toDegrees(std::atan2(a.m[0][1], a.m[0][0])) };
+	}
+
 	// Vertex `vertex` of a buffer of x y z triples.
 	inline Vec3 pointAt(const double* positions, std::size_t vertex)
 	{

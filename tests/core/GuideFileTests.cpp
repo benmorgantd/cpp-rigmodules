@@ -1,0 +1,306 @@
+// core/GuideFile: the file's read and write, every parse error, validation, partial load and its version table
+// (design/skeleton-guides.md section 11).
+
+#include "CoreTests.h"
+
+#include "core/FormatUpdate.h"
+#include "core/GuideFile.h"
+#include "core/RigTemplateValidation.h"
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+namespace
+{
+	// A guide with every pin its kind needs, at distinct places whose numbers (0.1 steps) are not exact in binary.
+	Guide makeGuide(const std::string& name, GuideKind kind, const std::string& side, int jointCount = 0, bool hasFootJoints = false)
+	{
+		Guide guide;
+		guide.name = name;
+		guide.kind = kind;
+		guide.side = side;
+		guide.jointCount = jointCount;
+		guide.hasFootJoints = hasFootJoints;
+		for (const std::string& pinName : guidePinNames(guide))
+		{
+			GuidePin pin;
+			pin.name = pinName;
+			pin.matrix[12] = 0.1 * static_cast<double>(guide.pins.size() + 1);
+			pin.matrix[13] = 0.3 + static_cast<double>(guide.pins.size());
+			guide.pins.push_back(pin);
+		}
+		return guide;
+	}
+
+	// Deliberately not in name order, one guide of each kind, a foot limb under a chain and a marker under the limb.
+	GuideSet makeSet()
+	{
+		const Guide spine = makeGuide("spine_00_M_GDE", GuideKind::Chain, "Center", 3);
+
+		Guide leg = makeGuide("leg_00_L_GDE", GuideKind::Limb, "Left", 0, true);
+		leg.jointNames = { "thigh", "shin", "foot", "ball", "toeTip" };
+		leg.endOrient = GuideEndOrient::Pin;
+		leg.isMirrored = true;
+		leg.parent = GuideParent{ "spine_00_M_GDE", 0 };
+
+		Guide heel = makeGuide("heel_00_L_GDE", GuideKind::Marker, "Left");
+		heel.parent = GuideParent{ "leg_00_L_GDE", 2 };
+		heel.isExported = true;
+
+		Guide jaw = makeGuide("jaw_00_M_GDE", GuideKind::Point, "Center");
+		jaw.parent = GuideParent{ "spine_00_M_GDE", kEndJoint };
+		jaw.isSkinned = false;
+
+		GuideSet set;
+		set.scale = 1.25;
+		set.skeletonHash = "727fc558f44954b9";
+		set.guides = { spine, leg, heel, jaw };
+		return set;
+	}
+
+	struct Parsed
+	{
+		GuideSet set;
+		ValidationReport report;
+	};
+
+	Parsed parse(const std::string& text)
+	{
+		Parsed parsed;
+		deserializeGuides(text, parsed.set, parsed.report);
+		return parsed;
+	}
+
+	bool anyContains(const std::vector<std::string>& lines, const std::string& part)
+	{
+		return std::any_of(lines.begin(), lines.end(), [&part](const std::string& line)
+		{
+			return line.find(part) != std::string::npos;
+		});
+	}
+
+	std::string replaceOnce(std::string text, const std::string& from, const std::string& to)
+	{
+		const std::size_t at = text.find(from);
+		CHECK(at != std::string::npos);
+		return text.replace(at, from.size(), to);
+	}
+
+	void checkSameGuide(const Guide& a, const Guide& b)
+	{
+		CHECK(a.name == b.name);
+		CHECK(a.kind == b.kind);
+		CHECK(a.side == b.side);
+		CHECK(a.parent.has_value() == b.parent.has_value());
+		if (a.parent)
+		{
+			CHECK(a.parent->guide == b.parent->guide);
+			CHECK(a.parent->joint == b.parent->joint);
+		}
+		CHECK(a.isMirrored == b.isMirrored);
+		CHECK(a.isExported == b.isExported);
+		CHECK(a.isSkinned == b.isSkinned || a.kind == GuideKind::Marker);
+		CHECK(a.jointCount == b.jointCount);
+		CHECK(a.isPlanar == b.isPlanar);
+		CHECK(a.endOrient == b.endOrient);
+		CHECK(a.hasFootJoints == b.hasFootJoints);
+		CHECK(a.jointNames == b.jointNames);
+		CHECK(a.pins.size() == b.pins.size());
+		for (std::size_t i = 0; i < a.pins.size(); ++i)
+		{
+			CHECK(a.pins[i].name == b.pins[i].name);
+			CHECK(a.pins[i].matrix == b.pins[i].matrix);   // exact: the file writes the shortest text that reads back as the same double
+		}
+	}
+}
+
+// Every kind, parent, flag and pin survives a save and a load exactly, and the guides come back sorted.
+CORE_TEST(guideFileRoundTrip)
+{
+	const GuideSet set = makeSet();
+	const std::string text = serializeGuides(set);
+	const Parsed parsed = parse(text);
+	CHECK(!parsed.report.hasErrors());
+	CHECK(parsed.set.scale == 1.25);
+	CHECK(parsed.set.skeletonHash == "727fc558f44954b9");
+	CHECK(parsed.set.guides.size() == 4);
+
+	GuideSet sorted = set;
+	sortGuides(sorted);
+	CHECK(sorted.guides[0].name == "heel_00_L_GDE");
+	for (std::size_t i = 0; i < sorted.guides.size(); ++i)
+	{
+		checkSameGuide(sorted.guides[i], parsed.set.guides[i]);
+	}
+	CHECK(serializeGuides(parsed.set) == text);
+}
+
+// One guide per line, sorted by name, so an edit to one guide is a one-line diff.
+CORE_TEST(guideFileWritesOneSortedGuidePerLine)
+{
+	const std::string text = serializeGuides(makeSet());
+	std::vector<std::size_t> at;
+	for (const char* name : { "heel_00_L_GDE", "jaw_00_M_GDE", "leg_00_L_GDE", "spine_00_M_GDE" })
+	{
+		at.push_back(text.find(std::string("\"name\": \"") + name));
+		CHECK(at.back() != std::string::npos);
+	}
+	CHECK(std::is_sorted(at.begin(), at.end()));
+	// The opening brace and three header lines, the guides list's opening line and its four guides, then its close and the brace.
+	CHECK(std::count(text.begin(), text.end(), '\n') == 11);
+	CHECK(text.find("\"formatVersion\": 1") != std::string::npos);
+}
+
+// A file with no guides, and a set that has not made a skeleton yet (an empty hash), are valid.
+CORE_TEST(guideFileAcceptsAnEmptySet)
+{
+	const std::string text = serializeGuides(GuideSet());
+	const Parsed parsed = parse(text);
+	CHECK(!parsed.report.hasErrors());
+	CHECK(parsed.set.guides.empty());
+	CHECK(parsed.set.skeletonHash.empty());
+	CHECK(parsed.set.scale == 1.0);
+}
+
+// Every problem in a file is reported together, with where it is, and nothing is loaded.
+CORE_TEST(guideFileReportsEveryError)
+{
+	const std::string good = serializeGuides(makeSet());
+	std::string bad = replaceOnce(good, "\"kind\": \"point\"", "\"kind\": \"blob\"");
+	bad = replaceOnce(bad, "\"footJoints\": true", "\"footJoints\": 1");
+	bad = replaceOnce(bad, "\"planar\": false", "\"planar\": false, \"extra\": 3");
+	bad = replaceOnce(bad, "\"placement\": \"pins\"", "\"placement\": \"curve\"");
+	Parsed parsed = parse(bad);
+	CHECK(anyContains(parsed.report.errors, "guides[0]") || anyContains(parsed.report.errors, ".kind"));
+	CHECK(anyContains(parsed.report.errors, "footJoints"));
+	CHECK(anyContains(parsed.report.errors, "extra"));
+	CHECK(anyContains(parsed.report.errors, "placement"));
+	CHECK(parsed.set.guides.empty());
+
+	CHECK(parse("not json").report.hasErrors());
+	CHECK(parse("[]").report.hasErrors());
+	CHECK(parse("{\"formatVersion\": \"one\"}").report.hasErrors());
+	CHECK(parse(replaceOnce(good, "\"scale\": 1.25", "\"scale\": 0")).report.hasErrors());
+	CHECK(parse(replaceOnce(good, "\"skeletonHash\": \"727fc558f44954b9\"", "\"skeletonHash\": 5")).report.hasErrors());
+}
+
+// A pin that is missing, extra or not 16 numbers, and a limb with the wrong keys, are errors.
+CORE_TEST(guideFileChecksPinsAndKindKeys)
+{
+	const std::string good = serializeGuides(makeSet());
+	CHECK(anyContains(parse(replaceOnce(good, "\"roll\"", "\"spin\"")).report.errors, "roll"));
+	CHECK(anyContains(parse(replaceOnce(good, "\"pole\"", "\"polish\"")).report.errors, "pole"));
+	CHECK(anyContains(parse(replaceOnce(good, "\"toeTip\": [", "\"toeTip\": [9, ")).report.errors, "toeTip"));
+	CHECK(anyContains(parse(replaceOnce(good, "\"footJoints\"", "\"jointCount\": 2, \"footJoints\"")).report.errors, "jointCount"));
+	// A marker has no skin.
+	CHECK(anyContains(parse(replaceOnce(good, "\"mirror\": false, \"export\": true, \"pins\": {\"pin0\"", "\"mirror\": false, \"export\": true, \"skin\": true, \"pins\": {\"pin0\"")).report.errors,
+		"skin"));
+}
+
+// The parent is null, [guide, index] or [guide, "end"]; anything else is an error.
+CORE_TEST(guideFileParsesTheParent)
+{
+	const std::string good = serializeGuides(makeSet());
+	CHECK(good.find("[\"spine_00_M_GDE\", \"end\"]") != std::string::npos);
+	CHECK(good.find("[\"spine_00_M_GDE\", 0]") != std::string::npos);
+	CHECK(good.find("\"parent\": null") != std::string::npos);
+	CHECK(anyContains(parse(replaceOnce(good, "[\"spine_00_M_GDE\", \"end\"]", "[\"spine_00_M_GDE\", \"mid\"]")).report.errors, "parent"));
+	CHECK(anyContains(parse(replaceOnce(good, "[\"spine_00_M_GDE\", \"end\"]", "\"spine_00_M_GDE\"")).report.errors, "parent"));
+}
+
+// validateGuides: what no set may have, whether it came from a file or a scene.
+CORE_TEST(guideValidateRefusesABadSet)
+{
+	const auto errorsOf = [](const GuideSet& set)
+	{
+		ValidationReport report;
+		validateGuides(set, report);
+		return report.errors;
+	};
+	CHECK(errorsOf(makeSet()).empty());
+
+	GuideSet twice = makeSet();
+	twice.guides.push_back(twice.guides[0]);
+	CHECK(anyContains(errorsOf(twice), "listed twice"));
+
+	GuideSet badSide = makeSet();
+	badSide.guides[0].side = "Middle";
+	CHECK(anyContains(errorsOf(badSide), "side"));
+
+	GuideSet noParent = makeSet();
+	noParent.guides[2].parent.reset();
+	CHECK(anyContains(errorsOf(noParent), "needs a parent"));
+
+	GuideSet cycle = makeSet();
+	cycle.guides[0].parent = GuideParent{ "jaw_00_M_GDE", 0 };
+	CHECK(anyContains(errorsOf(cycle), "own ancestor"));
+
+	GuideSet outOfRange = makeSet();
+	outOfRange.guides[3].parent = GuideParent{ "spine_00_M_GDE", 3 };   // the spine has joints 0 to 2
+	CHECK(anyContains(errorsOf(outOfRange), "no joint 3"));
+
+	GuideSet underMarker = makeSet();
+	underMarker.guides[3].parent = GuideParent{ "heel_00_L_GDE", 0 };
+	CHECK(anyContains(errorsOf(underMarker), "is a marker"));
+
+	GuideSet missingPin = makeSet();
+	missingPin.guides[0].pins.pop_back();
+	CHECK(anyContains(errorsOf(missingPin), "exactly the pins"));
+
+	GuideSet shortNames = makeSet();
+	shortNames.guides[1].jointNames.pop_back();
+	CHECK(anyContains(errorsOf(shortNames), "jointNames"));
+
+	GuideSet noJoints = makeSet();
+	noJoints.guides[0].jointCount = 0;
+	CHECK(anyContains(errorsOf(noJoints), "jointCount"));
+}
+
+// Partial load: the named guides in file order, a guide whose parent is left out becomes a root and keeps its offsets, an
+// unknown name is an error, and no names takes everything.
+CORE_TEST(guideFilePartialLoad)
+{
+	GuideSet source = makeSet();
+	sortGuides(source);   // heel, jaw, leg, spine
+
+	GuideSet picked;
+	ValidationReport report;
+	CHECK(extractGuides(source, { "spine_00_M_GDE", "leg_00_L_GDE", "heel_00_L_GDE" }, picked, report));
+	CHECK(!report.hasErrors());
+	CHECK(picked.guides.size() == 3);
+	CHECK(picked.guides[0].name == "heel_00_L_GDE");   // file order, not the order asked for
+	CHECK(picked.guides[1].name == "leg_00_L_GDE");
+	CHECK(picked.guides[0].parent && picked.guides[0].parent->guide == "leg_00_L_GDE");
+	CHECK(picked.scale == 1.25);
+
+	// The leg without the spine is a root with the same offset.
+	GuideSet leg;
+	CHECK(extractGuides(source, { "leg_00_L_GDE", "heel_00_L_GDE" }, leg, report));
+	const Guide& root = leg.guides[1];
+	CHECK(!root.parent);
+	CHECK(root.pins[0].matrix == source.guides[2].pins[0].matrix);
+	ValidationReport kept;
+	validateGuides(leg, kept);
+	CHECK(!kept.hasErrors());
+
+	GuideSet all;
+	CHECK(extractGuides(source, {}, all, report));
+	CHECK(all.guides.size() == 4);
+
+	GuideSet none;
+	ValidationReport unknown;
+	CHECK(!extractGuides(source, { "tail_00_M_GDE" }, none, unknown));
+	CHECK(anyContains(unknown.errors, "tail_00_M_GDE"));
+	CHECK(none.guides.empty());
+}
+
+// The format has no steps yet: version 1 is current, so 0 is below the minimum and 2 is from a newer build.
+CORE_TEST(guideFileVersionTable)
+{
+	CHECK(guideUpdateTable().minVersion == 1);
+	CHECK(guideUpdateTable().currentVersion() == 1);
+	const std::string good = serializeGuides(makeSet());
+	CHECK(anyContains(parse(replaceOnce(good, "\"formatVersion\": 1", "\"formatVersion\": 0")).report.errors, "formatVersion"));
+	CHECK(anyContains(parse(replaceOnce(good, "\"formatVersion\": 1", "\"formatVersion\": 2")).report.errors, "formatVersion"));
+}
