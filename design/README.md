@@ -55,7 +55,7 @@ Design pages are history with dates, not user documentation. What a feature does
 | Page | Decision | Area |
 |---|---|---|
 | [`asset-pipeline.md`](asset-pipeline.md) | D44, D45 | The art stages before the rig, face data |
-| [`skeleton-guides.md`](skeleton-guides.md) | D93 | Guides: placement rigs (point, chain, limb, spline, aim) that create a skeleton's named, marked, consistently oriented joints, saved as `guides.json` beside the skeleton. Direction decided 2026-12-04; orientation, naming, parenting and commands await sign-off |
+| [`skeleton-guides.md`](skeleton-guides.md) | D93 | Guides: placement rigs (point, chain, limb, aim) that create a skeleton's named, marked, consistently oriented joints, saved as `guides.json` beside the skeleton, with partial files as presets. Direction and orientation rules decided 2026-12-04; kinds, naming, parenting, drawing and commands await sign-off |
 | [`python-file-io.md`](python-file-io.md) | none yet | Moving the pose, animation, library meta, control shape and joint clip file formats from `core/` to `python/rigmodules` dataclasses, with data-in and data-out commands. Feasibility study, 2026-11-27 |
 
 ## Ideas
