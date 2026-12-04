@@ -105,7 +105,7 @@ The Ribbon is generic: tails, necks, wires, and with this form anything anchored
 | The mid anchor is a corner, rest softness 0 (sharp) | **`bendSoftness`** (0 to 1): the default, and so the rest, of the channel of that name, as `startAimBlend` sets its channel's rest. The channel stays keyable | a limb wants a sharp elbow, a ribbon through a curling chain does not |
 | The ik controls at the ends of the curve are dropped | holds for any anchored ribbon | the anchors are another module's controls, so an end control would always sit on one |
 | The first interior control is pinned at the mid anchor, the rest spread by segment length | holds | the mid anchor is where the curve can bend, so it needs a control there before anywhere else |
-| One bind joint exactly at the mid anchor, the first and last at the ends, at least 5 | holds | the corner needs a joint to carry the bend, and with softness 1 the joint just rides the curve |
+| One bind joint exactly at the mid anchor, the first and last at the ends, at least 5 | holds (proposed to allow two stacked at the mid: D92, `stacked-mid-joints.md`) | the corner needs a joint to carry the bend, and with softness 1 the joint just rides the curve |
 | The aim blends and `bendRoundness` are dropped | holds | the anchors give the ends' frames |
 | `twistRamp` positions measured along the anchors | holds | |
 | The channels on the settings control | the `settings` plug (section 3.5) | the plug names whichever control holds them |
