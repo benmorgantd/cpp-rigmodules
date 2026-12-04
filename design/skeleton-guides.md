@@ -2,6 +2,8 @@
 
 **Status:** direction decided (D93, author, 2026-12-04), and the orientation rules of section 5 and the answers of the 2026-12-04 review agreed (D93 amendments). Sections 4 and 6 to 11 are proposals awaiting sign-off, and section 15 lists what is still open. Nothing is built. Each guide kind's command is designed one at a time after this page is signed off.
 
+A concept drawing of a guide scene (viewport, outliner, channel box, the leg plane with its computed `jointOrient`, an interactive finger curve, a preset load and the workflow) is `skeleton-guides-concept.html` beside this page: open it in a browser. Its geometry is illustrative, and its joint frames are computed by the rules of section 5.
+
 ## 1. The problem
 
 Starting a new asset means copying a few files, the skeleton among them, and reshaping that skeleton by hand. A joint with children can't be scaled or reoriented on its own, so the author unparents the children, scales, rotates and translates, freezes transforms and reparents. Names and markup are typed per joint. A Ribbon's bind joints are placed one at a time, though they only need to lie along a curve. Reuse between assets is copy and adjust, with no structure, and orientation is only as consistent as the person placing the joints.

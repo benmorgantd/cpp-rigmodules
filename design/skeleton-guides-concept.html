@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skeleton Guides Concept</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE work: a design concept shown to the rig's author, precise and quiet
+   IDEA a Maya session: viewport, outliner and channel box, with the guides drawn as the plugin would draw them
+   PICTURE a 3/4 perspective viewport of a biped guide set, solved live in the page by the agreed orientation rules
+   COLOUR Maya UI greys and its grey-blue viewport gradient; pins yellow, joints blue, selection green, warnings red, axes RGB
+   TYPE IBM Plex Sans for UI and text, IBM Plex Mono for node and attribute names
+   LAYOUT laptop: viewport 2/3 with outliner and channel box beside; then leg, finger and preset panels; phone: stacked */
+:root{color-scheme:dark;--bg:#232323;--panel:#353535;--panel2:#2c2c2c;--line:#4a4a4a;--ink:#e8e8e8;--mute:#a9a9a9;--pin:#f2c94c;--jnt:#8ab4ff;--sel:#5df2a0;--warn:#ff5252;--crv:#e58cff;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+h2{font-size:20px;line-height:1.2;margin:0 0 6px}
+p{margin:0 0 10px;max-width:68ch}
+.lede{color:var(--mute);font-size:17px}
+code,.m{font-family:var(--mono);font-size:13.5px}
+.app{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);gap:10px;margin-top:18px}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.bar{background:var(--panel2);border-bottom:1px solid var(--line);padding:6px 10px;font-size:13px;color:var(--mute);display:flex;justify-content:space-between;gap:10px}
+.vp{background:linear-gradient(#6b7786,#2b3036 78%)}
+.scroll{overflow-x:auto}
+.vp svg{display:block;width:100%;min-width:640px;height:auto}
+.side{display:grid;gap:10px;align-content:start}
+.tree{margin:0;padding:8px 10px;list-style:none;font-family:var(--mono);font-size:13px;line-height:1.7}
+.tree li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tree .s{background:#4f6f5d;color:#fff}
+.tree .d{color:var(--mute)}
+.cb{width:100%;border-collapse:collapse;font-size:13px}
+.cb td{padding:2px 10px;border-bottom:1px solid #2f2f2f}
+.cb td:first-child{color:var(--mute);text-align:right;width:52%}
+.cb td:last-child{font-family:var(--mono);background:#262626}
+.cb tr.h td{background:var(--panel2);color:var(--ink);text-align:left;font-weight:600;font-family:inherit}
+.cb tr.hot td:last-child{color:var(--sel)}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px}
+.card svg{display:block;width:100%;height:auto;background:linear-gradient(#5f6a78,#2b3036);border-radius:4px;margin:8px 0;touch-action:none}
+.card p{font-size:15px;color:#d4d4d4}
+table.jo{width:100%;border-collapse:collapse;font-size:13px}
+table.jo th,table.jo td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.jo th:first-child,table.jo td:first-child{text-align:left;font-family:var(--mono)}
+table.jo td.z{color:var(--mute)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.ctl button{font:inherit;min-height:40px;min-width:40px;border-radius:5px;border:1px solid #5a5a5a;background:#444;color:var(--ink);cursor:pointer}
+.ctl button:hover{background:#505050}.ctl button:focus-visible{outline:2px solid var(--sel)}
+.ctl button[aria-pressed=true]{background:#4f6f5d;border-color:var(--sel)}
+.ctl output{font-family:var(--mono);min-width:2ch;text-align:center}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:12px;counter-reset:s}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;position:relative}
+.step b{display:block;font-size:15px;margin-bottom:4px}
+.step code{display:block;color:var(--pin);overflow-wrap:anywhere}
+.step .f{margin-top:8px;font-size:13px;color:var(--mute)}
+.step.rig{border-color:#666;background:#2e2e2e}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px;color:#d0d0d0;margin-top:14px}
+.legend svg{vertical-align:middle;margin-right:6px}
+.note{font-size:13px;color:var(--mute);margin-top:18px}
+svg text{font-family:"IBM Plex Sans",system-ui,sans-serif;paint-order:stroke;stroke:#2b3036;stroke-width:3px;stroke-linejoin:round}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.side{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.side{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<h1>Skeleton guides: what a guide scene could look like</h1>
+<p class="lede">A biped laid out with guides. Pins (yellow) place each run of joints, and the guides draw the joints they will make, oriented by the agreed rules. The left side is edited, the right follows it as a live mirror, and nothing here is a rig.</p>
+
+<div class="app">
+ <div class="pane">
+  <div class="bar"><span>persp</span><span>guides_00_M_GDE · opacity 0.6</span></div>
+  <div class="vp scroll"><svg id="main" viewBox="0 0 760 640" role="img" aria-label="Perspective view of a biped guide set"></svg></div>
+ </div>
+ <div class="side">
+  <div class="pane">
+   <div class="bar"><span>Outliner</span></div>
+   <ul class="tree">
+    <li>guides_00_M_GDE</li>
+    <li>&nbsp;spine_00_M_GDE <span class="d">first pin</span></li>
+    <li>&nbsp;&nbsp;pin1 · pin2 · pin3 · roll</li>
+    <li>&nbsp;&nbsp;anchor_00</li>
+    <li class="s">&nbsp;&nbsp;&nbsp;leg_00_L_GDE</li>
+    <li>&nbsp;&nbsp;&nbsp;&nbsp;mid · end · pole · ball · toeTip</li>
+    <li>&nbsp;&nbsp;&nbsp;&nbsp;anchor_02</li>
+    <li>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;heel_00_L_GDE <span class="d">marker</span></li>
+    <li class="d">&nbsp;&nbsp;&nbsp;leg_00_R_GDE (mirror)</li>
+    <li>&nbsp;&nbsp;anchor_03</li>
+    <li>&nbsp;&nbsp;&nbsp;neck_00_M_GDE</li>
+    <li>&nbsp;&nbsp;&nbsp;clavicle_00_L_GDE</li>
+    <li>&nbsp;&nbsp;&nbsp;&nbsp;arm_00_L_GDE</li>
+   </ul>
+  </div>
+  <div class="pane">
+   <div class="bar"><span>Channel Box</span><span>leg_00_L_GDE</span></div>
+   <table class="cb">
+    <tr><td>Translate X</td><td>9.0</td></tr>
+    <tr><td>Translate Y</td><td>96.0</td></tr>
+    <tr><td>Rotate</td><td>0 · 0 · 0</td></tr>
+    <tr><td>Scale</td><td>1.0</td></tr>
+    <tr><td>Side</td><td>Left</td></tr>
+    <tr><td>Joint Names</td><td>thigh shin foot ball toeTip</td></tr>
+    <tr class="hot"><td>Foot Joints</td><td>on</td></tr>
+    <tr><td>End Orient</td><td>plane</td></tr>
+    <tr><td>Mirror</td><td>on</td></tr>
+    <tr><td>Export · Skin</td><td>on · on</td></tr>
+    <tr class="h"><td colspan="2">rigGuide</td></tr>
+    <tr><td>Show Axes · Plane</td><td>on · on</td></tr>
+    <tr><td>Opacity</td><td>0.6</td></tr>
+   </table>
+  </div>
+ </div>
+</div>
+
+<div class="legend" aria-label="Legend">
+ <span><svg width="18" height="18"><rect x="3" y="3" width="12" height="12" fill="none" stroke="#f2c94c" stroke-width="2"/></svg>first pin: the guide's handle and attributes</span>
+ <span><svg width="18" height="18"><circle cx="9" cy="9" r="5" fill="none" stroke="#f2c94c" stroke-width="2"/></svg>pin</span>
+ <span><svg width="18" height="18"><circle cx="9" cy="9" r="5" fill="rgba(138,180,255,.4)" stroke="#8ab4ff"/></svg>joint it will make</span>
+ <span><svg width="26" height="18"><path d="M4 14h18M4 14V2M4 14l6-6" stroke-width="2" fill="none" stroke="#e44"/><path d="M4 14V2" stroke="#4d4" stroke-width="2"/><path d="M4 14l6-6" stroke="#58f" stroke-width="2"/></svg>axes X Y Z</span>
+ <span><svg width="22" height="18"><polygon points="2,16 20,16 12,3" fill="rgba(138,180,255,.18)" stroke="rgba(138,180,255,.5)"/></svg>bend plane</span>
+ <span><svg width="22" height="18"><path d="M2 9h18" stroke="#ddd" stroke-dasharray="3 3"/></svg>pole line</span>
+ <span><svg width="18" height="18"><circle cx="9" cy="9" r="6" fill="none" stroke="#ff5252" stroke-width="2"/></svg>warning, never a block</span>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<div class="grid3">
+ <div class="card">
+  <h2>Leg: one plane from hip to toe tip</h2>
+  <p>The plane runs through <code>start</code>, <code>end</code> and <code>pole</code>. The knee, ball and toe tip pins are projected onto it. The pole sits on the joints' -Y side, and Z is the bend axis. The five foot pivots are <code>marker</code> guides under the ankle anchor.</p>
+  <svg id="leg" viewBox="0 0 420 430" role="img" aria-label="Side view of the leg guide"></svg>
+  <table class="jo" aria-label="jointOrient by joint, degrees"><thead><tr><th>jointOrient</th><th>X</th><th>Y</th><th>Z</th></tr></thead><tbody id="jo"></tbody></table>
+  <p style="margin-top:8px;font-size:13px;color:var(--mute)">Computed in the page from the guide pins. Only the first joint turns on all three axes, the rest bend on Z only, and the leaf has a zero <code>jointOrient</code>. This is the check <code>getRigJointPlanarity</code> would report on any skeleton.</p>
+ </div>
+ <div class="card">
+  <h2>Finger: a curve chain, one roll</h2>
+  <p>Drag the three shape pins. With stretch off, each segment keeps its length and the joints walk the curve from the start. With it on, they spread over the whole curve. Changing the count renumbers the joints in order.</p>
+  <svg id="fin" viewBox="0 0 420 300" role="img" aria-label="A finger guide placed by a curve"></svg>
+  <div class="ctl">
+   <span>jointCount</span><button id="minus" aria-label="Fewer joints">−</button><output id="cnt">3</output><button id="plus" aria-label="More joints">+</button>
+   <button id="str" aria-pressed="false">stretch off</button>
+  </div>
+  <p style="margin-top:10px;font-size:13px;color:var(--mute)">The roll pin at the start rolls every joint at once, so the finger can't twist between joints. A planar chain has no roll per joint.</p>
+ </div>
+ <div class="card">
+  <h2>Presets: load a finger under the hand</h2>
+  <p>A preset is a guide file like any other. Loading it puts the guide under an anchor in this scene and renames it on the way in.</p>
+  <svg id="pre" viewBox="0 0 420 300" role="img" aria-label="Loading a finger preset under the hand guide"></svg>
+  <pre style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere"><code>cmds.loadRigGuides(file="finger",
+    parent="hand_00_L_GDE.end",
+    name="middle", side="Left")</code></pre>
+  <p style="margin-top:10px;font-size:13px;color:var(--mute)">Presets live in a content folder in the repo (<code>presets/guides/</code>, name open). A hand is five fingers under a point, and a biped is presets of presets.</p>
+ </div>
+</div>
+
+<h2 style="margin-top:28px">From guides to a rig</h2>
+<p>Guides make the skeleton and its markers and then step aside. The build reads only the skeleton, as it does today.</p>
+<div class="flow">
+ <div class="step"><b>Load guides</b><code>loadRigGuides</code><div class="f">guides.json, or a preset</div></div>
+ <div class="step"><b>Edit</b><code>move pins · jointCount · parent</code><div class="f">warnings draw, nothing blocks</div></div>
+ <div class="step"><b>Save guides</b><code>saveRigGuides</code><div class="f">skeletons/body/guides.json</div></div>
+ <div class="step"><b>Create</b><code>createRigSkeletonFromGuides createRigMarkersFromGuides</code><div class="f">plain joints and marker locators</div></div>
+ <div class="step"><b>Save skeleton</b><code>saveRigSkeleton saveRigMarkers</code><div class="f">skeleton.json, markers.json</div></div>
+</div>
+<div class="flow" style="grid-template-columns:minmax(0,1fr)"><div class="step rig"><b>Then, unchanged</b><span class="m">skeleton.json + template.json → createRigFromTemplate → rig</span><div class="f">No guide node, pin or file reaches the rig.</div></div></div>
+<p class="note">Concept drawing for <code>design/skeleton-guides.md</code> (D93). Nothing is built. Geometry is illustrative, while the joint frames and the jointOrient table are computed from it by the orientation rules.</p>
+</div></section>
+
+<script>
+{
+const NS='http://www.w3.org/2000/svg';
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const nrm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return mul(a,1/l)};
+const onPlane=(q,o,N)=>sub(q,mul(N,dot(sub(q,o),N)));
+
+// A planar chain by the rules: X down the chain, Z the shared bend axis, the pole on -Y, the last joint copies its parent.
+function planar(pts,pole){
+ const N=nrm(cross(sub(pts[pts.length-1],pts[0]),sub(pole,pts[0])));
+ const P=pts.map((p,i)=>i===0||i===pts.length-1?p:onPlane(p,pts[0],N));
+ const X0=nrm(sub(P[1],P[0]));const w=sub(pole,P[0]);const Y0=mul(nrm(sub(w,mul(X0,dot(w,X0)))),-1);const Z=cross(X0,Y0);
+ const F=[];
+ for(let i=0;i<P.length;i++){
+  if(i<P.length-1){const X=nrm(sub(P[i+1],P[i]));F.push({p:P[i],X,Y:cross(Z,X),Z})}
+  else{const q=F[i-1];F.push({p:P[i],X:q.X,Y:q.Y,Z:q.Z})}
+ }
+ return F;
+}
+const mir=v=>[-v[0],v[1],v[2]];
+const mirF=F=>F.map(f=>({p:mir(f.p),X:[f.X[0],-f.X[1],-f.X[2]],Y:[f.Y[0],-f.Y[1],-f.Y[2]],Z:[f.Z[0],-f.Z[1],-f.Z[2]]}));
+
+// Guide pins (cm, +X is the character's left, +Z forward)
+const G={
+ spine:{pins:[[0,96,-1],[0,108,-3],[0,120,-3],[0,132,-1]],up:[0,110,40]},
+ neck:{pins:[[2.6,145,1],[0,154,3]],up:[0,150,40]},
+ head:{pins:[[0,162,4],[0,177,4]],up:[0,170,40]},
+ clav:{pins:[[2,141,3],[15,144,-1]],up:[8,142,40]},
+ arm:{pins:[[16,143,-2],[36,123,-7],[52,103,-1]],pole:[40,121,-40]},
+ leg:{pins:[[9,94,0],[10,51,4],[11,9,-3],[11,2,8],[11,0,16]],pole:[10,51,45]},
+};
+const mk={heel:[11,0,-7],bankIn:[5,0,7],bankOut:[17,0,7],toePivot:[11,0,8],toeTipPivot:[11,0,17]};
+// The neck's first pin is 2.6 off X = 0: the solve puts the joint on the plane and draws a warning.
+const neckPins=G.neck.pins.map(p=>[0,p[1],p[2]]);
+const F={spine:planar(G.spine.pins,G.spine.up),neck:planar(neckPins,G.neck.up),head:planar(G.head.pins,G.head.up),clav:planar(G.clav.pins,G.clav.up),arm:planar(G.arm.pins,G.arm.pole),leg:planar(G.leg.pins,G.leg.pole)};
+const hand=F.arm[2];
+const fingers=[4.2,1.6,-1,-3.4].map((z,i)=>{const s=add(hand.p,[3.5,-3,z]);const d=nrm([0.42,-1,0.04*(i-1.5)]);const c=nrm([0.1,0.1,1]);const pts=[s,add(s,mul(d,4.4)),add(s,add(mul(d,8),mul(c,-0.8))),add(s,add(mul(d,10.6),mul(c,-1.9)))];return planar(pts,add(s,[0,0,30]))});
+
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}
+function txt(p,x,y,s,o={}){const e=el('text',Object.assign({x,y,fill:o.fill||'#f0f0f0','font-size':o.size||13,'text-anchor':o.anchor||'start'},o.extra||{}),p);e.textContent=s;return e}
+
+// Perspective-ish camera for the main view
+function cam(yaw,pitch,s,cx,cy){const cy0=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);return p=>{const xr=p[0]*cy0-p[2]*sy,zr=p[0]*sy+p[2]*cy0;const yr=p[1]*cp-zr*sp;return[cx+s*xr,cy-s*yr]}}
+
+function drawChain(g,Fr,P,o){
+ const op=o.op??1,col=o.col||'#8ab4ff';
+ for(let i=1;i<Fr.length;i++){const a=P(Fr[i-1].p),b=P(Fr[i].p);const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1,nx=-dy/l*o.bw,ny=dx/l*o.bw;
+  el('polygon',{points:`${a[0]+nx},${a[1]+ny} ${a[0]-nx},${a[1]-ny} ${b[0]},${b[1]}`,fill:col,'fill-opacity':.28*op,stroke:col,'stroke-opacity':.8*op,'stroke-width':1,'stroke-dasharray':o.dash||'none'},g)}
+ for(const f of Fr){const c=P(f.p);
+  if(o.axes){for(const [ax,cl] of [['X','#ff5a4f'],['Y','#57d66a'],['Z','#5b8cff']]){const e=P(add(f.p,mul(f[ax],o.al)));el('line',{x1:c[0],y1:c[1],x2:e[0],y2:e[1],stroke:cl,'stroke-width':1.8,'stroke-opacity':op},g)}}
+  el('circle',{cx:c[0],cy:c[1],r:o.jr,fill:col,'fill-opacity':.4*op,stroke:col,'stroke-opacity':op},g)}
+}
+function pin(g,P,p,o={}){const c=P(p),col=o.col||'#f2c94c',op=o.op??1;
+ if(o.first)el('rect',{x:c[0]-7,y:c[1]-7,width:14,height:14,fill:'none',stroke:col,'stroke-width':2,'stroke-opacity':op},g);
+ else el('circle',{cx:c[0],cy:c[1],r:o.r||5,fill:'none',stroke:col,'stroke-width':2,'stroke-opacity':op},g)}
+function tripod(g,P,p,len,op=1){const c=P(p);for(const [d,cl] of [[[1,0,0],'#ff5a4f'],[[0,1,0],'#57d66a'],[[0,0,1],'#5b8cff']]){const e=P(add(p,mul(d,len)));el('line',{x1:c[0],y1:c[1],x2:e[0],y2:e[1],stroke:cl,'stroke-width':2,'stroke-opacity':op},g)}}
+function planeFill(g,P,pts,op=1){el('polygon',{points:pts.map(p=>P(p).join(',')).join(' '),fill:'#8ab4ff','fill-opacity':.13*op,stroke:'#8ab4ff','stroke-opacity':.35*op},g)}
+function poleLine(g,P,a,b,op=1){const A=P(a),B=P(b);el('line',{x1:A[0],y1:A[1],x2:B[0],y2:B[1],stroke:'#dddddd','stroke-opacity':.8*op,'stroke-dasharray':'4 4'},g)}
+
+// Main viewport
+{
+ const s=document.getElementById('main');const P=cam(0.62,0.12,3.05,385,600);
+ for(let i=-60;i<=60;i+=20){const a=P([i,0,-60]),b=P([i,0,60]),c=P([-60,0,i]),d=P([60,0,i]);el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#9aa3ad','stroke-opacity':i?.25:.5},s);el('line',{x1:c[0],y1:c[1],x2:d[0],y2:d[1],stroke:'#9aa3ad','stroke-opacity':i?.25:.5},s)}
+ const R=el('g',{},s),C=el('g',{},s),L=el('g',{},s),T=el('g',{},s);
+ const jo={bw:2.6,jr:3.6,al:6,axes:true};
+ // right side: live mirror, dim and dashed
+ for(const k of ['clav','arm','leg']){const M=mirF(F[k]);drawChain(R,M,P,Object.assign({},jo,{op:.45,dash:'3 3',axes:false}))}
+ planeFill(R,P,[mir(F.arm[0].p),mir(G.arm.pole),mir(F.arm[2].p)],.5);planeFill(R,P,[mir(F.leg[0].p),mir(G.leg.pole),mir(F.leg[4].p),mir(F.leg[2].p)],.5);
+ for(const fg of fingers)drawChain(R,mirF(fg),P,{bw:1,jr:1.6,al:2,op:.45,dash:'2 2'});
+ for(const k in mk)tripod(R,P,mir(mk[k]),3,.4);
+ // left side and center
+ planeFill(L,P,[F.arm[0].p,G.arm.pole,F.arm[2].p]);planeFill(L,P,[F.leg[0].p,G.leg.pole,F.leg[4].p,F.leg[2].p]);
+ poleLine(L,P,F.arm[1].p,G.arm.pole);poleLine(L,P,F.leg[1].p,G.leg.pole);
+ for(const k of ['spine','neck','head','clav','arm'])drawChain(C,F[k],P,jo);
+ drawChain(L,F.leg,P,Object.assign({},jo,{col:'#5df2a0'}));
+ for(const fg of fingers){drawChain(L,fg,P,{bw:1,jr:1.6,al:2.2,axes:false});const pts=fg.map(f=>P(f.p));el('polyline',{points:pts.map(p=>p.join(',')).join(' '),fill:'none',stroke:'#e58cff','stroke-width':1.2,'stroke-opacity':.8},L)}
+ for(const k in mk)tripod(L,P,mk[k],3.4);
+ // pins
+ for(const k of ['spine','head','clav','arm']){G[k].pins.forEach((p,i)=>pin(T,P,p,{first:i===0}))}
+ G.neck.pins.forEach((p,i)=>pin(T,P,p,{first:i===0}));
+ G.leg.pins.forEach((p,i)=>pin(T,P,p,{first:i===0,col:'#5df2a0'}));pin(T,P,G.leg.pole,{col:'#5df2a0'});pin(T,P,G.arm.pole);
+ const roll=P(G.spine.pins[0]),rollTip=P(add(G.spine.pins[0],mul(F.spine[0].Y,-9)));el('line',{x1:roll[0],y1:roll[1],x2:rollTip[0],y2:rollTip[1],stroke:'#f2c94c','stroke-width':2,'marker-end':'url(#ah)'},T);
+ const defs=el('defs',{},s);const m=el('marker',{id:'ah',viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:6,markerHeight:6,orient:'auto-start-reverse'},defs);el('path',{d:'M0 0L10 5L0 10z',fill:'#f2c94c'},m);
+ const sr=P([0,0,0]);el('rect',{x:sr[0]-12,y:sr[1]-5,width:24,height:10,fill:'none',stroke:'#f2c94c','stroke-width':2},T);
+ // warning: a Center pin off X = 0
+ const w=P(G.neck.pins[0]);el('circle',{cx:w[0],cy:w[1],r:11,fill:'none',stroke:'#ff5252','stroke-width':2.5},T);
+ // labels
+ const lab=(p,dx,dy,t,o)=>{const c=P(p);txt(T,c[0]+dx,c[1]+dy,t,o)};
+ lab(G.neck.pins[0],-16,-12,'Center pin off X = 0',{anchor:'end',fill:'#ff8a8a'});
+ lab(G.head.pins[1],10,-4,'head_00_M_GDE',{});
+ lab(G.spine.pins[0],-22,26,'spine_00_M_GDE · roll pin',{anchor:'end'});
+ lab(G.arm.pole,-10,-12,'arm pole',{anchor:'end'});
+ lab(G.arm.pins[0],12,-10,'arm_00_L_GDE',{});
+ lab(F.arm[2].p,16,24,'fingers: curve chains',{fill:'#f3c6ff'});
+ lab(G.leg.pole,12,4,'leg pole',{fill:'#9ff7c6'});
+ lab(G.leg.pins[0],14,-8,'leg_00_L_GDE (selected)',{fill:'#9ff7c6'});
+ lab(mk.toeTipPivot,10,22,'foot pivots: marker guides',{});
+ lab(mir(F.arm[1].p),-14,-6,'arm_00_R_GDE · live mirror',{anchor:'end',fill:'#c9d6e6'});
+ lab([0,0,0],-20,22,'guides_00_M_GDE · global scale',{anchor:'end'});
+}
+
+// Leg side view and the jointOrient table
+{
+ const s=document.getElementById('leg');const P=p=>[150+3.7*p[2],405-4.05*p[1]];
+ const g=el('g',{},s);el('line',{x1:0,y1:405,x2:420,y2:405,stroke:'#9aa3ad','stroke-opacity':.5},g);
+ planeFill(g,P,[F.leg[0].p,G.leg.pole,mk.toeTipPivot,mk.heel]);
+ poleLine(g,P,F.leg[1].p,G.leg.pole);
+ drawChain(g,F.leg,P,{bw:5,jr:6,al:9,axes:true,col:'#5df2a0'});
+ G.leg.pins.forEach((p,i)=>pin(g,P,p,{first:i===0,col:'#5df2a0',r:8}));pin(g,P,G.leg.pole,{col:'#5df2a0',r:8});
+ for(const k of ['heel','toePivot','toeTipPivot'])tripod(g,P,mk[k],5);
+ const names=['thigh','shin','foot','ball','toeTip'];
+ F.leg.forEach((f,i)=>{const c=P(f.p);if(i<3)txt(g,c[0]-14,c[1]+5,names[i]+'_00_L_JNT',{anchor:'end'})});
+ const b=P(F.leg[3].p);txt(g,b[0]+6,b[1]-30,'ball, toeTip',{});
+ const pl=P(G.leg.pole);txt(g,pl[0]-6,pl[1]-16,'pole on -Y',{anchor:'end'});
+ const h=P(mk.heel);txt(g,h[0]-4,h[1]+18,'heel',{anchor:'middle',size:12});
+ txt(g,410,388,'toe pivots (banks either side)',{anchor:'end',size:12});
+ // jointOrient = child frame times the parent frame's inverse, as Euler XYZ in degrees
+ const rows=f=>[f.X,f.Y,f.Z];
+ const T=a=>[[a[0][0],a[1][0],a[2][0]],[a[0][1],a[1][1],a[2][1]],[a[0][2],a[1][2],a[2][2]]];
+ const mm=(a,b)=>a.map(r=>[0,1,2].map(j=>r[0]*b[0][j]+r[1]*b[1][j]+r[2]*b[2][j]));
+ const eul=m=>{const y=Math.asin(Math.max(-1,Math.min(1,-m[0][2])));return[Math.atan2(m[1][2],m[2][2]),y,Math.atan2(m[0][1],m[0][0])].map(v=>v*180/Math.PI)};
+ const fmt=v=>{const r=Math.round(v*10)/10;return(Math.abs(r)<0.05?0:r).toFixed(1)};
+ let par=F.spine[0];const out=[];
+ F.leg.forEach((f,i)=>{const e=eul(mm(rows(f),T(rows(par))));out.push(`<tr><td>${names[i]}_00_L_JNT</td>${e.map(v=>`<td class="${fmt(v)==='0.0'?'z':''}">${fmt(v)}</td>`).join('')}</tr>`);par=f});
+ document.getElementById('jo').innerHTML=out.join('');
+}
+
+// Finger: curve placement with draggable shape pins
+{
+ const s=document.getElementById('fin');const pins=[[50,215],[200,95],[370,150]];let count=3,stretch=false;const segLen=92;
+ const cr=(p0,p1,p2,p3,t)=>[0,1].map(k=>0.5*((2*p1[k])+(-p0[k]+p2[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t*t+(-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t*t*t));
+ function curve(){const q=[pins[0],...pins,pins[2]];const pts=[];for(let i=0;i<2;i++)for(let j=0;j<=40;j++)pts.push(cr(q[i],q[i+1],q[i+2],q[i+3],j/40));return pts}
+ function at(pts,acc,d){for(let i=1;i<pts.length;i++){if(acc[i]>=d){const t=(d-acc[i-1])/((acc[i]-acc[i-1])||1);return[pts[i-1][0]+(pts[i][0]-pts[i-1][0])*t,pts[i-1][1]+(pts[i][1]-pts[i-1][1])*t]}}return null}
+ function draw(){
+  s.innerHTML='';const pts=curve();const acc=[0];for(let i=1;i<pts.length;i++)acc.push(acc[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));const total=acc[acc.length-1];
+  const step=stretch?total/(count-1):segLen;const need=step*(count-1);const reach=Math.min(need,total);
+  const cut=acc.findIndex(a=>a>=reach);
+  el('polyline',{points:pts.slice(0,cut+1).map(p=>p.join(',')).join(' '),fill:'none',stroke:'#e58cff','stroke-width':2.2},s);
+  el('polyline',{points:pts.slice(Math.max(cut,0)).map(p=>p.join(',')).join(' '),fill:'none',stroke:'#e58cff','stroke-width':2,'stroke-opacity':.3,'stroke-dasharray':'5 4'},s);
+  const J=[];for(let i=0;i<count;i++){const d=i*step;if(d<=total+0.01)J.push(at(pts,acc,Math.min(d,total)))}
+  for(let i=0;i<J.length;i++){const a=J[i],b=J[i+1]||null;const X=b?[b[0]-a[0],b[1]-a[1]]:(()=>{const p=J[i-1];return[a[0]-p[0],a[1]-p[1]]})();const l=Math.hypot(X[0],X[1])||1;const ux=X[0]/l,uy=X[1]/l;
+   if(b){el('polygon',{points:`${a[0]-uy*6},${a[1]+ux*6} ${a[0]+uy*6},${a[1]-ux*6} ${b[0]},${b[1]}`,fill:'#8ab4ff','fill-opacity':.28,stroke:'#8ab4ff'},s)}
+   el('line',{x1:a[0],y1:a[1],x2:a[0]+ux*24,y2:a[1]+uy*24,stroke:'#ff5a4f','stroke-width':2},s);
+   el('line',{x1:a[0],y1:a[1],x2:a[0]-uy*18,y2:a[1]+ux*18,stroke:'#57d66a','stroke-width':2},s);
+   el('circle',{cx:a[0],cy:a[1],r:7,fill:'#8ab4ff','fill-opacity':.45,stroke:'#8ab4ff'},s);el('circle',{cx:a[0],cy:a[1],r:2.2,fill:'#5b8cff'},s);
+   txt(s,a[0]+uy*16,a[1]-ux*16-4,'index_'+String(i).padStart(2,'0'),{size:12.5,anchor:'middle'})}
+  if(!stretch&&need>total+0.5){const e=pts[pts.length-1];el('circle',{cx:e[0],cy:e[1],r:12,fill:'none',stroke:'#ff5252','stroke-width':2.5},s);txt(s,e[0]-4,e[1]+30,'curve shorter than its segments',{anchor:'end',fill:'#ff8a8a',size:12.5})}
+  const r=pins[0];el('circle',{cx:r[0],cy:r[1],r:17,fill:'none',stroke:'#f2c94c','stroke-width':1.5,'stroke-dasharray':'3 3'},s);txt(s,r[0]-2,r[1]+36,'roll pin',{anchor:'middle',size:12.5});
+  pins.forEach((p,i)=>{const h=i===0?el('rect',{x:p[0]-9,y:p[1]-9,width:18,height:18,fill:'rgba(0,0,0,.01)',stroke:'#f2c94c','stroke-width':2.4},s):el('circle',{cx:p[0],cy:p[1],r:9,fill:'rgba(0,0,0,.01)',stroke:'#f2c94c','stroke-width':2.4},s);h.style.cursor='grab';h.dataset.i=i});
+ }
+ let drag=-1;
+ const pt=e=>{const r=s.getBoundingClientRect();return[(e.clientX-r.left)*420/r.width,(e.clientY-r.top)*300/r.height]};
+ s.addEventListener('pointerdown',e=>{const i=e.target.dataset?.i;if(i!==undefined){drag=+i;s.setPointerCapture(e.pointerId)}});
+ s.addEventListener('pointermove',e=>{if(drag<0)return;const p=pt(e);pins[drag]=[Math.max(10,Math.min(410,p[0])),Math.max(10,Math.min(290,p[1]))];draw()});
+ s.addEventListener('pointerup',()=>{drag=-1});
+ const cnt=document.getElementById('cnt'),sb=document.getElementById('str');
+ document.getElementById('minus').addEventListener('click',()=>{count=Math.max(2,count-1);cnt.textContent=count;draw()});
+ document.getElementById('plus').addEventListener('click',()=>{count=Math.min(7,count+1);cnt.textContent=count;draw()});
+ sb.addEventListener('click',()=>{stretch=!stretch;sb.setAttribute('aria-pressed',stretch);sb.textContent=stretch?'stretch on':'stretch off';draw()});
+ draw();
+}
+
+// Preset load
+{
+ const s=document.getElementById('pre');const hand=[80,150];
+ el('rect',{x:hand[0]-9,y:hand[1]-9,width:18,height:18,fill:'none',stroke:'#f2c94c','stroke-width':2.2},s);
+ txt(s,hand[0]-14,hand[1]+5,'hand',{anchor:'end',size:12.5});
+ const ys=[-60,-20,20,60],names=['index','middle','ring','pinky'];
+ ys.forEach((dy,i)=>{const loading=i===1;const a=[hand[0]+40,hand[1]+dy*0.55],pts=[a,[a[0]+55,a[1]+dy*0.25],[a[0]+105,a[1]+dy*0.38+6],[a[0]+140,a[1]+dy*0.45+14]];
+  el('line',{x1:hand[0],y1:hand[1],x2:a[0],y2:a[1],stroke:'#8ab4ff','stroke-opacity':.4,'stroke-dasharray':'2 3'},s);
+  el('polyline',{points:pts.map(p=>p.join(',')).join(' '),fill:'none',stroke:'#e58cff','stroke-width':loading?2.2:1.4,'stroke-opacity':loading?1:.55,'stroke-dasharray':loading?'6 4':'none'},s);
+  pts.slice(0,3).forEach(p=>el('circle',{cx:p[0],cy:p[1],r:5,fill:'#8ab4ff','fill-opacity':loading?.55:.3,stroke:'#8ab4ff','stroke-opacity':loading?1:.6},s));
+  el(loading?'rect':'rect',{x:a[0]-6,y:a[1]-6,width:12,height:12,fill:'none',stroke:loading?'#5df2a0':'#f2c94c','stroke-width':2},s);
+  txt(s,pts[3][0]+8,pts[3][1]+4,(loading?'middle ← finger.json':names[i]),{size:12.5,fill:loading?'#9ff7c6':'#d0d0d0'})});
+}
+}
+</script>
+</body>
+</html>
