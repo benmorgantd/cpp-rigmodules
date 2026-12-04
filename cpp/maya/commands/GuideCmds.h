@@ -73,14 +73,19 @@ protected:
 	// The long name of the flag that carries the number.
 	virtual const char* valueFlag() const = 0;
 	virtual bool resize(const MObject& oGuideNode, int value, MDagModifier& dagMod, std::string& outError) const = 0;
+	// True when the request would change nothing, so the command leaves no undo step.
+	virtual bool isNoop(const MObject& oGuideNode, int value) const;
 
 private:
 	MDagModifier fDagMod;
+	bool fIsNoop = false;
 };
 
 // cmds.setRigGuideJointCount("tail_00_L_GDE", jointCount=6)
 //   A pins chain adds pins at the end, each one more step along the last segment, or removes pins from the end. A curve chain
 //   keeps its shape pins and spreads the joints evenly over the curve again, so the stored segment lengths change.
+//   Typing a new value into a chain's jointCount attribute runs this command on idle, as one undo step that also puts the
+//   typed value back first.
 class SetRigGuideJointCountCmd : public RigGuideResizeCmd
 {
 public:
@@ -91,6 +96,7 @@ public:
 protected:
 	const char* commandName() const override;
 	const char* valueFlag() const override;
+	bool isNoop(const MObject& oGuideNode, int value) const override;
 	bool resize(const MObject& oGuideNode, int value, MDagModifier& dagMod, std::string& outError) const override;
 };
 

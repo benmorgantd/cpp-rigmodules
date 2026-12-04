@@ -216,6 +216,16 @@ MObject GuideScene::findAnchor(const MObject& oGuideNode, int joint)
 	return MObject();
 }
 
+int GuideScene::anchorCount(const MObject& oGuideNode)
+{
+	int count = 0;
+	while (!findAnchor(oGuideNode, count).isNull())
+	{
+		++count;
+	}
+	return count;
+}
+
 bool GuideScene::findAnchorOwner(const MObject& oAnchor, MObject& oOutGuideNode, int& outJoint)
 {
 	if (oAnchor.isNull() || !oAnchor.hasFn(MFn::kTransform))
@@ -935,6 +945,14 @@ bool GuideScene::setJointCount(const MObject& oGuideNode, int jointCount, MDagMo
 {
 	Guide guide;
 	std::vector<std::array<double, 16>> pins;
+	// A value typed into the jointCount attribute is put back first, outside the undo queue: the resize then records the
+	// joint count the guide really has as the value to undo to, and undoing the typed edit lands on the same value.
+	const int existing = anchorCount(oGuideNode);
+	MPlug pJointCount = plugOf(oGuideNode, GuideNodeAttr::JointCount);
+	if (existing > 0 && pJointCount.asInt() != existing && plugOf(oGuideNode, GuideNodeAttr::Kind).asShort() == static_cast<short>(GuideKind::Chain))
+	{
+		pJointCount.setInt(existing);
+	}
 	readSettings(oGuideNode, guide);
 	const bool isCurve = guide.placement == GuidePlacement::Curve;
 	if (!isChainOf(guide, jointCount, outError))

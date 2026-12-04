@@ -1,6 +1,7 @@
 #pragma once
 
 #include <maya/MDataBlock.h>
+#include <maya/MNodeMessage.h>
 #include <maya/MPlug.h>
 #include <maya/MPxNode.h>
 #include <maya/MTypeId.h>
@@ -21,8 +22,15 @@ public:
 	static void* creator();
 	static MStatus initialize();
 	MStatus compute(const MPlug& plug, MDataBlock& data) override;
+	void postConstructor() override;
 
 	static MTypeId id;
+
+private:
+	// Turns a hand-typed jointCount into a setRigGuideJointCount on idle.
+	static void onAttributeChanged(MNodeMessage::AttributeMessage message, MPlug& plug, MPlug& otherPlug, void* clientData);
+
+public:
 
 	// Settings. Enum values follow GuideKind and GuideEndOrient, and the sides are Center, Left, Right.
 	static MObject aGuideName;

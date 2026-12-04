@@ -4,6 +4,7 @@
 #include "core/GuideFile.h"
 #include "core/GuideSolve.h"
 #include "core/RigTemplateValidation.h"
+#include "maya/shared/GuideScene.h"
 #include "maya/shared/Utilities.h"
 
 #include <algorithm>
@@ -12,11 +13,13 @@
 
 #include <maya/MArrayDataBuilder.h>
 #include <maya/MArrayDataHandle.h>
+#include <maya/MFileIO.h>
 #include <maya/MFnEnumAttribute.h>
 #include <maya/MFnMatrixAttribute.h>
 #include <maya/MFnNumericAttribute.h>
 #include <maya/MFnTypedAttribute.h>
 #include <maya/MMatrix.h>
+#include <maya/MNodeMessage.h>
 
 MTypeId RigGuideNode::id(0x002198);
 
@@ -274,6 +277,38 @@ MStatus RigGuideNode::initialize()
 		}
 	}
 	return MStatus::kSuccess;
+}
+
+void RigGuideNode::postConstructor()
+{
+	// The edit is watched with an attribute-changed callback, which Maya drops with the node.
+	MStatus status;
+	MObject oThis = thisMObject();
+	MNodeMessage::addAttributeChangedCallback(oThis, onAttributeChanged, nullptr, &status);
+	CHECK_MSTATUS(status);
+}
+
+void RigGuideNode::onAttributeChanged(MNodeMessage::AttributeMessage message, MPlug& plug, MPlug&, void*)
+{
+	// A jointCount that no longer matches the joints the chain has was typed by hand. Undo, redo and a file load set it too,
+	// but then the scene is being put back as it was and the joints follow.
+	if (!(message & MNodeMessage::kAttributeSet) || plug.attribute() != aJointCount || MGlobal::isUndoing() || MGlobal::isRedoing()
+		|| MFileIO::isReadingFile() || MFileIO::isOpeningFile())
+	{
+		return;
+	}
+	const MObject oNode = plug.node();
+	const int value = plug.asInt();
+	const int existing = GuideScene::anchorCount(oNode);
+	// A guide being made has its count set before its anchors exist: that is not an edit.
+	if (existing > 0 && value != existing && MPlug(oNode, aKind).asShort() == static_cast<short>(GuideKind::Chain))
+	{
+		// The command puts the typed value back and resizes, so the edit is one undo step. It runs on idle because the graph
+		// can't be changed from inside the callback.
+		// evalDeferred, not executeCommandOnIdle: it is the queue a script can flush, which the tests do.
+		const MString command = MString("evalDeferred \"setRigGuideJointCount -jointCount ") + value + " \\\"" + MPlug(oNode, aGuideName).asString() + "\\\"\"";
+		MGlobal::executeCommand(command, false, false);
+	}
 }
 
 MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)

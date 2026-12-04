@@ -515,7 +515,12 @@ namespace
 
 bool RigGuideResizeCmd::isUndoable() const
 {
-	return true;
+	return !fIsNoop;
+}
+
+bool RigGuideResizeCmd::isNoop(const MObject&, int) const
+{
+	return false;
 }
 
 MStatus RigGuideResizeCmd::doIt(const MArgList& args)
@@ -541,6 +546,13 @@ MStatus RigGuideResizeCmd::doIt(const MArgList& args)
 	{
 		MGlobal::displayError(MString(commandName()) + ": no guide named '" + objects[0] + "' is in the scene.");
 		return MStatus::kInvalidParameter;
+	}
+
+	if (isNoop(oGuideNode, value))
+	{
+		fIsNoop = true;
+		setResult(MFnDependencyNode(oGuideNode).findPlug(GuideNodeAttr::JointCount, false).asInt());
+		return MStatus::kSuccess;
 	}
 
 	std::string error;
@@ -583,6 +595,13 @@ const char* SetRigGuideJointCountCmd::commandName() const
 const char* SetRigGuideJointCountCmd::valueFlag() const
 {
 	return kJointCountFlag;
+}
+
+bool SetRigGuideJointCountCmd::isNoop(const MObject& oGuideNode, int value) const
+{
+	const MFnDependencyNode fnGuide(oGuideNode);
+	const int existing = GuideScene::anchorCount(oGuideNode);
+	return existing == value && fnGuide.findPlug(GuideNodeAttr::JointCount, false).asInt() == value;
 }
 
 bool SetRigGuideJointCountCmd::resize(const MObject& oGuideNode, int value, MDagModifier& dagMod, std::string& outError) const

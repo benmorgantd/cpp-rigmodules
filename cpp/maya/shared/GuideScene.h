@@ -46,6 +46,9 @@ public:
 	// The anchor transform of one joint of a guide node, or a null object when the node has no such joint.
 	static MObject findAnchor(const MObject& oGuideNode, int joint);
 
+	// How many joints a guide node has anchors for: the joints that exist, whatever its jointCount attribute says.
+	static int anchorCount(const MObject& oGuideNode);
+
 	// The guide node and joint an anchor belongs to. False when the transform is not a guide's anchor.
 	static bool findAnchorOwner(const MObject& oAnchor, MObject& oOutGuideNode, int& outJoint);
 

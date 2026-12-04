@@ -697,6 +697,23 @@ class ResizeGuides(GuideTestCase):
         self.assertExists(first + "_pin4")
         self.assertEqual(cmds.getAttr(first + "_solver.jointCount"), 5)
 
+    def test_typing_a_joint_count_resizes_the_chain_on_idle(self):
+        # In mayapy evalDeferred runs at once, inside the setAttr, so undo of a typed edit can't be tested here: that needs a
+        # GUI Maya, where the command runs on a real idle as its own undo step.
+        first = self.chain(count=3)
+        cmds.setAttr(first + "_solver.jointCount", 5)
+        cmds.flushIdleQueue()
+        self.assertExists(first + "_pin4")
+        self.assertEqual(cmds.getAttr(first + "_solver.jointCount"), 5)
+        self.assertEqual(self.xs(first, 5), [0.0, 5.0, 10.0, 15.0, 20.0])
+
+    def test_a_typed_joint_count_that_is_refused_is_put_back(self):
+        first = self.chain(count=4, placement="curve", shapeCount=3)
+        cmds.setAttr(first + "_solver.jointCount", 1)
+        cmds.flushIdleQueue()
+        self.assertEqual(cmds.getAttr(first + "_solver.jointCount"), 4)
+        self.assertExists(first + "_anchor3")
+
     def test_a_guide_on_the_end_follows_the_last_joint_when_the_count_changes(self):
         first = self.chain(count=3)
         child = cmds.createRigGuide(kind="point", name="hand", side="Left", parent=first + ".end")
