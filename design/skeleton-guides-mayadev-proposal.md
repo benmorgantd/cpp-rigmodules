@@ -15,8 +15,8 @@ Source: `design/skeleton-guides.md` sections 3 (attributes), 11 (the file) and 1
 
 | Need | Provided by |
 |---|---|
-| Write the scene's guides to a file, whole or some of them | `cmds.saveRigGuides(file=..., guides=[...])`, returns the file's content hash |
-| Read a file into the scene, whole or partly | `cmds.loadRigGuides(file=..., guides=[...])`, returns the guide names; loading a Left guide with `mirror` rebuilds its Right follower |
+| Write the scene's guides to a file, whole or some of them | `cmds.saveRigGuides(file=..., guides=[...])`, returns the number of guides written |
+| Read a file into the scene, whole or partly | `cmds.loadRigGuides(file=..., guides=[...])`, returns the first pin of each guide loaded; loading a Left guide with `mirror` rebuilds its Right follower |
 | List guides and their state | `cmds.getRigGuides(...)` |
 | Make or edit a guide | `createRigGuide`, `insertRigGuidePin`, `removeRigGuidePin`, `fitRigGuideLengths`, `duplicateRigGuide`, `setRigGuideMirror` |
 | Skeleton and markers from guides, with a report first | `createRigSkeletonFromGuides(query=True)` then the real call; `createRigMarkersFromGuides` |
@@ -60,7 +60,7 @@ The panel merges the two, marks each preset's source, and a user preset hides a 
 
 **Create a preset from the selection.** In the guide list, select guides and press **Create Preset**. The panel asks for a name and calls `cmds.saveRigGuides(guides=<selected>, file=<user folder>/<name>.json)`. That is the whole of it: no commit, no push, no rebuild. Delete and Rename Preset act on user presets only. Shipped presets are read-only in the panel.
 
-**Loading a preset** calls `cmds.loadRigGuides(file=..., guides=...)` under a chosen parent anchor, with a rename, as the design's presets section has it.
+**Loading a preset** calls `cmds.loadRigGuides(file=..., guides=...)` under a chosen parent anchor. The rename on load the design's presets section describes is not built: the file's names are kept.
 
 **RigModules question to settle before building this.** A preset saved from a selection can have guides whose `parent` is outside the selection (an arm whose parent is the clavicle that was not selected). I have not checked what `saveRigGuides(guides=[...])` writes for that parent. The proposal is that it is written as `null` and recorded in the file, so the preset loads under any anchor the user picks. If the command writes the dangling name today, that is a small RigModules change, made with this phase, and not a mayadev one.
 

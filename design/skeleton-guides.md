@@ -124,10 +124,10 @@ The `rigGuide` node draws what it will make and why:
 
 ## 9. Presets
 
-A preset is a guide file holding a few guides (a finger, a hand, a spine, an arm, a leg with its foot pivots) in the same format as an asset's `guides.json`, so there is no second format. Loading one places it under a guide in the scene and renames it on the way in:
+A preset is a guide file holding a few guides (a finger, a hand, a spine, an arm, a leg with its foot pivots) in the same format as an asset's `guides.json`, so there is no second format. Loading one places it under a guide in the scene. Renaming on the way in (`name`, `side` flags) is not built; the file's names are kept:
 
 ```python
-cmds.loadRigGuides(file="finger", parent="hand_00_L_GDE.end", name="middle", side="Left")
+cmds.loadRigGuides(file="finger", parent="hand_00_L_GDE.end")
 ```
 
 - **Where they live:** a new top-level folder in this repo for content, source data that is not code (author, 2026-12-04): `content/guides/` (author, 2026-12-04), beside `cpp/`, `python/` and `RigTemplates/`. A `file` given as a bare name is looked up there, and a path is read as a path. `RigModules.mod` puts the folder on an environment variable so the plugin finds it wherever the module is installed. The folder name is open (question 1).

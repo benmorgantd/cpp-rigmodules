@@ -192,7 +192,7 @@ void sortGuides(GuideSet& set);
 
 // Everything a guide set must satisfy to be solved or saved, every problem at once: unique names, a valid side, each kind's
 // own fields and exactly its pins, a parent that exists, is not a marker and has the joint, no cycle, and a marker with a
-// parent to follow. Guides stay light (D93): nothing else is checked, so any joint may parent any other.
+// parent to follow. Guides stay light: nothing else is checked, so any joint may parent any other (design/skeleton-guides.md).
 // hasExternalParent: the caller hangs the guides that have no parent here from a joint outside the set (a partial load or
 // createRigGuide under a joint of the scene), so a root marker is not missing its joint.
 void validateGuides(const GuideSet& set, ValidationReport& report, bool hasExternalParent = false);
@@ -203,7 +203,7 @@ std::string serializeGuides(const GuideSet& set);
 // Every problem goes into report: bad JSON, a missing, unknown or mistyped key, an unknown formatVersion, and everything
 // validateGuides finds. outSet's guides come back sorted. The caller creates nothing when report has errors.
 // The stored skeletonHash is kept as text: guides are one way, so a hash that differs from a skeleton's is a status for the
-// caller (D70), not an error here.
+// caller (a stale hash is reported like a stale markers hash), not an error here.
 void deserializeGuides(const std::string& text, GuideSet& outSet, ValidationReport& report);
 
 // A partial load, how a preset is used: the guides of `source` with these names, in file order, with the source's scale and
