@@ -128,8 +128,8 @@ A preset is a guide file holding a few guides (a finger, a hand, a spine, an arm
 cmds.loadRigGuides(file="finger", parent="hand_00_L_GDE.end", name="middle", side="Left")
 ```
 
-- **Where they live:** a new top-level folder in this repo for content, source data that is not code (author, 2026-12-04): `presets/guides/`, beside `cpp/`, `python/` and `RigTemplates/`. A `file` given as a bare name is looked up there, and a path is read as a path. `RigModules.mod` puts the folder on an environment variable so the plugin finds it wherever the module is installed. The folder name is open (question 1).
-- **Template presets** go in the same area later (`presets/templates/`), once templates change less often. `RigTemplates/` would move there then, not now.
+- **Where they live:** a new top-level folder in this repo for content, source data that is not code (author, 2026-12-04): `content/guides/` (author, 2026-12-04), beside `cpp/`, `python/` and `RigTemplates/`. A `file` given as a bare name is looked up there, and a path is read as a path. `RigModules.mod` puts the folder on an environment variable so the plugin finds it wherever the module is installed. The folder name is open (question 1).
+- **Template presets** go in the same area later (`content/templates/`), once templates change less often. `RigTemplates/` would move there then, not now.
 - `guides` picks which guides of a file to load, so any asset's file is a preset source too.
 - `name` renames the top guide loaded. `side` moves the whole load to that side and mirrors it.
 - The preset's top guide keeps its offset from its stored parent anchor, now under the new anchor. Its scale comes with it, and the set's global scale applies on top.
@@ -226,4 +226,4 @@ Guides could later help write templates in a friendlier way: a guide set knows w
 
 ## 15. Open questions
 
-1. **The content folder's name:** `presets/` (proposed, with `guides/` and later `templates/` under it), or `content/`?
+None. Sections 4 and 6 to 11 await sign-off.
