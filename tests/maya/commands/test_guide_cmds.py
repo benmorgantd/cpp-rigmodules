@@ -118,6 +118,40 @@ class CreateGuide(GuideTestCase):
         self.assertExists("leg_00_L_GDE_anchor4")
         self.assertEqual(self.guides()["leg_00_L_GDE"]["jointCount"], 5)
 
+    def aim(self, name="aim", side="Left", **kwargs):
+        return cmds.createRigGuide(kind="aim", name=name, side=side, jointNames=["eye", "eyeTarget", "eyeUp"], **kwargs)
+
+    def test_an_aim_makes_three_joints_at_its_pins_and_aims_the_first_at_the_target(self):
+        self.aim()
+        self.assertEqual(cmds.getAttr("aim_00_L_GDE_solver.warnings"), "")
+        for pin in ("target", "up"):
+            self.assertExists("aim_00_L_GDE_" + pin)
+        self.assertEqual(self.guides()["aim_00_L_GDE"]["jointCount"], 3)
+        cmds.setAttr("aim_00_L_GDE_target.translate", 0.0, 5.0, 0.0)
+        # X at the target, Z toward the up pin (0, 0, 5), so Y = Z x X points to -X.
+        aim = self.joint_world("aim_00_L_GDE", 0)
+        self.assertClose(aim[0:3], [0.0, 1.0, 0.0])
+        self.assertClose(aim[4:7], [-1.0, 0.0, 0.0])
+        self.assertClose(aim[8:11], [0.0, 0.0, 1.0])
+        self.assertClose(self.joint_world("aim_00_L_GDE", 1)[12:15], [0.0, 5.0, 0.0])
+        self.assertClose(self.joint_world("aim_00_L_GDE", 2)[12:15], [0.0, 0.0, 5.0])
+        # The target and up joints are ends: they take the aim joint's rotation.
+        self.assertClose(self.joint_world("aim_00_L_GDE", 1)[0:3], aim[0:3])
+        self.assertClose(self.joint_world("aim_00_L_GDE", 2)[0:3], aim[0:3])
+
+    def test_an_aim_with_the_wrong_number_of_joint_names_is_refused(self):
+        self.assertMayaError(lambda: cmds.createRigGuide(kind="aim", name="aim", jointNames=["eye"]), "nothing was created")
+
+    def test_an_aim_round_trips_through_the_guide_file(self):
+        self.aim()
+        saved = self.save()["guides"][0]
+        self.assertEqual(saved["kind"], "aim")
+        self.assertEqual(sorted(saved["pins"]), ["origin", "target", "up"])
+        self.assertEqual(saved["jointNames"], ["eye", "eyeTarget", "eyeUp"])
+        cmds.delete("guides_00_M_GDE")
+        cmds.loadRigGuides(file=self.path)
+        self.assertEqual(self.save()["guides"][0], saved)
+
     def test_a_guide_parents_under_a_joint_anchor_and_follows_it(self):
         self.chain()
         hand = cmds.createRigGuide(kind="point", name="hand", side="Left", parent="tail_00_L_GDE.end")
@@ -144,7 +178,7 @@ class CreateGuide(GuideTestCase):
 
     def test_bad_flags_are_refused(self):
         self.assertMayaError(lambda: cmds.createRigGuide(kind="chain", name="tail"), "-jointCount")
-        self.assertMayaError(lambda: cmds.createRigGuide(kind="spline", name="tail"), "point, chain, limb or marker")
+        self.assertMayaError(lambda: cmds.createRigGuide(kind="spline", name="tail"), "point, chain, limb, aim or marker")
         self.assertMayaError(lambda: cmds.createRigGuide(kind="point", name="tail", parent="nothing.end"), "no guide named")
         self.assertMayaError(lambda: cmds.createRigGuide(kind="marker", name="heel", side="Left"), "nothing was created")
         self.assertMayaError(lambda: cmds.createRigGuide(kind="limb", name="leg", jointNames=["thigh"]), "nothing was created")

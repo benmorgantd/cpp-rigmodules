@@ -124,6 +124,10 @@ namespace
 				matrices.push_back(translationArray(2.0 * kPinSpacing + 2.5, -1.5, 0.0));
 			}
 			break;
+		case GuideKind::Aim:
+			// The target ahead along X and the up pin above it, as the Aim module rests.
+			matrices = { translationArray(0.0, 0.0, 0.0), translationArray(kPinSpacing, 0.0, 0.0), translationArray(0.0, 0.0, kPinSpacing) };
+			break;
 		}
 
 		const std::vector<std::string> names = guidePinNames(guide);
@@ -152,7 +156,7 @@ namespace
 
 	bool parseKind(const std::string& text, GuideKind& outKind)
 	{
-		for (const GuideKind kind : { GuideKind::Point, GuideKind::Chain, GuideKind::Limb, GuideKind::Marker })
+		for (const GuideKind kind : { GuideKind::Point, GuideKind::Chain, GuideKind::Limb, GuideKind::Aim, GuideKind::Marker })
 		{
 			if (text == guideKindName(kind))
 			{
@@ -252,7 +256,7 @@ MStatus CreateRigGuideCmd::doIt(const MArgList& args)
 	Guide guide;
 	if (!parseKind(kindText.asChar(), guide.kind))
 	{
-		MGlobal::displayError(MString(aCommandString) + ": -kind '" + kindText + "' is not point, chain, limb or marker.");
+		MGlobal::displayError(MString(aCommandString) + ": -kind '" + kindText + "' is not point, chain, limb, aim or marker.");
 		return MStatus::kInvalidParameter;
 	}
 	MString side = SideNames::Center;
@@ -356,6 +360,9 @@ MStatus CreateRigGuideCmd::doIt(const MArgList& args)
 				return MStatus::kInvalidParameter;
 			}
 		}
+	}
+	if (guide.kind == GuideKind::Limb || guide.kind == GuideKind::Aim)
+	{
 		status = CommandUtils::readStringList(argData, kJointNamesFlag, guide.jointNames);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 	}

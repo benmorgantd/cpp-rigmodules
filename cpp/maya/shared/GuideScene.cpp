@@ -90,6 +90,9 @@ namespace
 		{
 			guide.endOrient = static_cast<GuideEndOrient>(plugOf(oGuideNode, GuideNodeAttr::EndOrient).asShort());
 			guide.hasFootJoints = plugOf(oGuideNode, GuideNodeAttr::FootJoints).asBool();
+		}
+		if (guide.kind == GuideKind::Limb || guide.kind == GuideKind::Aim)
+		{
 			const nlohmann::json names = nlohmann::json::parse(plugOf(oGuideNode, GuideNodeAttr::JointNames).asString().asChar(), nullptr, false);
 			if (names.is_array())
 			{

@@ -40,7 +40,8 @@ enum class GuideKind
 	Point,    // one joint with the full frame of its pin
 	Chain,    // jointCount joints, one pin each, and a roll pin
 	Limb,     // start, mid, end and pole, and with footJoints a ball and a toe tip
-	Marker,   // no joint: a frame that follows the joint it is parented under
+	Aim,      // origin, target and up: the aim joint, and the target and up joints the Aim module selects
+	Marker,  // no joint: a frame that follows the joint it is parented under
 };
 
 enum class GuideEndOrient
@@ -84,6 +85,9 @@ namespace GuidePinName
 	inline constexpr const char* Ball{ "ball" };
 	inline constexpr const char* ToeTip{ "toeTip" };
 	inline constexpr const char* Roll{ "roll" };
+	inline constexpr const char* Origin{ "origin" };
+	inline constexpr const char* Target{ "target" };
+	inline constexpr const char* Up{ "up" };
 }
 
 std::string chainPinName(int index);
@@ -122,7 +126,7 @@ struct Guide
 	std::vector<double> segmentLengths;   // jointCount - 1 lengths, used when not stretched
 	GuideEndOrient endOrient{ GuideEndOrient::Plane };   // a limb
 	bool hasFootJoints = false;          // JSON key "footJoints", a limb
-	std::vector<std::string> jointNames;   // a limb: three names, five with the foot
+	std::vector<std::string> jointNames;   // a limb: three names, five with the foot. An aim: the aim, target and up joints
 	std::vector<GuidePin> pins;            // in guidePinNames order
 };
 
@@ -133,7 +137,7 @@ struct GuideSet
 	std::vector<Guide> guides;
 };
 
-// How many joints a guide makes: 1 for a point, jointCount for a chain, 3 or 5 for a limb, 0 for a marker.
+// How many joints a guide makes: 1 for a point, jointCount for a chain, 3 or 5 for a limb, 3 for an aim, 0 for a marker.
 int guideJointCount(const Guide& guide);
 
 // How many pins position a chain's joints (not counting the roll pin): jointCount for pins placement, shapeCount for curve.

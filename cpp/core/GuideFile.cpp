@@ -13,7 +13,7 @@ namespace
 {
 	constexpr const char* EndKeyword{ "end" };
 
-	constexpr GuideKind AllKinds[]{ GuideKind::Point, GuideKind::Chain, GuideKind::Limb, GuideKind::Marker };
+	constexpr GuideKind AllKinds[]{ GuideKind::Point, GuideKind::Chain, GuideKind::Limb, GuideKind::Aim, GuideKind::Marker };
 
 	std::string kindList()
 	{
@@ -66,6 +66,8 @@ const char* guideKindName(GuideKind kind)
 		return "chain";
 	case GuideKind::Limb:
 		return "limb";
+	case GuideKind::Aim:
+		return "aim";
 	case GuideKind::Marker:
 		return "marker";
 	}
@@ -138,6 +140,7 @@ int guideShapePinCount(const Guide& guide)
 	case GuideKind::Chain:
 		return guide.placement == GuidePlacement::Curve ? guide.shapeCount : guide.jointCount;
 	case GuideKind::Limb:
+	case GuideKind::Aim:
 		return 0;
 	}
 	return 0;
@@ -153,6 +156,8 @@ int guideJointCount(const Guide& guide)
 		return guide.jointCount;
 	case GuideKind::Limb:
 		return guide.hasFootJoints ? 5 : 3;
+	case GuideKind::Aim:
+		return 3;
 	case GuideKind::Marker:
 		return 0;
 	}
@@ -182,6 +187,9 @@ std::vector<std::string> guidePinNames(const Guide& guide)
 			names.push_back(GuidePinName::Ball);
 			names.push_back(GuidePinName::ToeTip);
 		}
+		break;
+	case GuideKind::Aim:
+		names = { GuidePinName::Origin, GuidePinName::Target, GuidePinName::Up };
 		break;
 	}
 	return names;
@@ -258,7 +266,7 @@ void validateGuides(const GuideSet& set, ValidationReport& report, bool hasExter
 				report.addError(where, "segmentLengths must be " + std::to_string(expectedLengths) + " lengths, each more than 0");
 			}
 		}
-		if (guide.kind == GuideKind::Limb)
+		if (guide.kind == GuideKind::Limb || guide.kind == GuideKind::Aim)
 		{
 			const std::size_t expected = static_cast<std::size_t>(guideJointCount(guide));
 			const std::set<std::string> distinct(guide.jointNames.begin(), guide.jointNames.end());
@@ -383,6 +391,9 @@ std::string serializeGuides(const GuideSet& set)
 		{
 			out += keyText(GuideFileKey::FootJoints) + boolText(guide.hasFootJoints) + ", ";
 			out += keyText(GuideFileKey::EndOrient) + jsonText(guideEndOrientName(guide.endOrient)) + ", ";
+		}
+		if (guide.kind == GuideKind::Limb || guide.kind == GuideKind::Aim)
+		{
 			out += keyText(GuideFileKey::JointNames) + nlohmann::json(guide.jointNames).dump() + ", ";
 		}
 		out += keyText(GuideFileKey::Pins) + "{";
@@ -515,6 +526,11 @@ namespace
 			RigTemplateValidation::checkKeys(entry,
 				{ GuideFileKey::Name, GuideFileKey::Kind, GuideFileKey::Side, GuideFileKey::Parent, GuideFileKey::Pins, GuideFileKey::FootJoints,
 					GuideFileKey::EndOrient, GuideFileKey::JointNames },
+				{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin }, where, report);
+			break;
+		case GuideKind::Aim:
+			RigTemplateValidation::checkKeys(entry,
+				{ GuideFileKey::Name, GuideFileKey::Kind, GuideFileKey::Side, GuideFileKey::Parent, GuideFileKey::Pins, GuideFileKey::JointNames },
 				{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin }, where, report);
 			break;
 		}
@@ -657,6 +673,9 @@ namespace
 				report.addError(path(GuideFileKey::EndOrient), std::string("must be \"") + guideEndOrientName(GuideEndOrient::Plane) + "\" or \""
 					+ guideEndOrientName(GuideEndOrient::Pin) + "\"");
 			}
+		}
+		if (guide.kind == GuideKind::Limb || guide.kind == GuideKind::Aim)
+		{
 			const nlohmann::json& names = entry.at(GuideFileKey::JointNames);
 			if (!names.is_array() || !std::all_of(names.begin(), names.end(), [](const nlohmann::json& n)
 				{

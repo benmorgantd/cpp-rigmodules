@@ -16,8 +16,9 @@
 //   -> the guide's first pin
 //   Makes one guide with a default layout (pins 5 units apart along its X, a leg or arm 10 long), named
 //   <name>_00_<L|R|M>_GDE, under the guide joint parent names ("<guide>.<joint index>" or "<guide>.end") or under the set's
-//   root, which is made when the scene has none. kind is point, chain, limb or marker. A chain needs jointCount, a limb
-//   needs jointNames (three, or five with footJoints=True), a marker needs a parent. A chain with placement="curve" rides a
+//   root, which is made when the scene has none. kind is point, chain, limb, aim or marker. A chain needs jointCount, a limb
+//   needs jointNames (three, or five with footJoints=True), an aim needs three (the aim, target and up joints), a marker needs
+//   a parent. A chain with placement="curve" rides a
 //   curve through shapeCount pins (default 3): its joints spread over the whole curve with stretch=True (spacing "even" or
 //   "ends"), and otherwise keep the segment lengths the default layout gives (see fitRigGuideLengths). endOrient is "plane" or "pin", export
 //   defaults to True (False for a marker), skin and mirror to True and False. Undoable.

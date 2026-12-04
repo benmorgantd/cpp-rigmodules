@@ -101,6 +101,9 @@ namespace GuideSolve
 				case GuideKind::Limb:
 					worlds = solveLimb(guide, pins);
 					break;
+				case GuideKind::Aim:
+					worlds = solveAim(guide, pins);
+					break;
 				}
 				if (guide.side == SideNames::Right)
 				{
@@ -127,12 +130,16 @@ namespace GuideSolve
 					const Mat4* above = parentWorld;
 					if (j > 0)
 					{
-						joint.parent = { guideIndex, static_cast<int>(j) - 1 };
-						above = &solved.joints[j - 1].world;
+						// An aim's target and up joints both hang from its aim joint, a chain's joint from the one before it.
+						const std::size_t aboveIndex = guide.kind == GuideKind::Aim ? 0 : j - 1;
+						joint.parent = { guideIndex, static_cast<int>(aboveIndex) };
+						above = &solved.joints[aboveIndex].world;
 					}
 
-					// Rule 7: a leaf copies its parent's rotation, or the world's when it has no parent.
-					const bool isLeaf = j + 1 == worlds.size() && !hasChild[j];
+					// Rule 7: a leaf copies its parent's rotation, or the world's when it has no parent. An aim's target and up
+					// joints are both ends.
+					const bool isEnd = guide.kind == GuideKind::Aim ? j > 0 : j + 1 == worlds.size();
+					const bool isLeaf = isEnd && !hasChild[j];
 					if (isLeaf)
 					{
 						const Mat4 rotation = above ? *above : Mat4();
@@ -232,6 +239,31 @@ namespace GuideSolve
 				}
 				frames.push_back(withOrigin(frames.back(), p[n - 1]));
 				return frames;
+			}
+
+			// The aim joint's X points at the target and its Z toward the up pin, which is what the Aim module rests on. The
+			// target and up joints sit at their pins with the aim joint's rotation.
+			std::vector<Mat4> solveAim(const Guide& guide, const std::vector<Mat4>& pins)
+			{
+				const Vec3 from = origin(pins[0]);
+				const Vec3 target = origin(pins[1]);
+				const Vec3 up = origin(pins[2]);
+				const Vec3 aim = sub(target, from);
+				if (length(aim) < CoincidentTolerance)
+				{
+					warn(guide, "the target is in the same place as the origin: the origin pin's X stands in for the aim");
+				}
+				const Vec3 x = normalized(aim, normalized(row(pins[0], 0), { 1.0, 0.0, 0.0 }));
+				const Vec3 upDirection = sub(up, from);
+				const Vec3 sideOfUp = sub(upDirection, VectorMath::scale(x, dot(upDirection, x)));
+				if (length(sideOfUp) < CoincidentTolerance)
+				{
+					warn(guide, "the up pin is on the aim line: the origin pin's Z stands in for it");
+				}
+				const Vec3 pinZ = row(pins[0], 2);
+				const Vec3 z = normalized(sideOfUp, normalized(sub(pinZ, VectorMath::scale(x, dot(pinZ, x))), anyPerpendicular(x)));
+				const Mat4 first = makeFrame(x, cross(z, x), z, from);
+				return { first, withOrigin(first, target), withOrigin(first, up) };
 			}
 
 			std::vector<Mat4> solveLimb(const Guide& guide, const std::vector<Mat4>& pins)

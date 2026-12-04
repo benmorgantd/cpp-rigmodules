@@ -59,7 +59,7 @@ namespace
 				usage = indexedUsage(base, j);
 				index = j;
 			}
-			else if (guide.kind == GuideKind::Limb)
+			else if (guide.kind == GuideKind::Limb || guide.kind == GuideKind::Aim)
 			{
 				jointBase = guide.jointNames[static_cast<std::size_t>(j)];
 				usage = jointBase;
@@ -183,14 +183,15 @@ bool GuideBuild::build(const GuideSet& set, Built& outBuilt, ValidationReport& r
 			SkeletonJoint joint;
 			joint.markup.usage = usages[j];
 			joint.markup.side = guide.side;
-			joint.markup.isExported = guide.isExported;
-			joint.markup.isSkinned = guide.isSkinned;
+			// An aim's target and up joints only steer the Aim module, so they stay out of the export.
+			joint.markup.isExported = guide.isExported && (guide.kind != GuideKind::Aim || j == 0);
+			joint.markup.isSkinned = guide.isSkinned && (guide.kind != GuideKind::Aim || j == 0);
 			joint.name = NamingConvention::format({ bases[j], indices[j], guide.side, NamingConvention::Kind::Joint });
 			const JointRef parent = solvedGuide.joints[j].parent;
 			if (j > 0)
 			{
 				joint.hasParent = true;
-				joint.parent = selectors[g][j - 1];
+				joint.parent = selectors[g][static_cast<std::size_t>(parent.joint)];
 			}
 			else if (parent.guide >= 0)
 			{
