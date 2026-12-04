@@ -173,6 +173,26 @@ CORE_TEST(guideDrawCurveChainDrawsItsCurveDimmedPastTheLastJoint)
 	CHECK(stretched.lineColors.front().x == stretched.lineColors[curveStrokes - 1].x);
 }
 
+// An aim guide draws a line from its origin to the target and one to the up pin, in different colours. Other kinds draw none.
+CORE_TEST(guideDrawAimDrawsItsAimAndUpLines)
+{
+	const Guide aim = makeGuide("eye_00_L_GDE", GuideKind::Aim, 0);
+	const std::vector<Mat4> pins{ translated(1.0, 1.0, 1.0), translated(1.0, 5.0, 1.0), translated(1.0, 2.0, 4.0) };
+	const GuideDraw::Primitives draw = drawOf(aim, pins);
+	CHECK(draw.lineEnds.size() == 4);
+	CHECK(draw.lineColors.size() == 2);
+	if (draw.lineEnds.size() == 4 && draw.lineColors.size() == 2)
+	{
+		CHECK_CLOSE(draw.lineEnds[0].y, 1.0, 1.0e-9);
+		CHECK_CLOSE(draw.lineEnds[1].y, 5.0, 1.0e-9);
+		CHECK_CLOSE(draw.lineEnds[2].y, 1.0, 1.0e-9);
+		CHECK_CLOSE(draw.lineEnds[3].z, 4.0, 1.0e-9);
+		CHECK(draw.lineColors[0].x != draw.lineColors[1].x);
+	}
+	// The target and up joints hang their bones from the aim joint.
+	CHECK(draw.frameParents == std::vector<int>({ -1, 0, 0 }));
+}
+
 // A guide with a warning rings its first pin in red. Without one nothing rings.
 CORE_TEST(guideDrawRingsTheFirstPinOfAGuideWithWarnings)
 {

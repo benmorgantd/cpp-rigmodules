@@ -13,6 +13,8 @@ namespace
 	const Vec3 kPoleColor{ 0.87, 0.87, 0.87 };
 	const Vec3 kRollColor{ 0.95, 0.79, 0.30 };
 	const Vec3 kWarningColor{ 1.0, 0.32, 0.32 };
+	const Vec3 kAimColor{ 0.95, 0.45, 0.35 };
+	const Vec3 kUpColor{ 0.45, 0.85, 0.45 };
 	const Vec3 kCurveColor{ 0.35, 0.80, 0.95 };
 	// The part of a curve the joints do not reach.
 	const Vec3 kCurveSpareColor{ 0.22, 0.30, 0.33 };
@@ -71,6 +73,15 @@ GuideDraw::Primitives GuideDraw::build(const Guide& guide, const std::vector<Mat
 			out.lineEnds.push_back(pole);
 			out.lineColors.push_back(kPoleColor);
 		}
+		// A foot that breaks the plane (endOrient pin) lies in its own: through the ankle, ball and toe tip.
+		if (guide.endOrient == GuideEndOrient::Pin && jointCount >= 5)
+		{
+			for (std::size_t j = 2; j < 5; ++j)
+			{
+				out.planePoints.push_back(VectorMath::origin(solved.joints[j].world));
+			}
+			out.planeSizes.push_back(3);
+		}
 	}
 	else if (guide.kind == GuideKind::Chain && guide.isPlanar && jointCount >= 3)
 	{
@@ -114,6 +125,20 @@ GuideDraw::Primitives GuideDraw::build(const Guide& guide, const std::vector<Mat
 			const Vec3 down = VectorMath::normalized(VectorMath::scale(VectorMath::row(pinWorlds[p], 1), -1.0), { 0.0, -1.0, 0.0 });
 			addArrow(out, start, down, segment * 0.5, kRollColor);
 		}
+	}
+
+	if (guide.kind == GuideKind::Aim && pinWorlds.size() >= 3)
+	{
+		// The aim line runs from the origin to the target and the up line to the up pin, in their own colours, so which pin
+		// aims and which gives the up side reads without selecting anything. They are the pins, not the solved joints: the up
+		// pin off the aim's plane is still drawn where it is.
+		const Vec3 from = VectorMath::origin(pinWorlds[0]);
+		out.lineEnds.push_back(from);
+		out.lineEnds.push_back(VectorMath::origin(pinWorlds[1]));
+		out.lineColors.push_back(kAimColor);
+		out.lineEnds.push_back(from);
+		out.lineEnds.push_back(VectorMath::origin(pinWorlds[2]));
+		out.lineColors.push_back(kUpColor);
 	}
 
 	if (hasWarnings && !pinWorlds.empty())

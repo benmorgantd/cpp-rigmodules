@@ -285,10 +285,14 @@ namespace GuideNodeAttr
 	inline constexpr const char* JointNames{ "jointNames" };      // a JSON array of names
 	inline constexpr const char* ParentIsEnd{ "parentIsEnd" };    // the guide hangs from its parent's last joint, whatever the count
 	inline constexpr const char* JointHasChild{ "jointHasChild" };  // per joint: another guide hangs under it
+	inline constexpr const char* ShowPlane{ "showPlane" };        // draw the limb or planar chain's plane
 	// Inputs
 	inline constexpr const char* PinMatrix{ "pinMatrix" };        // each pin's world matrix, in guidePinNames order
 	inline constexpr const char* ParentMatrix{ "parentMatrix" };  // the world matrix of what the first pin hangs under
+	inline constexpr const char* PlaneInput{ "planeInput" };      // a limb's start, end and pole world matrices: not pinMatrix, so the pins in the plane's frame can hang from planeMatrix with no loop
+	inline constexpr const char* MirrorInput{ "mirrorInput" };    // a following Right guide: the pin world matrices of the Left guide it mirrors. Connected, the guide has no pins of its own
 	// Outputs
+	inline constexpr const char* PlaneMatrix{ "planeMatrix" };    // a limb's plane frame (scaled by the guide's scale) relative to the first pin: the parent frame of its mid, ball and toeTip pins
 	inline constexpr const char* JointMatrix{ "jointMatrix" };    // each joint's world matrix, orthonormal. A marker's frame at element 0
 	inline constexpr const char* LocalMatrix{ "localMatrix" };    // each joint's rest relative to its parent joint. A marker's offset
 	inline constexpr const char* AnchorMatrix{ "anchorMatrix" };  // each joint's place scaled by the guide's scale, relative to the first pin

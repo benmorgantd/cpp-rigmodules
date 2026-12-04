@@ -2,6 +2,7 @@
 #include "Constants.h"
 #include "FormatUpdate.h"
 #include "JointMarkup.h"
+#include "NamingConvention.h"
 #include "RigTemplateValidation.h"
 
 #include <algorithm>
@@ -144,6 +145,11 @@ bool guideHasJointRollPins(const Guide& guide)
 	return guide.kind == GuideKind::Chain && !guide.isPlanar;
 }
 
+bool guidePinIsInPlaneFrame(const Guide& guide, const std::string& pinName)
+{
+	return guide.kind == GuideKind::Limb && (pinName == GuidePinName::Mid || pinName == GuidePinName::Ball || pinName == GuidePinName::ToeTip);
+}
+
 int guideShapePinCount(const Guide& guide)
 {
 	switch (guide.kind)
@@ -240,6 +246,44 @@ int findGuide(const GuideSet& set, const std::string& name)
 	return -1;
 }
 
+std::string guideMirrorName(const std::string& name)
+{
+	constexpr const char* kSuffix{ "_GDE" };
+	constexpr std::size_t kSuffixLength{ 4 };
+	if (name.size() <= kSuffixLength || name.compare(name.size() - kSuffixLength, kSuffixLength, kSuffix) != 0)
+	{
+		return std::string();
+	}
+	// NamingConvention has no guide kind token, so the name is swapped as a joint's and the token put back.
+	const std::string swapped = NamingConvention::swapSide(name.substr(0, name.size() - kSuffixLength) + "_JNT");
+	return swapped.empty() ? swapped : swapped.substr(0, swapped.size() - 4) + kSuffix;
+}
+
+std::string guideFreeName(const std::string& name, const std::set<std::string>& taken)
+{
+	constexpr const char* kSuffix{ "_GDE" };
+	constexpr std::size_t kSuffixLength{ 4 };
+	if (name.size() <= kSuffixLength || name.compare(name.size() - kSuffixLength, kSuffixLength, kSuffix) != 0)
+	{
+		return std::string();
+	}
+	NamingConvention::Name parsed;
+	if (!NamingConvention::parse(name.substr(0, name.size() - kSuffixLength) + "_JNT", parsed))
+	{
+		return std::string();
+	}
+	for (int index = 0;; ++index)
+	{
+		parsed.index = index;
+		const std::string joint = NamingConvention::format(parsed);
+		const std::string candidate = joint.substr(0, joint.size() - 4) + kSuffix;
+		if (taken.count(candidate) == 0)
+		{
+			return candidate;
+		}
+	}
+}
+
 void sortGuides(GuideSet& set)
 {
 	std::sort(set.guides.begin(), set.guides.end(), [](const Guide& a, const Guide& b)
@@ -265,6 +309,20 @@ void validateGuides(const GuideSet& set, ValidationReport& report, bool hasExter
 		if (!isValidSideName(guide.side))
 		{
 			report.addError(where, std::string("side must be one of ") + SideNames::Center + ", " + SideNames::Left + ", " + SideNames::Right);
+		}
+
+		if (guide.isMirrored)
+		{
+			// The Right guide that follows a mirrored guide is named from it and is not in the file, so its name must be free.
+			const std::string counterpart = guideMirrorName(guide.name);
+			if (guide.side != SideNames::Left || counterpart.empty())
+			{
+				report.addError(where, "mirror is for a guide on the Left side with a name in the form <name>_##_L_GDE: its Right guide follows it");
+			}
+			else if (findGuide(set, counterpart) >= 0)
+			{
+				report.addError(where, "is mirrored, but the guide '" + counterpart + "' its Right side would take is in the file");
+			}
 		}
 
 		if (guide.kind == GuideKind::Chain && guide.jointCount < 1)
@@ -336,6 +394,10 @@ void validateGuides(const GuideSet& set, ValidationReport& report, bool hasExter
 		else if (guide.parent->joint != kEndJoint && (guide.parent->joint < 0 || guide.parent->joint >= guideJointCount(parentGuide)))
 		{
 			report.addError(where, "parent '" + parentGuide.name + "' has no joint " + std::to_string(guide.parent->joint));
+		}
+		if (guide.isMirrored && parentGuide.side != SideNames::Center && !parentGuide.isMirrored)
+		{
+			report.addError(where, "is mirrored, but its parent '" + parentGuide.name + "' is not: the Right guide would hang from a joint on the Left. Mirror the parent too");
 		}
 
 		// A parent chain longer than the guide count has gone round.

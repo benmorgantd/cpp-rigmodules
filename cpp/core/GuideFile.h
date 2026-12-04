@@ -22,13 +22,15 @@
 // One guide per line, sorted by name. "parent" is null or [guide name, joint index or "end"]. A matrix is 16 numbers row by
 // row as Maya's MMatrix, translation in the last row, scale included. A guide's first pin (pin0, or start) is relative to its
 // parent joint (the set's scale when there is no parent) and every other pin is relative to the first pin, except a joint's roll
-// pin, which is relative to the shared roll pin.
+// pin, which is relative to the shared roll pin, and a limb's mid, ball and toeTip, which are relative to the limb's plane frame
+// (GuideSolve::limbPlaneFrame) so they roll with the plane when the pole moves.
 // Like the marker file, nothing here is a rig input: the skeleton stays the only thing a build reads.
 
 #include "VectorMath.h"
 
 #include <array>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -156,6 +158,10 @@ int guideShapePinCount(const Guide& guide);
 // Whether the guide has a roll pin per joint (jointRollPinName): a non-planar chain.
 bool guideHasJointRollPins(const Guide& guide);
 
+// Whether the pin's matrix is relative to the limb's plane frame (GuideSolve::limbPlaneFrame) and not to the first pin: a
+// limb's mid, ball and toeTip. The frame follows the pole, so these pins roll with the plane when it turns.
+bool guidePinIsInPlaneFrame(const Guide& guide, const std::string& pinName);
+
 // The pin names a guide must have, in the order the file writes them.
 std::vector<std::string> guidePinNames(const Guide& guide);
 
@@ -168,6 +174,14 @@ const GuidePin* findPin(const Guide& guide, const std::string& name);
 
 // The index of the guide with this name, or -1.
 int findGuide(const GuideSet& set, const std::string& name);
+
+// The name the Right guide of a mirrored Left guide takes: "leg_00_L_GDE" gives "leg_00_R_GDE". Empty when the name is not in
+// the form <base>_##_<L|R>_GDE (a Center name has no other side).
+std::string guideMirrorName(const std::string& name);
+
+// The name with the lowest index that is not in `taken`, same base and side: "leg_00_L_GDE" gives "leg_01_L_GDE" when
+// leg_00_L_GDE is taken, and "leg_00_L_GDE" itself when it is free. Empty when the name is not in the form <base>_##_<L|R|M>_GDE.
+std::string guideFreeName(const std::string& name, const std::set<std::string>& taken);
 
 // Sorts guides by name, the order the file uses.
 void sortGuides(GuideSet& set);

@@ -257,6 +257,66 @@ CORE_TEST(guideValidateRefusesABadSet)
 	CHECK(anyContains(errorsOf(noJoints), "jointCount"));
 }
 
+// A mirrored guide is a Left guide whose Right guide follows it: the Right name is the Left one swapped, and only a guide in
+// the form <name>_##_<L|R>_GDE has one.
+CORE_TEST(guideMirrorNameSwapsTheSide)
+{
+	CHECK(guideMirrorName("leg_00_L_GDE") == "leg_00_R_GDE");
+	CHECK(guideMirrorName("upperArm_02_R_GDE") == "upperArm_02_L_GDE");
+	CHECK(guideMirrorName("spine_00_M_GDE").empty());
+	CHECK(guideMirrorName("leg_00_L_JNT").empty());
+	CHECK(guideMirrorName("leg").empty());
+}
+
+// A copy of a guide takes the lowest free index of its base and side.
+CORE_TEST(guideFreeNameTakesTheLowestFreeIndex)
+{
+	CHECK(guideFreeName("leg_00_L_GDE", {}) == "leg_00_L_GDE");
+	CHECK(guideFreeName("leg_00_L_GDE", { "leg_00_L_GDE" }) == "leg_01_L_GDE");
+	CHECK(guideFreeName("leg_00_L_GDE", { "leg_00_L_GDE", "leg_01_L_GDE", "leg_03_L_GDE" }) == "leg_02_L_GDE");
+	CHECK(guideFreeName("leg_05_L_GDE", { "leg_00_L_GDE", "leg_05_L_GDE" }) == "leg_01_L_GDE");
+	CHECK(guideFreeName("spine_00_M_GDE", { "spine_00_M_GDE" }) == "spine_01_M_GDE");
+	CHECK(guideFreeName("leg_00_L_JNT", {}).empty());
+}
+
+// mirror is for a Left guide whose Right name is free, and whose parent is on the centre line or mirrored too: the Right guide
+// would otherwise hang from a joint on the Left.
+CORE_TEST(guideValidateChecksMirror)
+{
+	const auto errorsOf = [](const GuideSet& set)
+	{
+		ValidationReport report;
+		validateGuides(set, report);
+		return report.errors;
+	};
+	CHECK(errorsOf(makeSet()).empty());   // the leg is mirrored, under the Center spine
+
+	GuideSet centerMirror = makeSet();
+	centerMirror.guides[0].isMirrored = true;
+	CHECK(anyContains(errorsOf(centerMirror), "mirror is for a guide on the Left"));
+
+	GuideSet rightMirror = makeSet();
+	rightMirror.guides[1].side = "Right";
+	rightMirror.guides[1].name = "leg_00_R_GDE";
+	rightMirror.guides[2].parent = GuideParent{ "leg_00_R_GDE", 2 };
+	CHECK(anyContains(errorsOf(rightMirror), "mirror is for a guide on the Left"));
+
+	GuideSet taken = makeSet();
+	Guide rightLeg = taken.guides[1];
+	rightLeg.name = "leg_00_R_GDE";
+	rightLeg.side = "Right";
+	rightLeg.isMirrored = false;
+	taken.guides.push_back(rightLeg);
+	CHECK(anyContains(errorsOf(taken), "its Right side would take"));
+
+	// A mirrored guide under a Left joint that is not mirrored: the heel's own child is mirrored, the leg is not.
+	GuideSet leftParent = makeSet();
+	leftParent.guides[1].isMirrored = false;
+	leftParent.guides[2].isMirrored = true;
+	leftParent.guides[2].kind = GuideKind::Marker;
+	CHECK(anyContains(errorsOf(leftParent), "Mirror the parent too"));
+}
+
 // Partial load: the named guides in file order, a guide whose parent is left out becomes a root and keeps its offsets, an
 // unknown name is an error, and no names takes everything.
 CORE_TEST(guideFilePartialLoad)

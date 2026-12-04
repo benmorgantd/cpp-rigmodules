@@ -42,6 +42,35 @@ namespace GuideSolve
 			return sub(p, VectorMath::scale(normal, dot(sub(p, planeOrigin), normal)));
 		}
 
+		// Which way a limb's pole is, and the normal of the plane through start, end and pole. A pole on the line from start to
+		// end has no side, so the start pin's -Y stands in for it, and failing that any perpendicular.
+		struct LimbSide
+		{
+			Vec3 poleDirection;
+			Vec3 normal;
+			bool isStraight = false;
+		};
+
+		LimbSide limbSide(const Vec3& start, const Vec3& end, const Vec3& pole, const Mat4& startPin)
+		{
+			LimbSide side;
+			const Vec3 axis = sub(end, start);
+			side.poleDirection = sub(pole, start);
+			side.normal = cross(axis, side.poleDirection);
+			if (length(side.normal) <= StraightPoleSine * length(axis) * length(side.poleDirection) || length(side.normal) < kTiny)
+			{
+				side.isStraight = true;
+				side.poleDirection = VectorMath::scale(normalized(row(startPin, 1), { 0.0, 1.0, 0.0 }), -1.0);
+				side.normal = cross(axis, side.poleDirection);
+				if (length(side.normal) < kTiny)
+				{
+					side.poleDirection = anyPerpendicular(axis);
+					side.normal = cross(axis, side.poleDirection);
+				}
+			}
+			return side;
+		}
+
 		// base turned by `radians` about its own X, at its own origin: a joint's roll.
 		Mat4 rolledFrame(const Mat4& base, double radians)
 		{
@@ -307,20 +336,13 @@ namespace GuideSolve
 
 				// The plane runs through start, end and pole, and the pole is on the -Y side of the joints.
 				const Vec3 axis = sub(end, start);
-				Vec3 poleDirection = sub(pole, start);
-				Vec3 normal = cross(axis, poleDirection);
-				if (length(normal) <= StraightPoleSine * length(axis) * length(poleDirection) || length(normal) < kTiny)
+				const LimbSide side = limbSide(start, end, pole, pins[0]);
+				if (side.isStraight)
 				{
 					warn(guide, "the pole is on the line from start to end: the start pin's -Y stands in for it");
-					poleDirection = VectorMath::scale(normalized(row(pins[0], 1), { 0.0, 1.0, 0.0 }), -1.0);
-					normal = cross(axis, poleDirection);
-					if (length(normal) < kTiny)
-					{
-						poleDirection = anyPerpendicular(axis);
-						normal = cross(axis, poleDirection);
-					}
 				}
-				const Vec3 planeNormal = normalized(normal, { 0.0, 0.0, 1.0 });
+				const Vec3 poleDirection = side.poleDirection;
+				const Vec3 planeNormal = normalized(side.normal, { 0.0, 0.0, 1.0 });
 
 				warnOffPlane(guide, GuidePinName::Mid, mid, start, planeNormal, "the limb's plane");
 				const Vec3 midOnPlane = projectOntoPlane(mid, start, planeNormal);
@@ -435,7 +457,7 @@ namespace GuideSolve
 				}
 
 				// Pin worlds: the first pin sits under the anchor and every other pin under the first, except a joint's roll pin,
-				// which is under the shared roll pin.
+				// which is under the shared roll pin, and a limb's mid, ball and toeTip, which are in the limb plane's frame.
 				std::vector<Mat4> pins;
 				const std::size_t sharedRoll = static_cast<std::size_t>(guideShapePinCount(guide));
 				for (std::size_t p = 0; p < guide.pins.size(); ++p)
@@ -443,6 +465,20 @@ namespace GuideSolve
 					const Mat4 local = fromRowMajor(guide.pins[p].matrix.data());
 					const bool isJointRoll = guideHasJointRollPins(guide) && p > sharedRoll;
 					pins.push_back(multiply(local, p == 0 ? anchor : pins[isJointRoll ? sharedRoll : 0]));
+				}
+				if (guide.kind == GuideKind::Limb)
+				{
+					// The plane frame comes from start, end and pole, which are under the first pin, so the pins that sit in it
+					// are placed second.
+					const Mat4 plane = limbPlaneFrame(pins[0], pins[2], pins[3]);
+					const Mat4 scaledPlane = scaledFrame(plane, length(row(pins[0], 0)));
+					for (std::size_t p = 0; p < guide.pins.size(); ++p)
+					{
+						if (guidePinIsInPlaneFrame(guide, guide.pins[p].name))
+						{
+							pins[p] = multiply(fromRowMajor(guide.pins[p].matrix.data()), scaledPlane);
+						}
+					}
 				}
 				guideScale[i] = length(row(pins[0], 0));
 
@@ -458,6 +494,45 @@ namespace GuideSolve
 				out[i] = std::move(solved);
 			}
 		};
+	}
+
+	Mat4 limbPlaneFrame(const Mat4& start, const Mat4& end, const Mat4& pole)
+	{
+		const Vec3 from = origin(start);
+		const Vec3 x = normalized(sub(origin(end), from), { 1.0, 0.0, 0.0 });
+		const LimbSide side = limbSide(from, origin(end), origin(pole), start);
+		const Vec3 sideOfPole = sub(side.poleDirection, VectorMath::scale(x, dot(side.poleDirection, x)));
+		const Vec3 y = VectorMath::scale(normalized(sideOfPole, anyPerpendicular(x)), -1.0);
+		return makeFrame(x, y, cross(x, y), from);
+	}
+
+	std::vector<std::array<double, 16>> pinMatricesFromWorlds(const Guide& guide, const std::vector<Mat4>& pinWorlds, const Mat4& anchor)
+	{
+		// The inverse of the composition solve() makes: the first pin under the anchor, every other pin under the first, except a
+		// joint's roll pin under the shared roll pin and a limb's mid, ball and toeTip in its plane's frame.
+		const std::size_t sharedRoll = static_cast<std::size_t>(guideShapePinCount(guide));
+		Mat4 scaledPlane;
+		if (guide.kind == GuideKind::Limb && pinWorlds.size() >= 4)
+		{
+			scaledPlane = scaledFrame(limbPlaneFrame(pinWorlds[0], pinWorlds[2], pinWorlds[3]), length(row(pinWorlds[0], 0)));
+		}
+		std::vector<std::array<double, 16>> matrices;
+		for (std::size_t p = 0; p < pinWorlds.size(); ++p)
+		{
+			const bool isJointRoll = guideHasJointRollPins(guide) && p > sharedRoll;
+			const Mat4& parent = p == 0 ? anchor : guidePinIsInPlaneFrame(guide, guide.pins[p].name) ? scaledPlane : pinWorlds[isJointRoll ? sharedRoll : 0];
+			const Mat4 local = multiply(pinWorlds[p], inverseAffine(parent));
+			std::array<double, 16> flat{};
+			for (std::size_t r = 0; r < 4; ++r)
+			{
+				for (std::size_t c = 0; c < 4; ++c)
+				{
+					flat[4 * r + c] = local.m[r][c];
+				}
+			}
+			matrices.push_back(flat);
+		}
+		return matrices;
 	}
 
 	SolvedGuide solveGuideFromWorlds(

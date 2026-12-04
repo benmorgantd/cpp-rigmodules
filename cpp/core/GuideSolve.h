@@ -23,6 +23,7 @@
 #include "GuideFile.h"
 #include "VectorMath.h"
 
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -80,6 +81,17 @@ namespace GuideSolve
 		const std::vector<char>& jointHasChild,
 		ValidationReport& report
 	);
+
+	// The matrices a guide file stores for pins at these world frames (aligned with guide.pins, scale included): the inverse of
+	// the composition solve() makes from a file's pins. anchor is the frame the first pin sits under, scale included: the
+	// parent joint's world with the scale of the guides above carried along. guide.pins must be named.
+	std::vector<std::array<double, 16>> pinMatricesFromWorlds(const Guide& guide, const std::vector<Mat4>& pinWorlds, const Mat4& anchor);
+
+	// A limb's plane frame, from the world frames of its start, end and pole pins: origin at start, X toward end, Y on the side
+	// away from the pole (the joints' Y), Z = X x Y. Orthonormal, with no scale. The limb's mid, ball and toeTip pins are stored
+	// relative to it (scaled by the guide's scale), so they roll with the plane when the pole moves. It does not read the mid
+	// pin, so the scene can feed it to the node those pins hang under without a loop.
+	Mat4 limbPlaneFrame(const Mat4& start, const Mat4& end, const Mat4& pole);
 
 	// Rule 6: the frame reflected across X = 0 with its three axes then negated. Its own inverse.
 	Mat4 mirrorBehaviour(const Mat4& frame);

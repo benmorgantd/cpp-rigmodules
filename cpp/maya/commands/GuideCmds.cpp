@@ -668,6 +668,144 @@ bool RemoveRigGuidePinCmd::resize(const MObject& oGuideNode, int value, MDagModi
 	return GuideScene::removePin(oGuideNode, value, dagMod, outError);
 }
 
+// setRigGuideMirror ------------------------------------------------------------------------------
+const char* SetRigGuideMirrorCmd::aCommandString = "setRigGuideMirror";
+
+void* SetRigGuideMirrorCmd::creator()
+{
+	return new SetRigGuideMirrorCmd();
+}
+
+bool SetRigGuideMirrorCmd::isUndoable() const
+{
+	return true;
+}
+
+MSyntax SetRigGuideMirrorCmd::newSyntax()
+{
+	MSyntax syntax;
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	CHECK_MSTATUS(syntax.addFlag("-m", kMirrorFlag, MSyntax::kBoolean));
+	return syntax;
+}
+
+MStatus SetRigGuideMirrorCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	if (!status)
+	{
+		MGlobal::displayError(MString("Error parsing ") + aCommandString + " arguments.");
+		return status;
+	}
+	if (!argData.isFlagSet(kMirrorFlag))
+	{
+		MGlobal::displayError(MString(aCommandString) + " needs " + kMirrorFlag + ".");
+		return MStatus::kInvalidParameter;
+	}
+	bool isMirrored = false;
+	CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kMirrorFlag, 0, isMirrored));
+	MStringArray objects;
+	argData.getObjects(objects);
+	const MObject oGuideNode = GuideScene::findGuideNode(objects[0].asChar());
+	if (oGuideNode.isNull())
+	{
+		MGlobal::displayError(MString(aCommandString) + ": no guide named '" + objects[0] + "' is in the scene.");
+		return MStatus::kInvalidParameter;
+	}
+	std::string error;
+	if (!GuideScene::setMirror(oGuideNode, isMirrored, fDagMod, error))
+	{
+		MGlobal::displayError(MString(aCommandString) + ": " + error.c_str() + ".");
+		return MStatus::kFailure;
+	}
+	const std::string guideName = MFnDependencyNode(oGuideNode).findPlug(GuideNodeAttr::GuideName, false).asString().asChar();
+	const std::string otherName = guideMirrorName(guideName);
+	setResult(MString((otherName.find("_R_") != std::string::npos ? otherName : guideName).c_str()));
+	return MStatus::kSuccess;
+}
+
+MStatus SetRigGuideMirrorCmd::redoIt()
+{
+	return fDagMod.doIt();
+}
+
+MStatus SetRigGuideMirrorCmd::undoIt()
+{
+	return fDagMod.undoIt();
+}
+
+// duplicateRigGuide ------------------------------------------------------------------------------
+const char* DuplicateRigGuideCmd::aCommandString = "duplicateRigGuide";
+
+void* DuplicateRigGuideCmd::creator()
+{
+	return new DuplicateRigGuideCmd();
+}
+
+bool DuplicateRigGuideCmd::isUndoable() const
+{
+	return true;
+}
+
+MSyntax DuplicateRigGuideCmd::newSyntax()
+{
+	MSyntax syntax;
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	CHECK_MSTATUS(syntax.addFlag("-n", kNameFlag, MSyntax::kString));
+	return syntax;
+}
+
+MStatus DuplicateRigGuideCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	if (!status)
+	{
+		MGlobal::displayError(MString("Error parsing ") + aCommandString + " arguments.");
+		return status;
+	}
+	MStringArray objects;
+	argData.getObjects(objects);
+	const MObject oGuideNode = GuideScene::findGuideNode(objects[0].asChar());
+	if (oGuideNode.isNull())
+	{
+		MGlobal::displayError(MString(aCommandString) + ": no guide named '" + objects[0] + "' is in the scene.");
+		return MStatus::kInvalidParameter;
+	}
+	MString newName;
+	if (argData.isFlagSet(kNameFlag))
+	{
+		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kNameFlag, 0, newName));
+	}
+	std::vector<std::string> names;
+	std::string error;
+	if (!GuideScene::duplicateGuide(oGuideNode, newName.asChar(), fDagMod, names, error))
+	{
+		MGlobal::displayError(MString(aCommandString) + ": " + error.c_str() + ".");
+		return MStatus::kFailure;
+	}
+	MStringArray result;
+	for (const std::string& name : names)
+	{
+		result.append(name.c_str());
+	}
+	setResult(result);
+	return MStatus::kSuccess;
+}
+
+MStatus DuplicateRigGuideCmd::redoIt()
+{
+	return fDagMod.doIt();
+}
+
+MStatus DuplicateRigGuideCmd::undoIt()
+{
+	return fDagMod.undoIt();
+}
+
 // saveRigGuides ----------------------------------------------------------------------------------
 const char* SaveRigGuidesCmd::aCommandString = "saveRigGuides";
 
@@ -958,7 +1096,8 @@ namespace
 	{
 		GuideSet set;
 		ValidationReport report;
-		const MStatus status = GuideScene::readGuides(set, report);
+		// A Right guide that follows its Left one is built as the guide it would be on its own.
+		const MStatus status = GuideScene::readGuides(set, report, true);
 		if (status)
 		{
 			GuideBuild::build(set, outBuilt, report);

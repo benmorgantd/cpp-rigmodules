@@ -273,7 +273,8 @@ class GuideFiles(GuideTestCase):
         self.build_scene()
         self.save()
         cmds.file(new=True, force=True)
-        cmds.createRigGuide(kind="chain", name="arm", side="Left", jointCount=3)
+        # The leg is mirrored, so the guide it hangs under must be too.
+        cmds.createRigGuide(kind="chain", name="arm", side="Left", jointCount=3, mirror=True)
         pins = cmds.loadRigGuides(file=self.path, guides=["leg_00_L_GDE"], parent="arm_00_L_GDE.end")
         self.assertEqual(pins, ["leg_00_L_GDE"])
         self.assertEqual(cmds.listRelatives("leg_00_L_GDE", parent=True), ["arm_00_L_GDE_anchor2"])
@@ -917,6 +918,235 @@ class JointRollPins(GuideTestCase):
         self.assertEqual(cmds.loadRigGuides(file=self.path), [first])
         self.assertClose(self.joint_world(first, 1), expected)
         self.assertEqual(cmds.listRelatives(first + "_roll1", parent=True), [first + "_roll"])
+
+
+class LimbPlane(GuideTestCase):
+    """A limb's mid, ball and toeTip pins hang under its plane frame (design/skeleton-guides.md, section 5), so they roll with
+    the plane when the pole moves. The default leg runs along +X with its pole at (5, -5, 0)."""
+
+    def foot_leg(self, **kwargs):
+        return cmds.createRigGuide(kind="limb", name="leg", side="Left", footJoints=True,
+                                   jointNames=["thigh", "shin", "foot", "ball", "toeTip"], **kwargs)
+
+    def test_the_mid_pin_hangs_under_a_plane_frame_under_the_first_pin(self):
+        leg = self.leg()
+        self.assertEqual(cmds.listRelatives(leg + "_plane", parent=True), [leg])
+        for pin in ("mid",):
+            self.assertEqual(cmds.listRelatives("%s_%s" % (leg, pin), parent=True), [leg + "_plane"])
+        for pin in ("end", "pole"):
+            self.assertEqual(cmds.listRelatives("%s_%s" % (leg, pin), parent=True), [leg])
+        # The pins that give the plane its frame feed it, and the mid pin does not.
+        self.assertEqual(cmds.listConnections(leg + "_solver.planeInput[1]", source=True, destination=False), [leg + "_end"])
+
+    def test_the_foot_pins_hang_under_the_plane_frame_too(self):
+        leg = self.foot_leg()
+        for pin in ("ball", "toeTip"):
+            self.assertEqual(cmds.listRelatives("%s_%s" % (leg, pin), parent=True), [leg + "_plane"])
+
+    def test_moving_the_pole_rolls_the_mid_pin_and_joint_with_the_plane(self):
+        leg = self.leg()
+        cmds.setAttr(leg + "_pole.translateY", 0.0)
+        cmds.setAttr(leg + "_pole.translateZ", -5.0)
+        # The plane turned a quarter about the line from the hip to the ankle, and took the pin (5, -0.5, 0) round to (5, 0, -0.5).
+        self.assertClose(self.world(leg + "_mid"), [5.0, 0.0, -0.5])
+        self.assertClose(self.joint_world(leg, 1)[12:15], [5.0, 0.0, -0.5])
+        self.assertEqual(self.guides()[leg]["warnings"], [])
+
+    def test_the_plane_frame_round_trips_through_a_file(self):
+        leg = self.leg()
+        cmds.setAttr(leg + "_pole.translateY", 0.0)
+        cmds.setAttr(leg + "_pole.translateZ", -5.0)
+        data = self.save()
+        # The file keeps mid relative to the plane frame, which did not change: (5, -0.5, 0).
+        self.assertClose(data["guides"][0]["pins"]["mid"][12:15], [5.0, -0.5, 0.0])
+        expected = self.joint_world(leg, 1)
+        cmds.delete("guides_00_M_GDE", leg + "_solver")
+        self.assertEqual(cmds.loadRigGuides(file=self.path), [leg])
+        self.assertClose(self.joint_world(leg, 1), expected)
+        self.assertEqual(cmds.listRelatives(leg + "_mid", parent=True), [leg + "_plane"])
+
+    def test_show_plane_turns_the_plane_drawing_off_and_on(self):
+        leg = self.leg()
+        self.assertTrue(cmds.getAttr(leg + "_solver.planeSizes"))
+        cmds.setAttr(leg + "_solver.showPlane", False)
+        self.assertFalse(cmds.getAttr(leg + "_solver.planeSizes"))
+        cmds.setAttr(leg + "_solver.showPlane", True)
+        self.assertTrue(cmds.getAttr(leg + "_solver.planeSizes"))
+
+    def test_a_foot_that_breaks_the_plane_draws_its_own(self):
+        leg = self.foot_leg(endOrient="pin")
+        self.assertEqual(cmds.getAttr(leg + "_solver.planeSizes"), [3, 3])
+
+
+class LiveMirror(GuideTestCase):
+    """mirror on a Left guide makes its Right guide as a follower with no pins, which solves the Left guide's pins mirrored
+    (design/skeleton-guides.md, section 7). Turning mirror off bakes the follower into a guide of its own."""
+
+    def assertMirrored(self, left, right, joints):
+        """Right joint j is Left joint j reflected across X = 0 with its three axes negated (rule 6)."""
+        for j in joints:
+            l = self.joint_world(left, j)
+            r = self.joint_world(right, j)
+            self.assertClose(r[12:15], [-l[12], l[13], l[14]])
+            if j < joints[-1]:
+                for row in range(3):
+                    self.assertClose([r[4 * row], r[4 * row + 1], r[4 * row + 2]],
+                                     [l[4 * row], -l[4 * row + 1], -l[4 * row + 2]])
+
+    def test_mirror_makes_a_follower_that_is_the_other_side(self):
+        left = self.leg(mirror=True)
+        self.assertEqual(left, "leg_00_L_GDE")
+        right = "leg_00_R_GDE"
+        for node in (right, right + "_solver", right + "_draw", right + "_anchor0", right + "_anchor2"):
+            self.assertExists(node)
+        self.assertNotExists(right + "_pole")
+        self.assertEqual(cmds.listRelatives(right + "_anchor1", parent=True), [right])
+        self.assertEqual(cmds.listConnections(right + "_solver.mirrorInput[3]", source=True, destination=False), [left + "_pole"])
+        self.assertMirrored(left, right, [0, 1, 2])
+        self.assertEqual(self.guides()[left]["warnings"], [])
+
+    def test_moving_a_left_pin_moves_the_right_guide(self):
+        left = self.leg(mirror=True)
+        cmds.setAttr(left + "_end.translateY", -3.0)
+        self.assertMirrored(left, "leg_00_R_GDE", [0, 1, 2])
+
+    def test_the_follower_is_not_saved_and_comes_back_on_load(self):
+        left = self.leg(mirror=True)
+        data = self.save()
+        self.assertEqual([entry["name"] for entry in data["guides"]], [left])
+        self.assertTrue(data["guides"][0]["mirror"])
+        cmds.delete("guides_00_M_GDE", left + "_solver", "leg_00_R_GDE_solver")
+        self.assertEqual(cmds.loadRigGuides(file=self.path), [left])
+        self.assertExists("leg_00_R_GDE_anchor2")
+        self.assertMirrored(left, "leg_00_R_GDE", [0, 1, 2])
+
+    def test_the_skeleton_has_both_sides(self):
+        left = self.leg(mirror=True)
+        cmds.createRigSkeletonFromGuides(namespace="skel")
+        l = self.world("skel:thigh_00_L_JNT")
+        r = self.world("skel:thigh_00_R_JNT")
+        self.assertClose(r, [-l[0], l[1], l[2]])
+        self.assertClose(self.world("skel:foot_00_R_JNT")[1:], self.world("skel:foot_00_L_JNT")[1:])
+
+    def test_mirror_off_bakes_the_follower_into_a_guide_of_its_own(self):
+        left = self.leg(mirror=True)
+        before = [self.joint_world("leg_00_R_GDE", j) for j in range(3)]
+        self.assertEqual(cmds.setRigGuideMirror("leg_00_R_GDE", mirror=False), "leg_00_R_GDE")
+        self.assertExists("leg_00_R_GDE_pole")
+        self.assertFalse(cmds.getAttr(left + "_solver.mirror"))
+        for j in range(3):
+            self.assertClose(self.joint_world("leg_00_R_GDE", j), before[j])
+        # The two sides are independent now.
+        cmds.setAttr("leg_00_R_GDE_end.translateY", -3.0)
+        self.assertNotEqual(self.joint_world("leg_00_R_GDE", 2)[13], before[2][13])
+        self.assertEqual(sorted(self.guides()), ["leg_00_L_GDE", "leg_00_R_GDE"])
+        self.assertEqual(sorted(entry["name"] for entry in self.save()["guides"]), ["leg_00_L_GDE", "leg_00_R_GDE"])
+
+    def test_baking_the_follower_is_one_undo_step(self):
+        left = self.leg(mirror=True)
+        cmds.setRigGuideMirror(left, mirror=False)
+        self.assertExists("leg_00_R_GDE_pole")
+        cmds.undo()
+        self.assertNotExists("leg_00_R_GDE_pole")
+        self.assertTrue(cmds.getAttr(left + "_solver.mirror"))
+        self.assertMirrored(left, "leg_00_R_GDE", [0, 1, 2])
+
+    def test_typing_mirror_off_bakes_it_too(self):
+        left = self.leg(mirror=True)
+        cmds.setAttr(left + "_solver.mirror", False)
+        cmds.flushIdleQueue()
+        self.assertExists("leg_00_R_GDE_pole")
+        self.assertFalse(cmds.getAttr(left + "_solver.mirror"))
+
+    def test_mirror_on_makes_the_follower_and_undo_removes_it(self):
+        left = self.leg()
+        self.assertNotExists("leg_00_R_GDE_solver")
+        self.assertEqual(cmds.setRigGuideMirror(left, mirror=True), "leg_00_R_GDE")
+        self.assertMirrored(left, "leg_00_R_GDE", [0, 1, 2])
+        cmds.undo()
+        self.assertNotExists("leg_00_R_GDE_solver")
+        self.assertFalse(cmds.getAttr(left + "_solver.mirror"))
+
+    def test_mirror_is_refused_off_the_left_or_with_the_right_name_taken(self):
+        spine = self.chain(name="spine", side="Center", count=3)
+        self.assertMayaError(lambda: cmds.setRigGuideMirror(spine, mirror=True), "Left")
+        self.leg(name="leg", side="Right")
+        left = self.leg()
+        self.assertMayaError(lambda: cmds.setRigGuideMirror(left, mirror=True), "Right side would take")
+
+    def test_a_mirrored_guide_hangs_from_the_right_guide_of_its_parent(self):
+        arm = self.chain(name="arm", count=4, mirror=True)
+        hand = cmds.createRigGuide(kind="point", name="hand", side="Left", parent=arm + ".2", mirror=True)
+        self.assertEqual(cmds.listRelatives(hand, parent=True), [arm + "_anchor2"])
+        self.assertEqual(cmds.listRelatives("hand_00_R_GDE", parent=True), ["arm_00_R_GDE_anchor2"])
+        self.assertMirrored(hand, "hand_00_R_GDE", [0])
+
+    def test_mirror_under_a_left_guide_that_is_not_mirrored_is_refused(self):
+        arm = self.chain(name="arm", count=4)
+        self.assertMayaError(lambda: cmds.createRigGuide(kind="point", name="hand", side="Left", parent=arm + ".2", mirror=True), "parent")
+
+    def test_resizing_a_mirrored_chain_resizes_the_follower(self):
+        arm = self.chain(name="arm", count=4, mirror=True)
+        hand = cmds.createRigGuide(kind="point", name="hand", side="Left", parent=arm + ".3", mirror=True)
+        cmds.setRigGuideJointCount(arm, jointCount=6)
+        self.assertExists("arm_00_R_GDE_anchor5")
+        self.assertMirrored(arm, "arm_00_R_GDE", [0, 1, 2, 3, 4, 5])
+        cmds.setRigGuideJointCount(arm, jointCount=3)
+        self.assertNotExists("arm_00_R_GDE_anchor3")
+        self.assertEqual(cmds.listRelatives("hand_00_R_GDE", parent=True), ["arm_00_R_GDE_anchor2"])
+        cmds.undo()
+        self.assertExists("arm_00_R_GDE_anchor5")
+        self.assertEqual(cmds.listRelatives("hand_00_R_GDE", parent=True), ["arm_00_R_GDE_anchor3"])
+
+    def test_a_follower_has_no_pins_to_resize(self):
+        arm = self.chain(name="arm", count=4, mirror=True)
+        self.assertMayaError(lambda: cmds.setRigGuideJointCount("arm_00_R_GDE", jointCount=3), "follows")
+
+    def test_baking_keeps_what_hangs_from_the_follower(self):
+        arm = self.chain(name="arm", count=4, mirror=True)
+        cmds.createRigGuide(kind="point", name="hand", side="Left", parent=arm + ".3", mirror=True)
+        cmds.setRigGuideMirror(arm, mirror=False)
+        self.assertExists("arm_00_R_GDE_pin1")
+        self.assertEqual(cmds.listRelatives("hand_00_R_GDE", parent=True), ["arm_00_R_GDE_anchor3"])
+        # The Right hand still follows its Left hand.
+        self.assertMirrored("hand_00_L_GDE", "hand_00_R_GDE", [0])
+
+
+class DuplicateGuide(GuideTestCase):
+
+    def test_the_copy_is_under_the_same_joint_with_the_next_free_index(self):
+        spine = self.chain(name="spine", side="Center", count=3)
+        arm = self.chain(name="arm", count=3, parent=spine + ".1")
+        self.assertEqual(cmds.duplicateRigGuide(arm), ["arm_01_L_GDE"])
+        self.assertEqual(cmds.listRelatives("arm_01_L_GDE", parent=True), [spine + "_anchor1"])
+        self.assertClose(self.joint_world("arm_01_L_GDE", 2), self.joint_world(arm, 2))
+        # A move of the copy leaves the original.
+        cmds.setAttr("arm_01_L_GDE_pin2.translateY", 4.0)
+        self.assertNotEqual(self.joint_world("arm_01_L_GDE", 2)[12:15], self.joint_world(arm, 2)[12:15])
+
+    def test_the_copy_brings_everything_under_it_and_a_name_can_be_given(self):
+        arm = self.chain(name="arm", count=3)
+        cmds.createRigGuide(kind="point", name="hand", side="Left", parent=arm + ".end")
+        cmds.createRigGuide(kind="marker", name="grip", side="Left", parent="hand_00_L_GDE.0")
+        self.assertEqual(cmds.duplicateRigGuide(arm, name="arm_04_L_GDE"), ["arm_04_L_GDE", "grip_01_L_GDE", "hand_01_L_GDE"])
+        self.assertEqual(cmds.listRelatives("hand_01_L_GDE", parent=True), ["arm_04_L_GDE_anchor2"])
+        self.assertEqual(cmds.listRelatives("grip_01_L_GDE", parent=True), ["hand_01_L_GDE_anchor0"])
+
+    def test_a_mirrored_guide_is_copied_with_its_own_right_guide(self):
+        leg = self.leg(mirror=True)
+        self.assertEqual(cmds.duplicateRigGuide(leg), ["leg_01_L_GDE"])
+        self.assertExists("leg_01_R_GDE_anchor0")
+        self.assertTrue(cmds.getAttr("leg_01_L_GDE_solver.mirror"))
+
+    def test_a_follower_cannot_be_copied(self):
+        self.leg(mirror=True)
+        self.assertMayaError(lambda: cmds.duplicateRigGuide("leg_00_R_GDE"), "follows")
+
+    def test_one_undo_takes_the_copy_back(self):
+        arm = self.chain(name="arm", count=3)
+        cmds.duplicateRigGuide(arm)
+        cmds.undo()
+        self.assertNotExists("arm_01_L_GDE")
 
 
 class JointPlanarity(GuideTestCase):

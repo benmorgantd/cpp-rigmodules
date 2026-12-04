@@ -81,16 +81,51 @@ namespace
 		const std::vector<std::string> names = guidePinNames(guide);
 		CHECK(names.size() == worlds.size());
 		const std::size_t sharedRoll = static_cast<std::size_t>(guideShapePinCount(guide));
+		// A limb's mid, ball and toeTip are relative to its plane's frame.
+		const Mat4 plane = guide.kind == GuideKind::Limb ? GuideSolve::limbPlaneFrame(worlds[0], worlds[2], worlds[3]) : Mat4();
 		guide.pins.clear();
 		for (std::size_t i = 0; i < names.size(); ++i)
 		{
 			GuidePin pin;
 			pin.name = names[i];
 			const bool isJointRoll = guideHasJointRollPins(guide) && i > sharedRoll;
-			const Mat4& parent = worlds[isJointRoll ? sharedRoll : 0];
+			const Mat4& parent = guidePinIsInPlaneFrame(guide, names[i]) ? plane : worlds[isJointRoll ? sharedRoll : 0];
 			pin.matrix = toArray(i == 0 ? worlds[0] : VectorMath::multiply(worlds[i], VectorMath::inverseAffine(parent)));
 			guide.pins.push_back(pin);
 		}
+	}
+
+	// The inverse of setPins: the world matrix of each pin of a guide that has no parent.
+	std::vector<Mat4> pinWorldsOf(const Guide& guide)
+	{
+		const std::size_t sharedRoll = static_cast<std::size_t>(guideShapePinCount(guide));
+		std::vector<Mat4> worlds;
+		for (const GuidePin& pin : guide.pins)
+		{
+			worlds.push_back(VectorMath::fromRowMajor(pin.matrix.data()));
+		}
+		const Mat4 first = worlds[0];
+		for (std::size_t i = 1; i < worlds.size(); ++i)
+		{
+			if (guidePinIsInPlaneFrame(guide, guide.pins[i].name))
+			{
+				continue;
+			}
+			const bool isJointRoll = guideHasJointRollPins(guide) && i > sharedRoll;
+			worlds[i] = VectorMath::multiply(worlds[i], isJointRoll ? worlds[sharedRoll] : first);
+		}
+		if (guide.kind == GuideKind::Limb)
+		{
+			const Mat4 plane = GuideSolve::limbPlaneFrame(first, worlds[2], worlds[3]);
+			for (std::size_t i = 1; i < worlds.size(); ++i)
+			{
+				if (guidePinIsInPlaneFrame(guide, guide.pins[i].name))
+				{
+					worlds[i] = VectorMath::multiply(worlds[i], plane);
+				}
+			}
+		}
+		return worlds;
 	}
 
 	// A chain through these points. The roll pin is at the first point with the given rotation, and a non-planar chain's joint
@@ -261,6 +296,66 @@ CORE_TEST(guideSolvePlanarChainProjectsOffPlanePins)
 	CHECK_CLOSE(bendOffZ(joints[2]), 0.0, Tol);
 }
 
+// pinMatricesFromWorlds undoes the composition: the pins' worlds of a foot limb with its pole off to the side, and of a chain
+// with joint rolls, give back the matrices they were set from.
+CORE_TEST(guidePinMatricesFromWorldsInvertsThePinComposition)
+{
+	LimbPoints points;
+	points.pole = { 3.0, 5.0, 6.0 };
+	const std::vector<Guide> guides{ makeLimb("leg_00_L_GDE", "Left", true, GuideEndOrient::Plane, points),
+		makeChain("tail_00_L_GDE", "Left", false, { { 0.0, 0.0, 0.0 }, { 2.0, 0.0, 0.0 }, { 4.0, 1.0, 0.0 } }, rotation({ 1.0, 0.0, 0.0 }, 20.0), { 0.0, 30.0, 10.0 }) };
+	for (const Guide& guide : guides)
+	{
+		const std::vector<std::array<double, 16>> matrices = GuideSolve::pinMatricesFromWorlds(guide, pinWorldsOf(guide), Mat4());
+		CHECK(matrices.size() == guide.pins.size());
+		for (std::size_t p = 0; p < matrices.size() && p < guide.pins.size(); ++p)
+		{
+			for (std::size_t i = 0; i < 16; ++i)
+			{
+				CHECK_CLOSE(matrices[p][i], guide.pins[p].matrix[i], Tol);
+			}
+		}
+	}
+}
+
+// An aim guide's first joint points X at the target and Z toward the up pin; the target and up joints sit at their pins with
+// the aim joint's rotation.
+CORE_TEST(guideSolveAimPointsXAtTheTargetAndZTowardUp)
+{
+	Guide aim = makeGuide("eye_00_L_GDE", GuideKind::Aim, "Left");
+	aim.jointNames = { "eye", "eyeTarget", "eyeUp" };
+	setPins(aim, { at({ 1.0, 1.0, 1.0 }), at({ 1.0, 5.0, 1.0 }), at({ 1.0, 2.0, 4.0 }) });
+	const Solved solved = solveOk(makeSet({ aim }));
+	const std::vector<GuideSolve::SolvedJoint>& joints = solved.guides[0].joints;
+	CHECK(joints.size() == 3);
+	CHECK(solved.report.warnings.empty());
+	if (joints.size() == 3)
+	{
+		checkVec(axisRow(joints[0].world, 0), { 0.0, 1.0, 0.0 });
+		checkVec(axisRow(joints[0].world, 2), { 0.0, 0.0, 1.0 });
+		checkVec(axisRow(joints[0].world, 1), { -1.0, 0.0, 0.0 });
+		checkVec(VectorMath::origin(joints[1].world), { 1.0, 5.0, 1.0 });
+		checkVec(VectorMath::origin(joints[2].world), { 1.0, 2.0, 4.0 });
+		for (int r = 0; r < 3; ++r)
+		{
+			checkVec(axisRow(joints[1].world, r), axisRow(joints[0].world, r));
+			checkVec(axisRow(joints[2].world, r), axisRow(joints[0].world, r));
+		}
+	}
+}
+
+// An up pin on the aim line gives no side: the solve warns and falls back on the origin pin's Z.
+CORE_TEST(guideSolveAimWarnsWhenUpIsOnTheAimLine)
+{
+	Guide aim = makeGuide("eye_00_L_GDE", GuideKind::Aim, "Left");
+	aim.jointNames = { "eye", "eyeTarget", "eyeUp" };
+	setPins(aim, { at({ 0.0, 0.0, 0.0 }), at({ 4.0, 0.0, 0.0 }), at({ 2.0, 0.0, 0.0 }) });
+	const Solved solved = solveOk(makeSet({ aim }));
+	CHECK(anyContains(solved.report.warnings, "up pin"));
+	checkVec(axisRow(solved.guides[0].joints[0].world, 0), { 1.0, 0.0, 0.0 });
+	checkVec(axisRow(solved.guides[0].joints[0].world, 2), { 0.0, 0.0, 1.0 });
+}
+
 // Rule 4: the roll pin's Y is the joints' Y, so the up side, -Y, is the side the author set by rolling the pin.
 CORE_TEST(guideSolveRollPinSetsTheUpSide)
 {
@@ -298,6 +393,28 @@ CORE_TEST(guideSolveJointRollPinTurnsOnlyThatJoint)
 	const Solved both = solveOk(makeSet({ makeChain("tail_00_M_GDE", "Center", false, points, rotation({ 1.0, 0.0, 0.0 }, 90.0), turns) }));
 	checkVec(axisRow(both.guides[0].joints[2].world, 1), { 0.0, -1.0, 0.0 });
 	checkVec(axisRow(both.guides[0].joints[1].world, 1), { 0.0, 0.0, 1.0 });
+}
+
+// The mid pin is in the plane's frame, so turning the pole about the start-to-end line carries the mid joint round with the plane
+// and leaves it in it, with nothing to warn about.
+CORE_TEST(guideSolveLimbMidPinRollsWithThePole)
+{
+	const LimbPoints points;
+	Guide leg = makeLimb("leg_00_L_GDE", "Left", false, GuideEndOrient::Plane, points);
+	checkVec(VectorMath::origin(solveOk(makeSet({ leg })).guides[0].joints[1].world), points.mid);
+	// The pole's offset from the start pin, (0, -5, 6), turned a quarter about the line from the hip to the ankle (the Y axis).
+	for (GuidePin& pin : leg.pins)
+	{
+		if (pin.name == GuidePinName::Pole)
+		{
+			pin.matrix[12] = 6.0;
+			pin.matrix[13] = -5.0;
+			pin.matrix[14] = 0.0;
+		}
+	}
+	const Solved turned = solveOk(makeSet({ leg }));
+	checkVec(VectorMath::origin(turned.guides[0].joints[1].world), { 0.5, 5.5, 0.0 });
+	CHECK(turned.report.warnings.empty());
 }
 
 // Rule 3 for a limb, and rule 4: the plane runs from the hip to the toe tip and the pole is on the joints' -Y side.
@@ -415,13 +532,11 @@ CORE_TEST(guideSolveRightIsTheBehaviourMirrorOfLeft)
 	Guide right = left;
 	right.name = "leg_00_R_GDE";
 	right.side = "Right";
-	// The left pins are relative to the first pin, so the mirror is taken on their world matrices.
-	const Mat4 leftFirst = VectorMath::fromRowMajor(left.pins[0].matrix.data());
+	// The left pins are relative to the first pin or the plane frame, so the mirror is taken on their world matrices.
 	std::vector<Mat4> rightWorlds;
-	for (const GuidePin& pin : left.pins)
+	for (const Mat4& world : pinWorldsOf(left))
 	{
-		const Mat4 relative = VectorMath::fromRowMajor(pin.matrix.data());
-		rightWorlds.push_back(GuideSolve::mirrorBehaviour(&pin == &left.pins[0] ? relative : VectorMath::multiply(relative, leftFirst)));
+		rightWorlds.push_back(GuideSolve::mirrorBehaviour(world));
 	}
 	setPins(right, rightWorlds);
 
@@ -561,12 +676,7 @@ CORE_TEST(guideSolveFromWorldsMatchesTheSetSolve)
 		const Guide leg = makeLimb(std::string("leg_00_") + side[0] + "_GDE", side, true, GuideEndOrient::Plane, LimbPoints());
 		const Solved solved = solveOk(makeSet({ leg }));
 
-		std::vector<Mat4> pinWorlds;
-		for (std::size_t p = 0; p < leg.pins.size(); ++p)
-		{
-			const Mat4 local = VectorMath::fromRowMajor(leg.pins[p].matrix.data());
-			pinWorlds.push_back(p == 0 ? local : VectorMath::multiply(local, pinWorlds[0]));
-		}
+		const std::vector<Mat4> pinWorlds = pinWorldsOf(leg);
 		ValidationReport report;
 		const std::vector<char> hasChild(5, 0);
 		const SolvedGuide fromWorlds = GuideSolve::solveGuideFromWorlds(leg, pinWorlds, nullptr, hasChild, report);

@@ -131,6 +131,54 @@ protected:
 	bool resize(const MObject& oGuideNode, int value, MDagModifier& dagMod, std::string& outError) const override;
 };
 
+// cmds.setRigGuideMirror("leg_00_L_GDE", mirror=True)
+//   -> the name of the Right guide that follows it
+//   mirror=True on a Left guide makes its Right guide, leg_00_R_GDE: a follower with no pins that solves the Left guide's pins
+//   mirrored, so it is always the other side of it. It hangs from the same joint, or from the Right guide of the joint's guide
+//   when that is mirrored too. The command fails, changing nothing, when the guide is not on the Left, the Right name is taken, or
+//   its parent is on the Left and not mirrored.
+//   mirror=False on the Left guide or on its Right guide turns the follower into a guide of its own, with the pins it was
+//   solving, so the two sides can differ. It returns the Right guide's name too. Typing the mirror attribute off on either
+//   runs this on idle. One undo step.
+class SetRigGuideMirrorCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MDagModifier fDagMod;
+};
+
+// cmds.duplicateRigGuide("arm_00_L_GDE", name="arm_01_L_GDE")
+//   -> the names of the guides it made, the copy of the guide first
+//   Copies the guide and every guide under it (its children, their markers) under the same joint as the original, so the copy
+//   sits on top of it until it is moved. name is the copy's full guide name (<name>_##_<L|R|M>_GDE) and defaults to the lowest free
+//   index of the original's. The guides under it take the lowest free index of their own names. A mirrored guide's copy is
+//   mirrored, with its own Right guide. A Right guide that follows its Left one can't be copied: copy the Left guide, or turn its
+//   mirror off first. One undo step.
+class DuplicateRigGuideCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MDagModifier fDagMod;
+};
+
 // cmds.saveRigGuides(file="C:/assets/hero/skeletons/body/guides.json")
 //   -> how many guides it wrote
 //   Writes every guide of the scene: its settings, its parent and its pins' matrices (the first relative to the joint it hangs

@@ -41,8 +41,12 @@ MObject RigGuideNode::aFootJoints;
 MObject RigGuideNode::aJointNames;
 MObject RigGuideNode::aParentIsEnd;
 MObject RigGuideNode::aJointHasChild;
+MObject RigGuideNode::aShowPlane;
 MObject RigGuideNode::aPinMatrix;
 MObject RigGuideNode::aParentMatrix;
+MObject RigGuideNode::aPlaneInput;
+MObject RigGuideNode::aMirrorInput;
+MObject RigGuideNode::aPlaneMatrix;
 MObject RigGuideNode::aJointMatrix;
 MObject RigGuideNode::aLocalMatrix;
 MObject RigGuideNode::aAnchorMatrix;
@@ -168,6 +172,7 @@ MStatus RigGuideNode::initialize()
 	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aStretch, GuideNodeAttr::Stretch, false));
 	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aFootJoints, GuideNodeAttr::FootJoints, false));
 	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aParentIsEnd, GuideNodeAttr::ParentIsEnd, false));
+	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aShowPlane, GuideNodeAttr::ShowPlane, true));
 
 	aJointCount = nAttr.create(GuideNodeAttr::JointCount, GuideNodeAttr::JointCount, MFnNumericData::kInt, 1, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -223,7 +228,23 @@ MStatus RigGuideNode::initialize()
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aParentMatrix));
 
+	aPlaneInput = mAttr.create(GuideNodeAttr::PlaneInput, GuideNodeAttr::PlaneInput, MFnMatrixAttribute::kDouble, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	mAttr.setArray(true);
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aPlaneInput));
+
+	aMirrorInput = mAttr.create(GuideNodeAttr::MirrorInput, GuideNodeAttr::MirrorInput, MFnMatrixAttribute::kDouble, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	mAttr.setArray(true);
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aMirrorInput));
+
 	// Outputs
+	aPlaneMatrix = mAttr.create(GuideNodeAttr::PlaneMatrix, GuideNodeAttr::PlaneMatrix, MFnMatrixAttribute::kDouble, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	mAttr.setWritable(false);
+	mAttr.setStorable(false);
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aPlaneMatrix));
+
 	const auto addMatrixOutput = [&](MObject& oAttr, const char* name)
 	{
 		oAttr = mAttr.create(name, name, MFnMatrixAttribute::kDouble, &status);
@@ -268,7 +289,7 @@ MStatus RigGuideNode::initialize()
 	CHECK_MSTATUS_AND_RETURN_IT(addDrawOutput(aRingColors, GuideNodeAttr::RingColors, MFnData::kVectorArray));
 
 	// AFFECTS RELATIONSHIPS
-	const MObject* inputs[]{ &aGuideName, &aKind, &aSide, &aPlacement, &aJointCount, &aPlanar, &aShapeCount, &aStretch, &aSpacing, &aSegmentLengths, &aEndOrient, &aFootJoints, &aJointHasChild, &aPinMatrix, &aParentMatrix };
+	const MObject* inputs[]{ &aGuideName, &aKind, &aSide, &aPlacement, &aJointCount, &aPlanar, &aShapeCount, &aStretch, &aSpacing, &aSegmentLengths, &aEndOrient, &aFootJoints, &aJointHasChild, &aShowPlane, &aPinMatrix, &aParentMatrix, &aMirrorInput };
 	for (const MObject* oInput : inputs)
 	{
 		for (const MObject* oOutput : outputAttributes())
@@ -276,6 +297,7 @@ MStatus RigGuideNode::initialize()
 			CHECK_MSTATUS_AND_RETURN_IT(attributeAffects(*oInput, *oOutput));
 		}
 	}
+	CHECK_MSTATUS_AND_RETURN_IT(attributeAffects(aPlaneInput, aPlaneMatrix));
 	return MStatus::kSuccess;
 }
 
@@ -292,12 +314,31 @@ void RigGuideNode::onAttributeChanged(MNodeMessage::AttributeMessage message, MP
 {
 	// A jointCount that no longer matches the joints the chain has was typed by hand. Undo, redo and a file load set it too,
 	// but then the scene is being put back as it was and the joints follow.
-	if (!(message & MNodeMessage::kAttributeSet) || plug.attribute() != aJointCount || MGlobal::isUndoing() || MGlobal::isRedoing()
+	const bool isMirrorEdit = plug.attribute() == aMirror;
+	if (!(message & MNodeMessage::kAttributeSet) || (plug.attribute() != aJointCount && !isMirrorEdit) || MGlobal::isUndoing() || MGlobal::isRedoing()
 		|| MFileIO::isReadingFile() || MFileIO::isOpeningFile())
 	{
 		return;
 	}
 	const MObject oNode = plug.node();
+	if (isMirrorEdit)
+	{
+		// A typed mirror that disagrees with the scene (on with no Right guide following, off with one) runs setRigGuideMirror on
+		// idle, which makes or bakes the follower as one undo step. The scene code sets the attribute itself and is ignored.
+		if (GuideScene::MirrorEditScope::isActive())
+		{
+			return;
+		}
+		const std::string name = MPlug(oNode, aGuideName).asString().asChar();
+		const MObject oFollower = GuideScene::isFollower(oNode) ? oNode : GuideScene::findGuideNode(guideMirrorName(name));
+		const bool isFollowing = !oFollower.isNull() && GuideScene::isFollower(oFollower);
+		if (plug.asBool() != isFollowing)
+		{
+			const MString command = MString("evalDeferred \"setRigGuideMirror -mirror ") + (plug.asBool() ? "true" : "false") + " \\\"" + name.c_str() + "\\\"\"";
+			MGlobal::executeCommand(command, false, false);
+		}
+		return;
+	}
 	const int value = plug.asInt();
 	const int existing = GuideScene::anchorCount(oNode);
 	// A guide being made has its count set before its anchors exist: that is not an edit.
@@ -311,9 +352,32 @@ void RigGuideNode::onAttributeChanged(MNodeMessage::AttributeMessage message, MP
 	}
 }
 
+MStatus RigGuideNode::computePlaneMatrix(MDataBlock& data)
+{
+	// A limb's plane frame from its start, end and pole worlds, scaled by the guide's scale and made relative to the start pin
+	// (the first pin), so it can drive offsetParentMatrix of a transform under that pin.
+	const std::vector<MMatrix> worlds = readMatrixArray(data, aPlaneInput, 3);
+	const VectorMath::Mat4 start = MathUtils::toMat4(worlds[0]);
+	VectorMath::Mat4 frame = GuideSolve::limbPlaneFrame(start, MathUtils::toMat4(worlds[1]), MathUtils::toMat4(worlds[2]));
+	const double guideScale = VectorMath::length(VectorMath::row(start, 0));
+	for (int r = 0; r < 3; ++r)
+	{
+		frame.m[r][0] *= guideScale;
+		frame.m[r][1] *= guideScale;
+		frame.m[r][2] *= guideScale;
+	}
+	data.outputValue(aPlaneMatrix).setMMatrix(MathUtils::toMMatrix(frame) * worlds[0].inverse());
+	data.setClean(aPlaneMatrix);
+	return MStatus::kSuccess;
+}
+
 MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 {
 	const MObject oAttr = plug.attribute();
+	if (oAttr == aPlaneMatrix)
+	{
+		return computePlaneMatrix(data);
+	}
 	const std::vector<const MObject*> outputs = outputAttributes();
 	const bool isOutput = std::any_of(outputs.begin(), outputs.end(), [&](const MObject* oOutput)
 	{
@@ -348,11 +412,14 @@ MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 	}
 	const std::size_t jointCount = static_cast<std::size_t>(guideJointCount(guide));
 
-	const std::vector<MMatrix> pinWorlds = readMatrixArray(data, aPinMatrix, pinNames.size());
+	// A following Right guide has no pins: it solves the pins of its Left guide, mirrored, so it is the mirror of that guide's joints.
+	const bool isFollowing = MPlug(thisMObject(), aMirrorInput).numConnectedElements() > 0;
+	const std::vector<MMatrix> pinWorlds = readMatrixArray(data, isFollowing ? aMirrorInput : aPinMatrix, pinNames.size());
 	std::vector<VectorMath::Mat4> pins;
 	for (const MMatrix& mPin : pinWorlds)
 	{
-		pins.push_back(MathUtils::toMat4(mPin));
+		const VectorMath::Mat4 pin = MathUtils::toMat4(mPin);
+		pins.push_back(isFollowing ? GuideSolve::mirrorBehaviour(pin) : pin);
 	}
 
 	std::vector<char> hasChild(jointCount, 0);
@@ -378,7 +445,8 @@ MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 	}
 	const GuideSolve::SolvedGuide solved = GuideSolve::solveGuideFromWorlds(guide, pins, &parentWorld, hasChild, report);
 
-	const MMatrix mFirstPinInverse = pinWorlds[0].inverse();
+	// The anchors hang under the first pin, or under the follower's root, which sits at its parent's world.
+	const MMatrix mFirstPinInverse = (isFollowing ? data.inputValue(aParentMatrix).asMatrix() : pinWorlds[0]).inverse();
 	std::vector<MMatrix> worlds;
 	std::vector<MMatrix> locals;
 	std::vector<MMatrix> anchors;
@@ -445,8 +513,9 @@ MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 	CHECK_MSTATUS_AND_RETURN_IT(writeInts(aFrameAxesOnly, std::vector<int>(draw.frameAxesOnly.begin(), draw.frameAxesOnly.end())));
 	CHECK_MSTATUS_AND_RETURN_IT(writePoints(aLineEnds, draw.lineEnds));
 	CHECK_MSTATUS_AND_RETURN_IT(writeVectors(aLineColors, draw.lineColors));
-	CHECK_MSTATUS_AND_RETURN_IT(writePoints(aPlanePoints, draw.planePoints));
-	CHECK_MSTATUS_AND_RETURN_IT(writeInts(aPlaneSizes, draw.planeSizes));
+	const bool showPlane = data.inputValue(aShowPlane).asBool();
+	CHECK_MSTATUS_AND_RETURN_IT(writePoints(aPlanePoints, showPlane ? draw.planePoints : std::vector<VectorMath::Vec3>()));
+	CHECK_MSTATUS_AND_RETURN_IT(writeInts(aPlaneSizes, showPlane ? draw.planeSizes : std::vector<int>()));
 	CHECK_MSTATUS_AND_RETURN_IT(writePoints(aRingPoints, draw.ringPoints));
 	CHECK_MSTATUS_AND_RETURN_IT(writeVectors(aRingColors, draw.ringColors));
 	return MStatus::kSuccess;

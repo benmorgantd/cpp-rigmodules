@@ -23,6 +23,7 @@ public:
 	static MStatus initialize();
 	MStatus compute(const MPlug& plug, MDataBlock& data) override;
 	void postConstructor() override;
+	MStatus computePlaneMatrix(MDataBlock& data);
 
 	static MTypeId id;
 
@@ -51,12 +52,16 @@ public:
 	static MObject aJointNames;
 	static MObject aParentIsEnd;
 	static MObject aJointHasChild;   // bool array: another guide hangs under this joint, so it is not a leaf
+	static MObject aShowPlane;
 
 	// Inputs
 	static MObject aPinMatrix;       // matrix array
 	static MObject aParentMatrix;
+	static MObject aPlaneInput;      // matrix array: a limb's start, end and pole worlds. Separate from aPinMatrix on purpose, see aPlaneMatrix
+	static MObject aMirrorInput;     // matrix array: the world of each pin of the Left guide this one follows. Connected, it replaces aPinMatrix
 
 	// Outputs
+	static MObject aPlaneMatrix;     // a limb's plane frame relative to its first pin. Only aPlaneInput affects it: the pins that hang under it feed aPinMatrix
 	static MObject aJointMatrix;     // matrix array
 	static MObject aLocalMatrix;     // matrix array
 	static MObject aAnchorMatrix;    // matrix array
