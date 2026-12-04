@@ -497,3 +497,80 @@ class AnchoredRibbonBindSockets(SolveTestCase):
         cmds.zeroRigControls(rig_root())
         cmds.poseRigFromJointPose(rig_root(), jointPose=clip, sidecar=sidecar)
         self.assertJointsAt(posed)
+
+
+PAIR_BINDS = ["bind%d_00_L_JNT" % i for i in range(1, 11)]
+PAIR_TEMPLATE = "ribbon_anchored_arm_pair"
+PAIR_SKELETON = "limb_arm_pair"
+
+
+class AnchoredPairContract(AnchoredArmRoundTripRules, ModuleContract, RigTestCase):
+    """The anchored ribbon with a bind joint for each bone at the elbow (D92, design/stacked-mid-joints.md): the contract's builds, mirror
+    and round trip hold for ten bind joints, two of them in one place."""
+    TEMPLATE = PAIR_TEMPLATE
+    SKELETON = PAIR_SKELETON
+    MODULE_TYPE = "ribbonModule"
+    JOINT_OWNERS = dict((joint, RIBBON) for joint in PAIR_BINDS)
+    MIRROR_TEMPLATE = "ribbon_anchored_mirror_pair"
+    MIRROR_SKELETON = "limb_mirror_pair"
+
+    def controls_lost_with_joint(self, root, markup):
+        return [c for c in rigmodules.query.get_rig_controls(root) if c.usage == "armRibbonTweak_09" and c.side == markup["side"]]
+
+
+class AnchoredPairPoses(RigTestCase):
+    pass
+
+
+add_pose_cases(AnchoredPairPoses, "ribbon_anchored_pair")
+
+
+class AnchoredPairBehaviour(RigTestCase):
+    """bind5 follows the upper bone and bind6 the forearm, both on the elbow. With the forearm turned 40 degrees (FK, so the lower bone
+    is at 130) and softness 0, bind5 stays at 0 and bind6 turns the whole 40."""
+
+    def setUp(self):
+        super().setUp()
+        self.build_standard(PAIR_TEMPLATE, PAIR_SKELETON)
+        cmds.setAttr(rig_name(SETTINGS + ".ikFkBlend"), 0)
+        cmds.setAttr(rig_name(LOWER + ".rotateZ"), 40)
+
+    def test_the_two_elbow_joints_take_one_bone_each_when_the_corner_is_sharp(self):
+        self.assertWorldTranslation(rig_name("bind5_00_L_JNT"), [4, 0, 0], 1e-4)
+        self.assertWorldTranslation(rig_name("bind6_00_L_JNT"), [4, 0, 0], 1e-4)
+        self.assertWorldRotation(rig_name("bind5_00_L_JNT"), [0, 0, 0], 1e-3)
+        self.assertWorldRotation(rig_name("bind6_00_L_JNT"), [0, 0, 130], 1e-3)
+
+    def test_a_smooth_corner_gives_both_elbow_joints_the_same_orientation(self):
+        """At bendSoftness 1 the curve has one tangent at the elbow, so the pair reads it twice: the same place, the same axes, and an
+        angle strictly between the two bones' (0 and 130)."""
+        cmds.setAttr(rig_name(SETTINGS + ".bendSoftness"), 1)
+        first = world_matrix(rig_name("bind5_00_L_JNT"))
+        second = world_matrix(rig_name("bind6_00_L_JNT"))
+        self.assertTrue(first.isEquivalent(second, 1e-4), "the pair differs at bendSoftness 1")
+        angle = om.MTransformationMatrix(first).rotation().z * 180.0 / math.pi
+        self.assertGreater(angle, 10.0)
+        self.assertLess(angle, 120.0)
+
+    def test_softness_blends_the_pair_between_the_two_bones(self):
+        angles = []
+        for softness in (0.0, 0.5, 1.0):
+            cmds.setAttr(rig_name(SETTINGS + ".bendSoftness"), softness)
+            angles.append([om.MTransformationMatrix(world_matrix(rig_name(j))).rotation().z * 180.0 / math.pi
+                           for j in ("bind5_00_L_JNT", "bind6_00_L_JNT")])
+        self.assertLess(abs(angles[0][0]), 1e-2)
+        self.assertAlmostEqual(angles[0][1], 130.0, delta=1e-2)
+        self.assertGreater(angles[1][0], angles[0][0] + 1.0)
+        self.assertLess(angles[1][1], angles[0][1] - 1.0)
+
+    def test_the_mid_control_turns_half_the_bend(self):
+        """The mid ik control takes the bisector of the corner's two tangents (D92): the forearm's 40 degrees turn it 20."""
+        self.assertWorldRotation(rig_name(RIBBON_IK[1]), [0, 0, 20], 1e-2)
+
+    def test_a_pair_listed_the_wrong_way_round_fails_the_build(self):
+        swapped = fixtures.load_template(PAIR_TEMPLATE)
+        joints = swapped["rigModules"][1]["moduleArgs"]["joints"]
+        joints[4], joints[5] = joints[5], joints[4]
+        cmds.file(new=True, force=True)
+        self.assertMayaError(lambda: self.build(swapped, self.make_skeleton(PAIR_SKELETON)))
+        self.assertNothingBuilt()

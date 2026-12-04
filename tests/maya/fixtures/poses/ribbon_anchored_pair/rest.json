@@ -1,0 +1,128 @@
+{
+  "description": "The rest pose with a bind joint for each bone at the elbow: every joint is where it was authored.",
+  "skeleton": "limb_arm_pair",
+  "template": "ribbon_anchored_arm_pair",
+  "tolerance": 0.001,
+  "expect": {
+    "bind1_00_L_JNT": {
+      "translate": [
+        0,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bind2_00_L_JNT": {
+      "translate": [
+        1,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bind3_00_L_JNT": {
+      "translate": [
+        2,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bind4_00_L_JNT": {
+      "translate": [
+        3,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bind5_00_L_JNT": {
+      "translate": [
+        4,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bind6_00_L_JNT": {
+      "translate": [
+        4,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        90
+      ]
+    },
+    "bind7_00_L_JNT": {
+      "translate": [
+        4,
+        1,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        90
+      ]
+    },
+    "bind8_00_L_JNT": {
+      "translate": [
+        4,
+        2,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        90
+      ]
+    },
+    "bind9_00_L_JNT": {
+      "translate": [
+        4,
+        3,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        90
+      ]
+    },
+    "bind10_00_L_JNT": {
+      "translate": [
+        4,
+        4,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        90
+      ]
+    }
+  }
+}
