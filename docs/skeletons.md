@@ -6,6 +6,8 @@ The file is the only stored form of a skeleton. There is no Maya scene beside it
 
 The rig build stamps the same hash on the rig root (`skeletonHash`, from the joints it was given), and it goes into weight files and the `meta` of poses and animations ([commands.md](commands.md#createrigfromtemplate)). A hash that differs is a status and never an error (D70): a weight file or a look made for another skeleton is marked stale, and [`setRigLook`](looks.md#when-things-changed) reports it.
 
+A skeleton can be made from placement guides instead of placed by hand: [`createRigSkeletonFromGuides`](commands.md#createrigskeletonfromguides) writes the joints in a namespace, and `saveRigSkeleton` saves them ([guides.md](guides.md)).
+
 ## What makes two skeletons the same
 
 Markers are not part of it: they live in their own [markers file](markers.md) with their own hash, so moving a heel pivot does not mark a weight file or a look stale (D73). It changes how a foot rolls, so the rig, poses and animations carry the markers hash instead.

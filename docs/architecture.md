@@ -128,6 +128,7 @@ The pieces:
 - **Socket and child plug**: a socket is a world-space matrix output a module publishes (`start`, `end`, `index_<n>`). A child plug is a module's input for attaching to a socket. The template's `parentStructure` maps child plug to socket (D4).
 - **Constraint** (`rigConstraint`, `maya/nodes/Constraints`): one node type for Parent, Orient, Point, Swing and Twist (D31). The swing-twist split Swing, Twist and the Ribbon share is `core/SwingTwist`. It sits between a parent socket and a child plug and outputs the delta the child plug sees, blended by each driver's weight (the control's `space_<label>` channels, or the node's weight for one driver). `ConstraintBlend` is shared with the inverse solve, the weight match and the slot override. A driver's weight is a share: the parent's own motion takes what the weights leave under 1.
 - **Look** (`lookRoot`, `maya/nodes/LookRoot`): the record of the look a rig wears (D54), connected from the rig root's `look`. It has no inputs or `compute`, and holds the look's meshes as members so a swap deletes only those ([looks.md](looks.md)).
+- **Guide** (`rigGuide`, `maya/nodes/RigGuideNode`, with `rigDraw`, `maya/nodes/RigDrawNode`): authoring data, never in a built rig. A guide's pins are `rigControlNode`s, its `rigGuide` node solves the joints from their world matrices (`core/GuideSolve`, `core/GuideCurve`) and feeds a `rigDraw` node (`core/GuideDraw`), and `maya/shared/GuideScene` makes and reads the guides in the scene. `createRigSkeletonFromGuides` makes a skeleton from them (`core/GuideBuild`) and nothing connects the two afterward ([guides.md](guides.md)).
 - **Layout**: every rig has a layout module (`layout_00_M_MOD`) with three root controls. Child plugs a template does not parent attach to `layout_00_M_MOD.end`.
 
 ## Module nodes
@@ -269,6 +270,7 @@ Every saved format is JSON with a `formatVersion`, read and written in `core/` w
 | Control shapes | `ControlShapeFile` | [controls.md](controls.md) |
 | Skin weights | `SkinWeightFile` | [skinning.md](skinning.md) |
 | Skeleton | `SkeletonFile` | [skeletons.md](skeletons.md) |
+| Guides | `GuideFile` | [guides.md](guides.md#the-guide-file) |
 | ControlPose | `PoseFile` | [library.md](library.md) |
 | ControlAnim, and the keys payload | `ControlAnimFile`, `RigKeys` | [library.md](library.md), [commands.md](commands.md#keys-format) |
 | JointClip | `JointClipFile` | [python.md](python.md#file-format) |

@@ -695,6 +695,15 @@ class CurveGuides(GuideTestCase):
         self.assertMayaError(lambda: self.curve(shapeCount=1), "at least 2")
         self.assertNotExists("tail_00_L_GDE")
 
+    def test_a_joint_roll_survives_fitting_the_lengths(self):
+        first = self.chain(name="tail", side="Left", count=5, placement="curve")
+        cmds.setAttr(first + "_roll1.rotateX", 90.0)
+        cmds.setAttr(first + "_pin2.translateX", 40.0)
+        cmds.fitRigGuideLengths(first)
+        up = self.joint_world(first, 1)[4:7]
+        self.assertClose(up, [0.0, 0.0, 1.0])
+        self.assertClose(self.joint_world(first, 2)[4:7], [0.0, 1.0, 0.0])
+
     def test_a_curve_chain_round_trips_through_a_file(self):
         first = self.curve(shapeCount=4, stretch=True, spacing="ends")
         data = self.save()
@@ -1068,6 +1077,11 @@ class LiveMirror(GuideTestCase):
         left = self.leg(mirror=True)
         cmds.setAttr(left + "_end.translateY", -3.0)
         self.assertMirrored(left, "leg_00_R_GDE", [0, 1, 2])
+
+    def test_a_right_chain_follows_the_joint_rolls_of_the_left_one(self):
+        left = self.chain(name="tail", side="Left", count=5, mirror=True)
+        cmds.setAttr(left + "_roll2.rotateX", 90.0)
+        self.assertMirrored(left, "tail_00_R_GDE", [0, 1, 2, 3, 4])
 
     def test_the_follower_is_not_saved_and_comes_back_on_load(self):
         left = self.leg(mirror=True)

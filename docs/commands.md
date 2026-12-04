@@ -3,7 +3,7 @@
 Every command:
 
 - Takes the nodes it acts on **by name**. None of them reads the selection, except `setRigMeshId`, `pruneToMaxInfluences`, `smoothSkinWeights` and `bakeDeltaMushToSkinCluster` when nothing is named.
-- Is undoable, apart from the queries `getRigControls`, `getRigControlInfo`, `getRigControlChannels`, `getRigControlSpace`, `getRigMirrorControl`, `getRigKeys`, `getRigInfo`, `getRigMarkers` and `getRigPushOutCapsule`, and `saveRigControlShapes`, `saveRigSkinWeights`, `saveRigSkeleton` and `saveRigMarkers` (they write a file and change nothing in the scene).
+- Is undoable, apart from the queries `getRigControls`, `getRigControlInfo`, `getRigControlChannels`, `getRigControlSpace`, `getRigMirrorControl`, `getRigKeys`, `getRigInfo`, `getRigMarkers`, `getRigPushOutCapsule`, `getRigGuides` and `getRigJointPlanarity`, and `saveRigControlShapes`, `saveRigSkinWeights`, `saveRigSkeleton`, `saveRigMarkers` and `saveRigGuides` (they write a file and change nothing in the scene).
 - Reports errors through `displayError`. From Python, the error text arrives as a `RuntimeError`.
 
 Examples use Python `maya.cmds` (`from maya import cmds`). Flags are keyword arguments named by their long flag name. A flag that can be given several times takes a list.
@@ -1201,6 +1201,205 @@ cmds.getRigMarkers("hero_body:rigRootModule1")
 ```
 
 Object: any node of the rig. `world` is the 16 numbers of the marker's matrix row by row, as it was at the build. A rig built with no markers file returns `"[]"`, and a marker whose joint was not among the build's joints is not listed. Not undoable.
+
+## createRigGuide
+
+Makes one skeleton guide with a default layout and returns its first pin (the guide's handle). What guides are is in [guides.md](guides.md).
+
+```python
+cmds.createRigGuide(kind="chain", name="tail", side="Center", jointCount=8, placement="curve", parent="spine_00_M_GDE.end")
+# Returns "tail_00_M_GDE"
+```
+
+The guide is named `<name>_<NN>_<L|R|M>_GDE` (the lowest free `NN`, or the `startIndex` of a chain) and hangs under a guide joint or under the set root, `guides_00_M_GDE`, which is made when the scene has none. The default layout has pins 5 units apart along the guide's X, a limb 10 long. Undoable.
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `kind` | string | `point`, `chain`, `limb`, `aim` or `marker`. Required |
+| `name` | string | The guide's base name, camelCase with no underscore. Required |
+| `side` | string | `Center` (the default), `Left` or `Right` |
+| `parent` | string | The joint it hangs from: `<guide>.<joint index>` or `<guide>.end`. A marker needs one |
+| `jointCount` | int | A chain's joint count. Required for a chain |
+| `jointNames` | string, several | A limb's three joint names (five with `footJoints`), or an aim's three. Required for a limb and an aim |
+| `startIndex` | int | A chain's first joint number, also the number in its name. Default 0 |
+| `planar` | bool | A chain bends on Z only after its first joint. Default false |
+| `placement` | string | A chain's `pins` (the default) or `curve` |
+| `shapeCount` | int | A curve chain's shape pins, 2 or more. Default 3. Needs `placement` `curve` |
+| `stretch` | bool | A curve chain spreads its joints over the whole curve. Needs `placement` `curve` |
+| `spacing` | string | A stretched curve chain's `even` (the default) or `ends` |
+| `footJoints` | bool | A limb gets a ball and a toe tip |
+| `endOrient` | string | A limb's end joint: `plane` (the default) or `pin` |
+| `export` | bool | The joints are marked for export. Default true (false for a marker) |
+| `skin` | bool | The joints are marked for skinning. Default true |
+| `mirror` | bool | Also makes the Right guide that follows it ([`setRigGuideMirror`](#setrigguidemirror)). Left guides only |
+| `displaySize` | double | The pin and axis size. Defaults to the scene's size ([`setRigGuideDisplaySize`](#setrigguidedisplaysize)) |
+
+## setRigGuideJointCount
+
+Changes a chain's joint count and returns the count afterwards. The chain keeps its length: a `pins` chain's pins are spread evenly by length along the line through the old ones, the two ends stay, and guides hung from a joint and joint roll offsets go to the nearest new joint. A `curve` chain keeps its shape pins and respreads the joints on the curve (its `segmentLengths` change). A guide hung from a removed joint moves to the new last joint. Undoable as one step. Typing a new value into the guide's `jointCount` attribute runs this command on idle.
+
+```python
+cmds.setRigGuideJointCount("tail_00_L_GDE", jointCount=6)
+# Returns 6
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `jointCount` | int | The new joint count. Required |
+
+## insertRigGuidePin
+
+Adds a pin to a chain and returns its joint count. On a `pins` chain it splits the segment after joint `index` at its middle: a new joint `index + 1`, with the joints after it moving up one. On a `curve` chain it adds a shape pin after shape pin `index`, at the middle of the straight line to the next. Undoable.
+
+```python
+cmds.insertRigGuidePin("tail_00_L_GDE", index=2)
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `index` | int | The joint or shape pin to insert after. Required |
+
+## removeRigGuidePin
+
+Removes joint `index` of a `pins` chain, or shape pin `index` of a `curve` chain, and returns the chain's joint count. Never the first, which is the guide. Undoable.
+
+```python
+cmds.removeRigGuidePin("tail_00_L_GDE", index=2)
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `index` | int | The joint or shape pin to remove. Required |
+
+## fitRigGuideLengths
+
+Stores the segment lengths that spread a `curve` chain's joints evenly over its curve as the pins are now, and returns them (one per segment), so turning `stretch` off keeps the joints where they are. Fails on a guide that is not a curve chain. Undoable.
+
+```python
+cmds.fitRigGuideLengths("finger_00_L_GDE")
+# Returns [3.1, 2.4, 1.9]
+```
+
+## setRigGuideMirror
+
+`mirror=True` on a Left guide makes its Right guide, which follows it and has no pins of its own, and returns the Right guide's name. It fails, changing nothing, when the guide is not on the Left, the Right name is taken, or its parent is on the Left and not mirrored. `mirror=False`, on either guide, bakes the follower into a guide with the pins it was solving, and returns the Right guide's name. Undoable as one step. Typing the guide's `mirror` attribute off runs this command on idle.
+
+```python
+cmds.setRigGuideMirror("leg_00_L_GDE", mirror=True)
+# Returns "leg_00_R_GDE"
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `mirror` | bool | On or off |
+
+## duplicateRigGuide
+
+Copies a guide and every guide under it, under the same joint as the original, and returns the names it made, the copy of the guide first. The copy sits on top of the original until it is moved. A mirrored guide's copy is mirrored, with its own Right guide. A Right guide that follows its Left one cannot be copied. Undoable as one step.
+
+```python
+cmds.duplicateRigGuide("arm_00_L_GDE", name="arm_04_L_GDE")
+# Returns ["arm_04_L_GDE", "hand_01_L_GDE"]
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `name` | string | The copy's full guide name, `<name>_##_<L\|R\|M>_GDE`. Defaults to the lowest free index of the original's. The guides under it take the lowest free index of their own names |
+
+## setRigGuideDisplaySize
+
+Sizes every guide's pin spheres, axes and joint frames, and returns the size the guides have afterwards. A guide made later takes the same size. With no flag it changes nothing and returns the size now. The default is 2, for a rig in metres. Undoable.
+
+```python
+cmds.setRigGuideDisplaySize(displaySize=7.0)
+# Returns 7.0
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `displaySize` | double | The new size |
+
+## saveRigGuides
+
+Writes the scene's guides to a guide file and returns how many it wrote (file format in [guides.md](guides.md#the-guide-file)). Overwrites the file. Changes nothing in the scene.
+
+```python
+cmds.saveRigGuides(file="C:/assets/hero/skeletons/body/guides.json")
+cmds.saveRigGuides(file="C:/presets/finger.json", guides=["finger_00_L_GDE"])
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `file` | string | The file to write. Required |
+| `guides` | string, several | Write only these guides, as a preset. Default: every guide |
+
+## loadRigGuides
+
+Creates the guides of a file and returns the first pin of each, in the file's order. Fails and creates nothing when the file is invalid or a node already has a name a guide needs. Undoable.
+
+```python
+cmds.loadRigGuides(file="C:/assets/hero/skeletons/body/guides.json")
+cmds.loadRigGuides(file="finger", parent="hand_00_L_GDE.end")
+# Returns ["finger_00_L_GDE"]
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `file` | string | A path, or a bare name read as `<name>.json` in the folder the `RIGMODULES_GUIDES` environment variable names. Required |
+| `guides` | string, several | Load only these guides. Default: every guide |
+| `parent` | string | The guide joint (`<guide>.<index>` or `<guide>.end`) a loaded guide with no parent in the load hangs from. Default: the set root |
+| `displaySize` | double | The pin and axis size of the guides it makes. Defaults to the scene's size |
+
+## getRigGuides
+
+Returns one JSON text per guide in the scene, sorted by name: `name`, `node` (its `rigGuide` node), `kind`, `side`, `jointCount`, `parent` (`null` or `[guide, joint index or "end"]`) and `warnings` (what the solve found awkward: a pin off its plane, a straight limb, a `Center` pin off X = 0, a `(side, usage)` clash). Changes nothing.
+
+```python
+cmds.getRigGuides()
+# Returns ['{"name": "leg_00_L_GDE", "node": "leg_00_L_GDE_solver", "kind": "limb", "side": "Left", "jointCount": 5, "parent": ["pelvis_00_M_GDE", 0], "warnings": []}']
+```
+
+## createRigSkeletonFromGuides
+
+Makes the joints the guides preview, named, marked, parented and at rest, in a namespace, and returns them in guide order. It updates in place by name: a joint of the namespace with a name a guide makes keeps its node, and only its rest, markup and parent change. A joint no guide makes stays, with what hangs under it, unless `removeUnguided` is on. Fails, changing nothing, when two guides would make one `(side, usage)` or a joint of the namespace already has one a guide needs. Undoable, except with `query`.
+
+```python
+joints = cmds.createRigSkeletonFromGuides(namespace="skel")
+report = cmds.createRigSkeletonFromGuides(namespace="skel", query=True)
+# Returns '{"created": [...], "moved": [...], "changed": [...], "unguided": [...]}'
+```
+
+The optional object is the set root and can be left out.
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `namespace` | string | Where the joints go. Default: the current namespace |
+| `removeUnguided` | bool | Delete joints in the namespace that no guide makes, after moving what hangs under them up to their parent. Default false |
+| `query` | bool | Change nothing and return the report as one JSON text: the joints a make would `created`, `moved` (by more than a tolerance), `changed` (markup or parent) and leave `unguided` |
+
+## createRigMarkersFromGuides
+
+Makes the `marker` guides' locators, marked, on the joints of a namespace, and returns them in guide order. The skeleton is made first, so a marker whose joint is missing fails and nothing changes. It updates in place by name as `createRigSkeletonFromGuides` does, and a locator no marker guide makes stays unless `removeUnguided` is on. Save the result with [`saveRigMarkers`](#saverigmarkers). Undoable, except with `query`.
+
+```python
+markers = cmds.createRigMarkersFromGuides(namespace="skel")
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `namespace` | string | The namespace of the joints. Default: the current namespace |
+| `removeUnguided` | bool | Delete marker locators no marker guide makes. Default false |
+| `query` | bool | Change nothing and return the skeleton report (`created`, `moved`, `unguided`, with an empty `changed`) as JSON text |
+| `displaySize` | double | The locators' size. Defaults to the scene's size |
+
+## getRigJointPlanarity
+
+Returns two numbers per joint, in the order given: the X and Y angles in degrees of its rest rotation relative to its parent. Both are zero for a joint that bends on Z only, so this finds the joints of any skeleton, guided or not, that break the planar rule of [guides.md](guides.md#orientation-rules). It reads the joint's local matrix as it is, so the joints should be at rest. Changes nothing.
+
+```python
+cmds.getRigJointPlanarity("skel:thigh_00_L_JNT", "skel:shin_00_L_JNT")
+# Returns [0.0, 0.0, 0.0, 0.0]
+```
 
 ## showRigPushOuts
 
