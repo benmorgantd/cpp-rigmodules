@@ -154,7 +154,7 @@ The guide decides every joint's name and markup from rules, never typed per join
 
 ## 11. The input, making the skeleton, the file
 
-**Input.** Guides read no template and no rig. A set starts from a preset, another asset's guide file, `createRigGuide(kind="chain", name="tail", side="Center", jointCount=8, placement="curve", parent="spine_00_M_GDE.end")`, or later `createRigGuidesFromSkeleton`, which fits guides to an existing skeleton's joints the user selects. The model is the visual reference pins are placed against. Nothing reads it.
+**Input.** Guides read no template and no rig. A set starts from a preset, another asset's guide file, `createRigGuide(kind="chain", name="tail", side="Center", jointCount=8, placement="curve", parent="spine_00_M_GDE.end")`. Guides are one way: nothing makes guides from a skeleton (author, 2026-12-04). The model is the visual reference pins are placed against. Nothing reads it.
 
 **Making the skeleton and markers:**
 
@@ -178,7 +178,9 @@ cmds.saveRigMarkers(*markers, file="C:/assets/hero/markers/body/markers.json")
 
 **What a create would undo is shown first.** Before changing anything it compares the guides with the joints in the namespace and returns the joints it will move (by more than a tolerance), create, and leave unguided. A hand edit is never undone silently. With `query=True` it only returns that report.
 
-Editing joints by hand after is allowed. The guide file records the hash of the skeleton it last made, so loading guides beside a skeleton with another hash is a status, never an error (D70). The way back is `createRigGuidesFromSkeleton` (open question 2).
+Editing joints by hand after is allowed. The guide file records the hash of the skeleton it last made, so loading guides beside a skeleton with another hash is a status, never an error (D70). Guides are one way (author, 2026-12-04): nothing pulls a hand edit back into them. A hand edit is a one-off fix, or it is redone on the guides.
+
+**Moving an existing asset onto guides** needs no command of its own: load the asset's skeleton, place guides over it (from presets), and create the skeleton in place in the same namespace. Joints whose names the guides make keep their nodes, the report lists every joint the rules move, and joints the guides don't make are left alone. The rests and the skeleton hash change, so its animation takes the joint-clip path (section 13).
 
 **The file:**
 
@@ -209,7 +211,7 @@ Guides could later help write templates in a friendlier way: a guide set knows w
 
 ## 13. Impact
 
-- **Public names:** the `GDE` suffix (amends D58), the `rigGuide` node, the commands (`createRigGuide`, `saveRigGuides`, `loadRigGuides`, `getRigGuides`, `duplicateRigGuide`, `insertRigGuidePin`, `removeRigGuidePin`, `fitRigGuideLengths`, `getRigJointPlanarity`, `createRigSkeletonFromGuides`, `createRigMarkersFromGuides`, later `createRigGuidesFromSkeleton`), the guide file keys, the presets folder, and the naming rules of section 10. Nothing in a rig changes name.
+- **Public names:** the `GDE` suffix (amends D58), the `rigGuide` node, the commands (`createRigGuide`, `saveRigGuides`, `loadRigGuides`, `getRigGuides`, `duplicateRigGuide`, `insertRigGuidePin`, `removeRigGuidePin`, `fitRigGuideLengths`, `getRigJointPlanarity`, `createRigSkeletonFromGuides`, `createRigMarkersFromGuides`), the guide file keys, the presets folder, and the naming rules of section 10. Nothing in a rig changes name.
 - **Poses, animation, export, weights:** none from the guides themselves. A skeleton made from guides is an ordinary skeleton. Renumbering joints changes their markup, which `createRigSkeletonFromGuides` reports. Moving an existing asset onto guides re-orients its joints to the rules, which changes its rests and hash, so its animation goes through the joint-clip path. That's a migration to choose per asset, never automatic.
 - **Maintenance surface:** one node type with a draw override and one attribute callback, five kinds in `core/GuideSolve`, one file format with an update table (D33), the commands, a presets folder, and mayadev's guide panel and file handler. The module gate gains one line: "which guide kind makes its joints". Guides never run in a rig, so they add no evaluation cost.
 - **Tests:** `core/GuideSolve` per kind and rule (planar Z-only orients after the first joint, the limb plane to the toe tip, the end break, Center plane, behaviour mirror, zero orient on leaves, unit scale, curve spacing with and without stretch, shared roll, marker frames), `core/GuideFile` round trip, partial load and update. In Maya: guides to a skeleton to each module's template with no D57 error, a leg preset's markers to a ReverseFoot build, a preset loaded under a guide and renamed, reparenting and scaling keep the rules, a count typed in the channel box renumbers, undoes in one step and reports.
@@ -220,9 +222,8 @@ Guides could later help write templates in a friendlier way: a guide set knows w
 2. The `rigGuide` node, pins, anchors, the draw override, `createRigGuide`, `saveRigGuides` and `loadRigGuides` (with partial load and the presets folder), `createRigSkeletonFromGuides`, `createRigMarkersFromGuides`, `getRigJointPlanarity`. Needs a local build.
 3. `curve` placement, roll pins, `aim`, the count callback and pin insert, `duplicateRigGuide`, live mirror.
 4. mayadev: the file handler and a guide panel (proposed to mayadev).
-5. Starter presets (finger, hand, spine, neck and head, arm, leg with foot pivots, tail), and `createRigGuidesFromSkeleton`.
+5. Starter presets (finger, hand, spine, neck and head, arm, leg with foot pivots, tail).
 
 ## 15. Open questions
 
 1. **The content folder's name:** `presets/` (proposed, with `guides/` and later `templates/` under it), or `content/`?
-2. **The way back:** guides are one way, and joints have more freedom than guides (a joint off its chain's plane, a joint between a curve's samples), so a sync back can't be exact. Proposed: `createRigGuidesFromSkeleton` fits guides to joints, close to exact for chains placed by pins and approximate for curves, and reports what it could not represent. It is how an asset moves onto guides and how a hand edit is pulled back into them. Should it move from phase 5 to phase 3?
