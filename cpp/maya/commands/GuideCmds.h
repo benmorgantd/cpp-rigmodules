@@ -57,6 +57,73 @@ private:
 	MDGModifier fDgMod;
 };
 
+// Changing a chain's size. Each takes the guide's name and returns the chain's joint count afterwards. A guide that hangs
+// from a joint that moves goes with it, and one that hangs from a removed joint goes to the new last joint. Undoable in one step.
+class RigGuideResizeCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+protected:
+	virtual const char* commandName() const = 0;
+	// The long name of the flag that carries the number.
+	virtual const char* valueFlag() const = 0;
+	virtual bool resize(const MObject& oGuideNode, int value, MDagModifier& dagMod, std::string& outError) const = 0;
+
+private:
+	MDagModifier fDagMod;
+};
+
+// cmds.setRigGuideJointCount("tail_00_L_GDE", jointCount=6)
+//   A pins chain adds pins at the end, each one more step along the last segment, or removes pins from the end. A curve chain
+//   keeps its shape pins and spreads the joints evenly over the curve again, so the stored segment lengths change.
+class SetRigGuideJointCountCmd : public RigGuideResizeCmd
+{
+public:
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+protected:
+	const char* commandName() const override;
+	const char* valueFlag() const override;
+	bool resize(const MObject& oGuideNode, int value, MDagModifier& dagMod, std::string& outError) const override;
+};
+
+// cmds.insertRigGuidePin("tail_00_L_GDE", index=2)
+//   A pins chain splits the segment after joint 2 at its middle: a new joint 3, and the joints after it move up one. A curve
+//   chain adds a shape pin between shape pins 2 and 3, at the middle of the straight line between them.
+class InsertRigGuidePinCmd : public RigGuideResizeCmd
+{
+public:
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+protected:
+	const char* commandName() const override;
+	const char* valueFlag() const override;
+	bool resize(const MObject& oGuideNode, int value, MDagModifier& dagMod, std::string& outError) const override;
+};
+
+// cmds.removeRigGuidePin("tail_00_L_GDE", index=2)
+//   Removes joint 2 of a pins chain, or shape pin 2 of a curve chain. Never the first, which is the guide.
+class RemoveRigGuidePinCmd : public RigGuideResizeCmd
+{
+public:
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+protected:
+	const char* commandName() const override;
+	const char* valueFlag() const override;
+	bool resize(const MObject& oGuideNode, int value, MDagModifier& dagMod, std::string& outError) const override;
+};
+
 // cmds.saveRigGuides(file="C:/assets/hero/skeletons/body/guides.json")
 //   -> how many guides it wrote
 //   Writes every guide of the scene: its settings, its parent and its pins' matrices (the first relative to the joint it hangs

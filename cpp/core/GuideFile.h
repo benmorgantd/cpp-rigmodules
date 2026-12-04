@@ -143,6 +143,10 @@ int guideShapePinCount(const Guide& guide);
 // The pin names a guide must have, in the order the file writes them.
 std::vector<std::string> guidePinNames(const Guide& guide);
 
+// Whether the solve reads the pin's rotation, so its display shows axes. Any other pin only gives a position and is drawn as
+// a point, so the joints the guide solves are the more prominent drawing. The guide's pins must be named (guide.pins).
+bool guidePinUsesRotation(const Guide& guide, std::size_t pinIndex);
+
 // The pin with this name, or null.
 const GuidePin* findPin(const Guide& guide, const std::string& name);
 

@@ -227,3 +227,7 @@ Guides could later help write templates in a friendlier way: a guide set knows w
 ## 15. Open questions
 
 None. Sections 4 and 6 to 11 await sign-off.
+
+## 16. Later (author, from GUI testing, 2026-12-04)
+
+- **The solved joints should read stronger than the guide's own pins.** On a chain the pins' red, green and blue axes stand out more than the solved joints' axes, though only the pins' positions are used (the joints' orientation is solved). Make the solved-chain drawing the more prominent of the two, and let a pin that only gives a position draw as a point or small sphere, with the full axes kept for a pin whose rotation counts (a point or marker frame, the roll pin, a limb's end pin with `endOrient` `pin`). Touches the pin's `rigControlNode` shape in `GuideScene` and the draw sizes. Done (2026-12-04): position-only pins are small white spheres (`guidePinUsesRotation`), the solved joints' axes are opaque at line width 3.5 and the draw size is 0.9 of the display size. The sizes are guesses until a viewport check.

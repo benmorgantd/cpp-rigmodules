@@ -60,7 +60,7 @@ namespace
 	constexpr const char* kPresetsFolderVariable{ "RIGMODULES_GUIDES" };
 
 	// The step between a chain's default pins, and the length of a default limb, in scene units.
-	constexpr double kPinSpacing{ 5.0 };
+	constexpr double kPinSpacing{ GuideScene::DefaultPinSpacing };
 
 	// A new curve chain's shape pins: enough for a bend, which two pins cannot make.
 	constexpr int kDefaultShapeCount{ 3 };
@@ -465,7 +465,8 @@ MStatus FitRigGuideLengthsCmd::doIt(const MArgList& args)
 		MGlobal::displayError(MString(aCommandString) + ": no guide named '" + objects[0] + "' is in the scene.");
 		return MStatus::kInvalidParameter;
 	}
-	const std::vector<double> lengths = GuideScene::evenSegmentLengths(oGuideNode);
+	const int jointCount = MFnDependencyNode(oGuideNode).findPlug(GuideNodeAttr::JointCount, false).asInt();
+	const std::vector<double> lengths = GuideScene::evenSegmentLengths(oGuideNode, jointCount);
 	if (lengths.empty())
 	{
 		MGlobal::displayError(MString(aCommandString) + ": '" + objects[0] + "' is not a curve chain.");
@@ -488,6 +489,152 @@ MStatus FitRigGuideLengthsCmd::redoIt()
 MStatus FitRigGuideLengthsCmd::undoIt()
 {
 	return fDgMod.undoIt();
+}
+
+// setRigGuideJointCount, insertRigGuidePin and removeRigGuidePin ---------------------------------
+namespace
+{
+	constexpr const char* kIndexFlag{ "-index" };
+
+	MSyntax newResizeSyntax(const char* shortName, const char* longName)
+	{
+		MSyntax syntax;
+		syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+		syntax.useSelectionAsDefault(false);
+		CHECK_MSTATUS(syntax.addFlag(shortName, longName, MSyntax::kLong));
+		return syntax;
+	}
+}
+
+bool RigGuideResizeCmd::isUndoable() const
+{
+	return true;
+}
+
+MStatus RigGuideResizeCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	if (!status)
+	{
+		MGlobal::displayError(MString("Error parsing ") + commandName() + " arguments.");
+		return status;
+	}
+	if (!argData.isFlagSet(valueFlag()))
+	{
+		MGlobal::displayError(MString(commandName()) + " needs " + valueFlag() + ".");
+		return MStatus::kInvalidParameter;
+	}
+	int value = 0;
+	CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(valueFlag(), 0, value));
+	MStringArray objects;
+	argData.getObjects(objects);
+	const MObject oGuideNode = GuideScene::findGuideNode(objects[0].asChar());
+	if (oGuideNode.isNull())
+	{
+		MGlobal::displayError(MString(commandName()) + ": no guide named '" + objects[0] + "' is in the scene.");
+		return MStatus::kInvalidParameter;
+	}
+
+	std::string error;
+	if (!resize(oGuideNode, value, fDagMod, error))
+	{
+		MGlobal::displayError(MString(commandName()) + ": " + error.c_str() + ".");
+		return MStatus::kFailure;
+	}
+	setResult(MFnDependencyNode(oGuideNode).findPlug(GuideNodeAttr::JointCount, false).asInt());
+	return MStatus::kSuccess;
+}
+
+MStatus RigGuideResizeCmd::redoIt()
+{
+	return fDagMod.doIt();
+}
+
+MStatus RigGuideResizeCmd::undoIt()
+{
+	return fDagMod.undoIt();
+}
+
+const char* SetRigGuideJointCountCmd::aCommandString = "setRigGuideJointCount";
+
+void* SetRigGuideJointCountCmd::creator()
+{
+	return new SetRigGuideJointCountCmd();
+}
+
+MSyntax SetRigGuideJointCountCmd::newSyntax()
+{
+	return newResizeSyntax("-jc", kJointCountFlag);
+}
+
+const char* SetRigGuideJointCountCmd::commandName() const
+{
+	return aCommandString;
+}
+
+const char* SetRigGuideJointCountCmd::valueFlag() const
+{
+	return kJointCountFlag;
+}
+
+bool SetRigGuideJointCountCmd::resize(const MObject& oGuideNode, int value, MDagModifier& dagMod, std::string& outError) const
+{
+	return GuideScene::setJointCount(oGuideNode, value, dagMod, outError);
+}
+
+const char* InsertRigGuidePinCmd::aCommandString = "insertRigGuidePin";
+
+void* InsertRigGuidePinCmd::creator()
+{
+	return new InsertRigGuidePinCmd();
+}
+
+MSyntax InsertRigGuidePinCmd::newSyntax()
+{
+	return newResizeSyntax("-i", kIndexFlag);
+}
+
+const char* InsertRigGuidePinCmd::commandName() const
+{
+	return aCommandString;
+}
+
+const char* InsertRigGuidePinCmd::valueFlag() const
+{
+	return kIndexFlag;
+}
+
+bool InsertRigGuidePinCmd::resize(const MObject& oGuideNode, int value, MDagModifier& dagMod, std::string& outError) const
+{
+	return GuideScene::insertPin(oGuideNode, value, dagMod, outError);
+}
+
+const char* RemoveRigGuidePinCmd::aCommandString = "removeRigGuidePin";
+
+void* RemoveRigGuidePinCmd::creator()
+{
+	return new RemoveRigGuidePinCmd();
+}
+
+MSyntax RemoveRigGuidePinCmd::newSyntax()
+{
+	return newResizeSyntax("-i", kIndexFlag);
+}
+
+const char* RemoveRigGuidePinCmd::commandName() const
+{
+	return aCommandString;
+}
+
+const char* RemoveRigGuidePinCmd::valueFlag() const
+{
+	return kIndexFlag;
+}
+
+bool RemoveRigGuidePinCmd::resize(const MObject& oGuideNode, int value, MDagModifier& dagMod, std::string& outError) const
+{
+	return GuideScene::removePin(oGuideNode, value, dagMod, outError);
 }
 
 // saveRigGuides ----------------------------------------------------------------------------------

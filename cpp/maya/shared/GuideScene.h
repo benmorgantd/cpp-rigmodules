@@ -53,9 +53,26 @@ public:
 	// outError, when the guide or the joint is not in the scene.
 	static bool findAnchorByName(const std::string& text, MObject& oOutAnchor, bool& outIsEnd, std::string& outError);
 
-	// The segment lengths that put a curve chain's joints evenly over its curve as the pins are now, in the file's units. Empty
-	// when the node is not a curve chain.
-	static std::vector<double> evenSegmentLengths(const MObject& oGuideNode);
+	// The segment lengths that put jointCount joints evenly over a curve chain's curve as the pins are now, in the file's units.
+	// Empty when the node is not a curve chain.
+	static std::vector<double> evenSegmentLengths(const MObject& oGuideNode, int jointCount);
+
+	// The step between a new chain's default pins, and when a chain grows from one joint, the step to its new pin, in the
+	// first pin's units.
+	static constexpr double DefaultPinSpacing{ 5.0 };
+
+	// Changing a chain's size. Each queues its whole change on dagMod and runs dagMod.doIt() itself, so one undo takes it back.
+	// A guide hanging from a joint that moves goes with it, and one that hangs from a removed joint goes to the chain's new
+	// last joint (design/skeleton-guides.md, section 7). False, with the reason in outError and nothing changed, when the node
+	// is not a chain or the request is out of range.
+	//   setJointCount: a pins chain adds pins at the end, each one more step along the last segment, or removes pins from the
+	//   end. A curve chain keeps its shape pins and spreads the joints evenly over the curve again.
+	//   insertPin: a pins chain splits the segment after joint `index` at its middle (the joints after it move up one). A
+	//   curve chain does the same to the segment between shape pins `index` and `index + 1`, with a straight midpoint.
+	//   removePin: removes joint (or shape pin) `index`, never the first.
+	static bool setJointCount(const MObject& oGuideNode, int jointCount, MDagModifier& dagMod, std::string& outError);
+	static bool insertPin(const MObject& oGuideNode, int index, MDagModifier& dagMod, std::string& outError);
+	static bool removePin(const MObject& oGuideNode, int index, MDagModifier& dagMod, std::string& outError);
 
 	// Creates the guides of the set. A guide whose parent is not in the set (or has none) hangs under oUnder, an anchor in the
 	// scene, or under the set root when oUnder is null. A new set root takes the set's scale, an existing one keeps its own.

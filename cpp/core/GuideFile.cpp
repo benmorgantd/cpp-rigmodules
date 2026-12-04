@@ -87,6 +87,18 @@ const char* guideSpacingName(GuideSpacing spacing)
 	return spacing == GuideSpacing::Ends ? "ends" : "even";
 }
 
+bool guidePinUsesRotation(const Guide& guide, std::size_t pinIndex)
+{
+	// The first pin is the guide's own frame, a point or a marker is that frame, the roll pin sets the up side, and a limb's end
+	// pin can give its end joint the frame of the pin.
+	if (pinIndex == 0 || pinIndex >= guide.pins.size() || guide.kind == GuideKind::Point || guide.kind == GuideKind::Marker)
+	{
+		return true;
+	}
+	const std::string& name = guide.pins[pinIndex].name;
+	return name == GuidePinName::Roll || (guide.kind == GuideKind::Limb && name == GuidePinName::End);
+}
+
 std::string guideSegmentLengthsText(const std::vector<double>& lengths)
 {
 	return nlohmann::json(lengths).dump();

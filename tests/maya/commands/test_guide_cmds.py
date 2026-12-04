@@ -519,7 +519,28 @@ class GuideDrawing(GuideTestCase):
         self.assertTrue(cmds.getAttr(draw + ".showAxes"))
         self.assertTrue(cmds.getAttr(draw + ".showFills"))
         self.assertAlmostEqual(cmds.getAttr(draw + ".opacity"), 0.6, delta=TOLERANCE)
-        self.assertAlmostEqual(cmds.getAttr(draw + ".size"), 1.2, delta=TOLERANCE)
+        self.assertAlmostEqual(cmds.getAttr(draw + ".size"), 1.8, delta=TOLERANCE)
+
+    def test_a_pin_that_only_gives_a_position_is_a_small_white_sphere_and_a_frame_pin_keeps_its_axes(self):
+        """The solved joints are the drawing that should stand out, so the pins' axes stay only where the rotation is read."""
+        first = self.chain(count=3)
+        shape_type = lambda pin: cmds.getAttr(pin + ".shapeType")
+        sphere, axis = shape_type(first + "_pin1"), shape_type(first)
+        self.assertNotEqual(sphere, axis)
+        self.assertEqual(shape_type(first + "_pin2"), sphere)
+        self.assertEqual(shape_type(first + "_roll"), axis)
+        self.assertEqual(cmds.getAttr(first + "_pin1.wireframeColor")[0], (1.0, 1.0, 1.0))
+        leg = self.leg()
+        self.assertEqual(shape_type(leg + "_mid"), sphere)
+        self.assertEqual(shape_type(leg + "_pole"), sphere)
+        self.assertEqual(shape_type(leg + "_end"), axis)
+        self.assertEqual(shape_type(cmds.createRigGuide(kind="point", name="jaw", side="Center")), axis)
+
+    def test_a_pin_added_by_a_resize_is_drawn_as_a_point(self):
+        first = self.chain(count=2)
+        sphere = cmds.getAttr(first + "_pin1.shapeType")
+        cmds.setRigGuideJointCount(first, jointCount=4)
+        self.assertEqual(cmds.getAttr(first + "_pin3.shapeType"), sphere)
 
 
 class CurveGuides(GuideTestCase):
@@ -598,6 +619,127 @@ class CurveGuides(GuideTestCase):
         self.assertClose(self.joint_world(first, 3)[12:15], [30.0, 0.0, 0.0])
         self.assertEqual(json.loads(cmds.getAttr(first + "_solver.segmentLengths")), [5.0, 5.0, 5.0])
         self.assertClose(cmds.fitRigGuideLengths(first), [5.0, 5.0, 5.0])
+
+
+class ResizeGuides(GuideTestCase):
+    """setRigGuideJointCount, insertRigGuidePin and removeRigGuidePin (phase 3c). A default Left chain of four joints has its
+    pins at X = 0, 5, 10 and 15."""
+
+    def xs(self, guide, count):
+        return [round(self.joint_world(guide, j)[12], 4) for j in range(count)]
+
+    def test_a_longer_pins_chain_gets_pins_at_the_end_a_step_apart(self):
+        first = self.chain(count=3)
+        self.assertEqual(cmds.setRigGuideJointCount(first, jointCount=5), 5)
+        for pin in ("pin3", "pin4", "roll"):
+            self.assertExists(first + "_" + pin)
+        self.assertExists(first + "_anchor4")
+        self.assertEqual(self.xs(first, 5), [0.0, 5.0, 10.0, 15.0, 20.0])
+        self.assertEqual(cmds.getAttr(first + "_drawShape.frameMatrix", size=True), 5)
+
+    def test_the_roll_pin_keeps_feeding_the_solver_after_the_count_changes(self):
+        first = self.chain(count=3)
+        cmds.setRigGuideJointCount(first, jointCount=4)
+        self.assertEqual(cmds.listConnections(first + "_solver.pinMatrix[4]", source=True, destination=False), [first + "_roll"])
+        cmds.setRigGuideJointCount(first, jointCount=2)
+        self.assertEqual(cmds.listConnections(first + "_solver.pinMatrix[2]", source=True, destination=False), [first + "_roll"])
+
+    def test_a_shorter_pins_chain_loses_pins_from_the_end(self):
+        first = self.chain(count=4)
+        cmds.setRigGuideJointCount(first, jointCount=2)
+        self.assertNotExists(first + "_pin2")
+        self.assertNotExists(first + "_anchor2")
+        self.assertExists(first + "_roll")
+        self.assertEqual(cmds.getAttr(first + "_drawShape.frameMatrix", size=True), 2)
+        self.assertEqual(self.xs(first, 2), [0.0, 5.0])
+
+    def test_a_count_change_undoes_in_one_step(self):
+        first = self.chain(count=3)
+        cmds.setRigGuideJointCount(first, jointCount=5)
+        cmds.undo()
+        self.assertNotExists(first + "_pin3")
+        self.assertEqual(cmds.getAttr(first + "_solver.jointCount"), 3)
+        cmds.redo()
+        self.assertExists(first + "_pin4")
+        self.assertEqual(cmds.getAttr(first + "_solver.jointCount"), 5)
+
+    def test_a_guide_on_the_end_follows_the_last_joint_when_the_count_changes(self):
+        first = self.chain(count=3)
+        child = cmds.createRigGuide(kind="point", name="hand", side="Left", parent=first + ".end")
+        cmds.setRigGuideJointCount(first, jointCount=5)
+        self.assertEqual(cmds.listRelatives(child, parent=True), [first + "_anchor4"])
+        cmds.setRigGuideJointCount(first, jointCount=2)
+        self.assertEqual(cmds.listRelatives(child, parent=True), [first + "_anchor1"])
+        self.assertTrue(cmds.getAttr(first + "_solver.jointHasChild[1]"))
+
+    def test_a_guide_on_a_removed_joint_goes_to_the_new_last_joint(self):
+        first = self.chain(count=4)
+        child = cmds.createRigGuide(kind="point", name="hand", side="Left", parent=first + ".2")
+        cmds.setRigGuideJointCount(first, jointCount=2)
+        self.assertEqual(cmds.listRelatives(child, parent=True), [first + "_anchor1"])
+
+    def test_insert_splits_the_segment_after_the_joint_and_moves_the_joints_after_it_up(self):
+        first = self.chain(count=4)
+        child = cmds.createRigGuide(kind="point", name="hand", side="Left", parent=first + ".1")
+        self.assertEqual(cmds.insertRigGuidePin(first, index=0), 5)
+        self.assertEqual(self.xs(first, 5), [0.0, 2.5, 5.0, 10.0, 15.0])
+        # The guide on joint 1 stays on the joint that was at 5, which is joint 2 now.
+        self.assertEqual(cmds.listRelatives(child, parent=True), [first + "_anchor2"])
+        self.assertClose(self.world(child), [5.0, 0.0, 0.0])
+        self.assertTrue(cmds.getAttr(first + "_solver.jointHasChild[2]"))
+        self.assertFalse(cmds.getAttr(first + "_solver.jointHasChild[1]"))
+
+    def test_remove_drops_a_joint_and_the_ones_after_it_move_down(self):
+        first = self.chain(count=4)
+        child = cmds.createRigGuide(kind="point", name="hand", side="Left", parent=first + ".1")
+        self.assertEqual(cmds.removeRigGuidePin(first, index=1), 3)
+        self.assertEqual(self.xs(first, 3), [0.0, 10.0, 15.0])
+        # The guide that hung from the removed joint goes to the joint before it.
+        self.assertEqual(cmds.listRelatives(child, parent=True), [first + "_anchor0"])
+
+    def test_insert_and_remove_undo_in_one_step(self):
+        first = self.chain(count=4)
+        cmds.insertRigGuidePin(first, index=1)
+        cmds.undo()
+        self.assertEqual(self.xs(first, 4), [0.0, 5.0, 10.0, 15.0])
+        self.assertNotExists(first + "_pin4")
+        cmds.removeRigGuidePin(first, index=2)
+        cmds.undo()
+        self.assertEqual(self.xs(first, 4), [0.0, 5.0, 10.0, 15.0])
+        self.assertExists(first + "_pin3")
+
+    def test_a_curve_chain_respreads_its_joints_when_the_count_changes(self):
+        first = self.chain(name="tail", side="Left", count=4, placement="curve")
+        cmds.setRigGuideJointCount(first, jointCount=6)
+        self.assertEqual(self.xs(first, 6), [0.0, 3.0, 6.0, 9.0, 12.0, 15.0])
+        self.assertEqual(len(json.loads(cmds.getAttr(first + "_solver.segmentLengths"))), 5)
+        self.assertNotExists(first + "_pin3")
+
+    def test_insert_and_remove_on_a_curve_chain_change_its_shape_pins(self):
+        first = self.chain(name="tail", side="Left", count=4, placement="curve")
+        cmds.insertRigGuidePin(first, index=0)
+        self.assertEqual(cmds.getAttr(first + "_solver.shapeCount"), 4)
+        self.assertExists(first + "_pin3")
+        self.assertClose(self.world(first + "_pin1"), [3.75, 0.0, 0.0])
+        self.assertEqual(cmds.getAttr(first + "_solver.jointCount"), 4)
+        self.assertEqual(self.xs(first, 4), [0.0, 5.0, 10.0, 15.0])
+        cmds.removeRigGuidePin(first, index=1)
+        self.assertEqual(cmds.getAttr(first + "_solver.shapeCount"), 3)
+        self.assertNotExists(first + "_pin3")
+
+    def test_out_of_range_and_wrong_kinds_are_refused_and_change_nothing(self):
+        first = self.chain(count=3)
+        self.assertMayaError(lambda: cmds.removeRigGuidePin(first, index=0), "first pin")
+        self.assertMayaError(lambda: cmds.removeRigGuidePin(first, index=3), "index must be")
+        self.assertMayaError(lambda: cmds.insertRigGuidePin(first, index=2), "no segment")
+        self.assertMayaError(lambda: cmds.setRigGuideJointCount(first, jointCount=0), "at least one")
+        leg = self.leg()
+        self.assertMayaError(lambda: cmds.setRigGuideJointCount(leg, jointCount=4), "not a chain")
+        self.assertMayaError(lambda: cmds.setRigGuideJointCount("nothing_00_M_GDE", jointCount=4), "no guide named")
+        curve = self.chain(name="tail", side="Right", count=3, placement="curve")
+        self.assertMayaError(lambda: cmds.setRigGuideJointCount(curve, jointCount=1), "at least two")
+        self.assertEqual(cmds.getAttr(first + "_solver.jointCount"), 3)
+        self.assertNotExists(first + "_pin3")
 
 
 class JointPlanarity(GuideTestCase):

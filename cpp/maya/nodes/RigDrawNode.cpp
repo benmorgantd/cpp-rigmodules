@@ -202,8 +202,9 @@ MUserData* RigDrawOverride::prepareForDraw(
 		{
 			data->axisPoints.append(toLocal(origin));
 			data->axisPoints.append(toLocal(origin + axis(frames[i], a) * size));
-			data->axisColors.append(withAlpha(kAxisColors[a], data->opacity));
-			data->axisColors.append(withAlpha(kAxisColors[a], data->opacity));
+			// Opaque whatever the opacity: the solved joints' axes are what the guide is for, and opacity fades what surrounds them.
+			data->axisColors.append(kAxisColors[a]);
+			data->axisColors.append(kAxisColors[a]);
 		}
 		if (i < axesOnly.length() && axesOnly[i] != 0)
 		{
@@ -332,7 +333,7 @@ void RigDrawOverride::addUIDrawables(
 	}
 	if (pData->axisPoints.length() > 0)
 	{
-		drawManager.setLineWidth(1.8f);
+		drawManager.setLineWidth(3.5f);
 		drawManager.mesh(MHWRender::MUIDrawManager::kLines, pData->axisPoints, nullptr, &pData->axisColors);
 	}
 	if (pData->linePoints.length() > 0)

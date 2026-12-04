@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <utility>
 #include <vector>
@@ -31,7 +32,7 @@ namespace
 
 	// A guide's drawing is sized from the pins' display size: its axes are this fraction of it, so joint axes read smaller than
 	// the pins they hang from.
-	constexpr double kDrawSizeFraction{ 0.6 };
+	constexpr double kDrawSizeFraction{ 0.9 };
 
 	// The side's value in the node's guideSide enum, which follows kSideNames.
 	short sideIndex(const std::string& side)
@@ -101,6 +102,32 @@ namespace
 				}
 			}
 		}
+	}
+
+	// How a pin draws. A pin the solve reads the rotation of shows its axes, as a frame. Any other gives only a position, so it is
+	// a small white sphere: the joints the guide solves are the drawing that should stand out.
+	constexpr double kPointFraction{ 0.2 };
+	constexpr float kPointColor[3]{ 1.0f, 1.0f, 1.0f };
+
+	MStatus queuePinDisplay(const MObject& oPin, bool isFrame, double displaySize, MDagModifier& dagMod)
+	{
+		const double size = isFrame ? displaySize : displaySize * kPointFraction;
+		MMatrix mSize;
+		mSize(0, 0) = size;
+		mSize(1, 1) = size;
+		mSize(2, 2) = size;
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oPin, RigControlNode::aShapeType), static_cast<short>(isFrame ? ShapeType::Axis : ShapeType::Sphere)));
+		MPlug pShapeTransform(oPin, RigControlNode::aShapeTransform);
+		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pShapeTransform, mSize, dagMod));
+		if (!isFrame)
+		{
+			MPlug pColor(oPin, RigControlNode::aWireColor);
+			for (unsigned int channel = 0; channel < 3; ++channel)
+			{
+				CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(channel), kPointColor[channel]));
+			}
+		}
+		return MStatus::kSuccess;
 	}
 
 	// The node a first pin or a pin plug is fed from, or a null object.
@@ -235,7 +262,7 @@ bool GuideScene::findAnchorByName(const std::string& text, MObject& oOutAnchor, 
 	return true;
 }
 
-std::vector<double> GuideScene::evenSegmentLengths(const MObject& oGuideNode)
+std::vector<double> GuideScene::evenSegmentLengths(const MObject& oGuideNode, int jointCount)
 {
 	Guide guide;
 	readSettings(oGuideNode, guide);
@@ -252,7 +279,7 @@ std::vector<double> GuideScene::evenSegmentLengths(const MObject& oGuideNode)
 	}
 	// The pins are in scene units: the file's lengths are the set's scale smaller.
 	const double scale = VectorMath::length(VectorMath::row(MathUtils::toMat4(DagUtils::getMatrixFromPlug(pPins.elementByLogicalIndex(0))), 0));
-	std::vector<double> lengths = GuideCurve::evenSegmentLengths(shape, guide.jointCount);
+	std::vector<double> lengths = GuideCurve::evenSegmentLengths(shape, jointCount);
 	for (double& length : lengths)
 	{
 		length /= scale;
@@ -422,10 +449,6 @@ MStatus GuideScene::createGuides(
 		}
 	}
 
-	MMatrix mDisplaySize;
-	mDisplaySize(0, 0) = displaySize;
-	mDisplaySize(1, 1) = displaySize;
-	mDisplaySize(2, 2) = displaySize;
 	for (std::size_t i = 0; i < set.guides.size(); ++i)
 	{
 		const Guide& guide = set.guides[i];
@@ -470,9 +493,7 @@ MStatus GuideScene::createGuides(
 		{
 			const MObject& oPin = nodes.pins[p];
 			CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueSetLocalTransform(oPin, MathUtils::toMMatrix(guide.pins[p].matrix), dagMod));
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oPin, RigControlNode::aShapeType), static_cast<short>(ShapeType::Axis)));
-			MPlug pShapeTransform(oPin, RigControlNode::aShapeTransform);
-			CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pShapeTransform, mDisplaySize, dagMod));
+			CHECK_MSTATUS_AND_RETURN_IT(queuePinDisplay(oPin, guidePinUsesRotation(guide, p), displaySize, dagMod));
 
 			const MPlug pWorld = MFnDagNode(oPin).findPlug("worldMatrix", false).elementByLogicalIndex(0);
 			const MPlug pPinMatrix = MPlug(oSolver, RigGuideNode::aPinMatrix).elementByLogicalIndex(static_cast<unsigned int>(p));
@@ -613,4 +634,443 @@ MStatus GuideScene::readGuides(GuideSet& outSet, ValidationReport& report)
 	}
 	outSet = set;
 	return MStatus::kSuccess;
+}
+
+namespace
+{
+	// What a resize changes. The shape pins are the pins before the roll pin: a pins chain has one per joint, a curve chain its
+	// shapeCount.
+	struct Resize
+	{
+		int shapeCount = 0;
+		int jointCount = 0;
+		std::vector<std::pair<int, std::array<double, 16>>> pinValues;   // a shape pin's new matrix in the first pin's space
+		std::vector<int> jointMap;                                       // each old joint's new index, for the guides under it
+		std::vector<double> segmentLengths;                              // the new lengths of a curve chain, when they change
+	};
+
+	std::vector<MObject> childrenOf(const MObject& oParent)
+	{
+		const MFnDagNode fnParent(oParent);
+		std::vector<MObject> children;
+		for (unsigned int c = 0; c < fnParent.childCount(); ++c)
+		{
+			children.push_back(fnParent.child(c));
+		}
+		return children;
+	}
+
+	bool hasNull(const std::vector<MObject>& objects)
+	{
+		for (const MObject& oObject : objects)
+		{
+			if (oObject.isNull())
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// The rigGuide node a first pin feeds, or a null object.
+	MObject guideNodeOfPin(const MObject& oPin)
+	{
+		MPlugArray destinations;
+		MFnDagNode(oPin).findPlug("worldMatrix", false).elementByLogicalIndex(0).destinations(destinations);
+		for (unsigned int i = 0; i < destinations.length(); ++i)
+		{
+			if (MFnDependencyNode(destinations[i].node()).typeId() == RigGuideNode::id)
+			{
+				return destinations[i].node();
+			}
+		}
+		return MObject();
+	}
+
+	// A shape pin's matrix in the first pin's space. The first pin is that space's origin.
+	std::array<double, 16> pinSpaceMatrix(const MObject& oPin, bool isFirst)
+	{
+		return isFirst ? MathUtils::toArray(MMatrix()) : MathUtils::toArray(MFnTransform(oPin).transformation().asMatrix());
+	}
+
+	// The matrix with its translation replaced.
+	std::array<double, 16> withTranslation(std::array<double, 16> matrix, double x, double y, double z)
+	{
+		matrix[12] = x;
+		matrix[13] = y;
+		matrix[14] = z;
+		return matrix;
+	}
+
+	bool isChainOf(const Guide& guide, int count, std::string& outError)
+	{
+		if (guide.kind != GuideKind::Chain)
+		{
+			outError = "'" + guide.name + "' is not a chain";
+			return false;
+		}
+		if (count < 1)
+		{
+			outError = "a chain keeps at least one joint";
+			return false;
+		}
+		return true;
+	}
+
+	// Makes the nodes a resize needs, moves what hangs from the joints, removes the nodes it drops, then sets the values and the
+	// wiring, as createGuides does. Everything queues on dagMod, so one undo takes it back.
+	bool resizeGuide(const MObject& oSolver, const Guide& guide, const Resize& resize, MDagModifier& dagMod, std::string& outError)
+	{
+		MStatus status;
+		const int oldShape = guideShapePinCount(guide);
+		const int oldJoint = guide.jointCount;
+		const MPlug pPins = plugOf(oSolver, GuideNodeAttr::PinMatrix);
+
+		std::vector<MObject> pins;
+		for (int p = 0; p < oldShape; ++p)
+		{
+			pins.push_back(sourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(p))));
+		}
+		const MObject oRoll = sourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(oldShape)));
+		std::vector<MObject> anchors;
+		for (int j = 0; j < oldJoint; ++j)
+		{
+			anchors.push_back(GuideScene::findAnchor(oSolver, j));
+		}
+		if (oRoll.isNull() || hasNull(pins) || hasNull(anchors))
+		{
+			outError = "'" + guide.name + "' is missing a pin or an anchor, so it can't be resized";
+			return false;
+		}
+		MObject oDraw;
+		{
+			MPlugArray destinations;
+			plugOf(oSolver, GuideNodeAttr::JointMatrix).elementByLogicalIndex(0).destinations(destinations);
+			for (unsigned int i = 0; i < destinations.length(); ++i)
+			{
+				if (MFnDependencyNode(destinations[i].node()).typeId() == RigDrawNode::id)
+				{
+					oDraw = destinations[i].node();
+				}
+			}
+		}
+		const MObject oFirstPin = pins[0];
+		const double displaySize = DagUtils::getMatrixFromPlug(MPlug(oFirstPin, RigControlNode::aShapeTransform))(0, 0);
+
+		// Phase 1: the new pins and anchors.
+		Guide newGuide = guide;
+		newGuide.jointCount = resize.jointCount;
+		newGuide.shapeCount = resize.shapeCount;
+		newGuide.pins.clear();
+		for (const std::string& pinName : guidePinNames(newGuide))
+		{
+			GuidePin pin;
+			pin.name = pinName;
+			newGuide.pins.push_back(pin);
+		}
+		for (int p = oldShape; p < resize.shapeCount; ++p)
+		{
+			const MObject oPin = dagMod.createNode(RigControlNode::id, MObject::kNullObj, &status);
+			if (!status)
+			{
+				outError = "a pin could not be made";
+				return false;
+			}
+			dagMod.renameNode(oPin, GuideScene::pinNodeName(newGuide, static_cast<std::size_t>(p)).c_str());
+			dagMod.reparentNode(oPin, oFirstPin);
+			pins.push_back(oPin);
+		}
+		for (int j = oldJoint; j < resize.jointCount; ++j)
+		{
+			const MObject oAnchor = dagMod.createNode("transform", oFirstPin, &status);
+			if (!status)
+			{
+				outError = "an anchor could not be made";
+				return false;
+			}
+			dagMod.renameNode(oAnchor, GuideScene::anchorNodeName(guide.name, j).c_str());
+			anchors.push_back(oAnchor);
+		}
+
+		// Whatever hangs from a joint moves with it. A guide that hangs from the last joint whatever the count (parentIsEnd)
+		// follows the last joint.
+		std::vector<char> hasChild(static_cast<std::size_t>(resize.jointCount), 0);
+		for (int j = 0; j < oldJoint; ++j)
+		{
+			for (const MObject& oChild : childrenOf(anchors[static_cast<std::size_t>(j)]))
+			{
+				const MObject oChildGuide = guideNodeOfPin(oChild);
+				const bool isEnd = !oChildGuide.isNull() && j == oldJoint - 1 && plugOf(oChildGuide, GuideNodeAttr::ParentIsEnd).asBool();
+				const int target = isEnd ? resize.jointCount - 1 : resize.jointMap[static_cast<std::size_t>(j)];
+				if (target != j)
+				{
+					dagMod.reparentNode(oChild, anchors[static_cast<std::size_t>(target)]);
+				}
+				// A marker hangs from a joint without making it a parent.
+				const bool isMarker = !oChildGuide.isNull() && plugOf(oChildGuide, GuideNodeAttr::Kind).asShort() == static_cast<short>(GuideKind::Marker);
+				if (!isMarker)
+				{
+					hasChild[static_cast<std::size_t>(target)] = 1;
+				}
+			}
+		}
+		for (int j = resize.jointCount; j < oldJoint; ++j)
+		{
+			dagMod.deleteNode(anchors[static_cast<std::size_t>(j)]);
+		}
+		for (int p = resize.shapeCount; p < oldShape; ++p)
+		{
+			dagMod.deleteNode(pins[static_cast<std::size_t>(p)]);
+		}
+		status = dagMod.doIt();
+		if (!status)
+		{
+			outError = "the nodes could not be changed";
+			return false;
+		}
+
+		// Phase 2: the values and the wiring.
+		for (int p = oldShape; p < resize.shapeCount; ++p)
+		{
+			const MObject& oPin = pins[static_cast<std::size_t>(p)];
+			queuePinDisplay(oPin, guidePinUsesRotation(newGuide, static_cast<std::size_t>(p)), displaySize, dagMod);
+		}
+		for (const auto& [pin, matrix] : resize.pinValues)
+		{
+			DagUtils::queueSetLocalTransform(pins[static_cast<std::size_t>(pin)], MathUtils::toMMatrix(matrix), dagMod);
+		}
+		// The roll pin's plug is the one after the shape pins, so it moves when their number does.
+		const auto pinPlug = [&](int index)
+		{
+			return pPins.elementByLogicalIndex(static_cast<unsigned int>(index));
+		};
+		const MPlug pRollWorld = MFnDagNode(oRoll).findPlug("worldMatrix", false).elementByLogicalIndex(0);
+		if (resize.shapeCount != oldShape)
+		{
+			dagMod.disconnect(pRollWorld, pinPlug(oldShape));
+			for (int p = oldShape; p < resize.shapeCount; ++p)
+			{
+				dagMod.connect(MFnDagNode(pins[static_cast<std::size_t>(p)]).findPlug("worldMatrix", false).elementByLogicalIndex(0), pinPlug(p));
+			}
+			dagMod.connect(pRollWorld, pinPlug(resize.shapeCount));
+		}
+
+		for (int j = oldJoint; j < resize.jointCount; ++j)
+		{
+			const MObject& oAnchor = anchors[static_cast<std::size_t>(j)];
+			const MPlug pAnchorMatrix = MPlug(oSolver, RigGuideNode::aAnchorMatrix).elementByLogicalIndex(static_cast<unsigned int>(j));
+			dagMod.connect(pAnchorMatrix, MFnDependencyNode(oAnchor).findPlug("offsetParentMatrix", false));
+			DagUtils::queueLockAndHideTransform(oAnchor, dagMod);
+			if (!oDraw.isNull())
+			{
+				dagMod.connect(MPlug(oSolver, RigGuideNode::aJointMatrix).elementByLogicalIndex(static_cast<unsigned int>(j)),
+					MPlug(oDraw, RigDrawNode::aFrameMatrix).elementByLogicalIndex(static_cast<unsigned int>(j)));
+			}
+		}
+		for (int j = resize.jointCount; j < oldJoint && !oDraw.isNull(); ++j)
+		{
+			// The element goes, not just its connection: an empty one would still draw an identity frame at the origin.
+			dagMod.removeMultiInstance(MPlug(oDraw, RigDrawNode::aFrameMatrix).elementByLogicalIndex(static_cast<unsigned int>(j)), true);
+		}
+
+		if (resize.jointCount != oldJoint)
+		{
+			dagMod.newPlugValueInt(MPlug(oSolver, RigGuideNode::aJointCount), resize.jointCount);
+		}
+		if (guide.placement == GuidePlacement::Curve)
+		{
+			dagMod.newPlugValueInt(MPlug(oSolver, RigGuideNode::aShapeCount), resize.shapeCount);
+			if (!resize.segmentLengths.empty())
+			{
+				dagMod.newPlugValueString(MPlug(oSolver, RigGuideNode::aSegmentLengths), guideSegmentLengthsText(resize.segmentLengths).c_str());
+			}
+		}
+		for (int j = 0; j < std::max(oldJoint, resize.jointCount); ++j)
+		{
+			const bool value = j < resize.jointCount && hasChild[static_cast<std::size_t>(j)];
+			dagMod.newPlugValueBool(MPlug(oSolver, RigGuideNode::aJointHasChild).elementByLogicalIndex(static_cast<unsigned int>(j)), value);
+		}
+		status = dagMod.doIt();
+		if (!status)
+		{
+			outError = "the values could not be set";
+			return false;
+		}
+		return true;
+	}
+
+	// The guide of a node as a request reads it, and the shape pins' matrices in the first pin's space.
+	bool readForResize(const MObject& oSolver, Guide& outGuide, std::vector<std::array<double, 16>>& outPins)
+	{
+		readSettings(oSolver, outGuide);
+		const MPlug pPins = plugOf(oSolver, GuideNodeAttr::PinMatrix);
+		outPins.clear();
+		for (int p = 0; p < guideShapePinCount(outGuide); ++p)
+		{
+			const MObject oPin = sourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(p)));
+			if (oPin.isNull())
+			{
+				return false;
+			}
+			outPins.push_back(pinSpaceMatrix(oPin, p == 0));
+		}
+		return true;
+	}
+
+	std::vector<int> identityMap(int count)
+	{
+		std::vector<int> map(static_cast<std::size_t>(count));
+		for (int j = 0; j < count; ++j)
+		{
+			map[static_cast<std::size_t>(j)] = j;
+		}
+		return map;
+	}
+}
+
+bool GuideScene::setJointCount(const MObject& oGuideNode, int jointCount, MDagModifier& dagMod, std::string& outError)
+{
+	Guide guide;
+	std::vector<std::array<double, 16>> pins;
+	readSettings(oGuideNode, guide);
+	const bool isCurve = guide.placement == GuidePlacement::Curve;
+	if (!isChainOf(guide, jointCount, outError))
+	{
+		return false;
+	}
+	if (isCurve && jointCount < 2)
+	{
+		outError = "a curve chain keeps at least two joints";
+		return false;
+	}
+	if (!readForResize(oGuideNode, guide, pins))
+	{
+		outError = "'" + guide.name + "' is missing a pin, so it can't be resized";
+		return false;
+	}
+	if (jointCount == guide.jointCount)
+	{
+		return true;
+	}
+
+	Resize resize;
+	resize.jointCount = jointCount;
+	resize.shapeCount = isCurve ? guide.shapeCount : jointCount;
+	for (int j = 0; j < guide.jointCount; ++j)
+	{
+		resize.jointMap.push_back(std::min(j, jointCount - 1));
+	}
+	if (isCurve)
+	{
+		resize.segmentLengths = evenSegmentLengths(oGuideNode, jointCount);
+	}
+	else
+	{
+		// Each new pin is one more step along the last segment.
+		const std::size_t old = pins.size();
+		const std::array<double, 16>& last = pins[old - 1];
+		double step[3]{ DefaultPinSpacing, 0.0, 0.0 };
+		if (old >= 2)
+		{
+			for (int axis = 0; axis < 3; ++axis)
+			{
+				step[axis] = last[static_cast<std::size_t>(12 + axis)] - pins[old - 2][static_cast<std::size_t>(12 + axis)];
+			}
+		}
+		for (int p = static_cast<int>(old); p < jointCount; ++p)
+		{
+			const double n = static_cast<double>(p - static_cast<int>(old) + 1);
+			resize.pinValues.emplace_back(p, withTranslation(last, last[12] + step[0] * n, last[13] + step[1] * n, last[14] + step[2] * n));
+		}
+	}
+	return resizeGuide(oGuideNode, guide, resize, dagMod, outError);
+}
+
+bool GuideScene::insertPin(const MObject& oGuideNode, int index, MDagModifier& dagMod, std::string& outError)
+{
+	Guide guide;
+	std::vector<std::array<double, 16>> pins;
+	readSettings(oGuideNode, guide);
+	if (!isChainOf(guide, 1, outError))
+	{
+		return false;
+	}
+	if (!readForResize(oGuideNode, guide, pins))
+	{
+		outError = "'" + guide.name + "' is missing a pin, so it can't be resized";
+		return false;
+	}
+	const int count = static_cast<int>(pins.size());
+	if (index < 0 || index >= count - 1)
+	{
+		outError = "there is no segment after pin " + std::to_string(index) + ": index must be from 0 to " + std::to_string(count - 2);
+		return false;
+	}
+
+	Resize resize;
+	const bool isCurve = guide.placement == GuidePlacement::Curve;
+	resize.shapeCount = count + 1;
+	resize.jointCount = isCurve ? guide.jointCount : count + 1;
+	const std::array<double, 16>& before = pins[static_cast<std::size_t>(index)];
+	const std::array<double, 16>& after = pins[static_cast<std::size_t>(index) + 1];
+	resize.pinValues.emplace_back(index + 1, withTranslation(before, (before[12] + after[12]) * 0.5, (before[13] + after[13]) * 0.5, (before[14] + after[14]) * 0.5));
+	for (int p = index + 2; p <= count; ++p)
+	{
+		resize.pinValues.emplace_back(p, pins[static_cast<std::size_t>(p) - 1]);
+	}
+	resize.jointMap = identityMap(guide.jointCount);
+	if (!isCurve)
+	{
+		for (int j = index + 1; j < guide.jointCount; ++j)
+		{
+			resize.jointMap[static_cast<std::size_t>(j)] = j + 1;
+		}
+	}
+	return resizeGuide(oGuideNode, guide, resize, dagMod, outError);
+}
+
+bool GuideScene::removePin(const MObject& oGuideNode, int index, MDagModifier& dagMod, std::string& outError)
+{
+	Guide guide;
+	std::vector<std::array<double, 16>> pins;
+	readSettings(oGuideNode, guide);
+	if (!isChainOf(guide, 1, outError))
+	{
+		return false;
+	}
+	if (!readForResize(oGuideNode, guide, pins))
+	{
+		outError = "'" + guide.name + "' is missing a pin, so it can't be resized";
+		return false;
+	}
+	const int count = static_cast<int>(pins.size());
+	const bool isCurve = guide.placement == GuidePlacement::Curve;
+	const int smallest = isCurve ? 2 : 1;
+	if (index < 1 || index >= count)
+	{
+		outError = "index must be from 1 to " + std::to_string(count - 1) + ": the first pin is the guide";
+		return false;
+	}
+	if (count - 1 < smallest)
+	{
+		outError = std::string("a ") + (isCurve ? "curve chain keeps at least two shape pins" : "chain keeps at least one joint");
+		return false;
+	}
+
+	Resize resize;
+	resize.shapeCount = count - 1;
+	resize.jointCount = isCurve ? guide.jointCount : count - 1;
+	for (int p = index; p < count - 1; ++p)
+	{
+		resize.pinValues.emplace_back(p, pins[static_cast<std::size_t>(p) + 1]);
+	}
+	resize.jointMap = identityMap(guide.jointCount);
+	if (!isCurve)
+	{
+		for (int j = index; j < guide.jointCount; ++j)
+		{
+			resize.jointMap[static_cast<std::size_t>(j)] = j == index ? index - 1 : j - 1;
+		}
+	}
+	return resizeGuide(oGuideNode, guide, resize, dagMod, outError);
 }
