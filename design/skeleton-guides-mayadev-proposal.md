@@ -1,6 +1,8 @@
 # Proposal to mayadev: the guides file handler, guide panel and presets (D93 phase 4)
 
-**Status:** Proposed (2026-12-04), with the author's answers folded in. Nothing in mayadev is changed. mayadev depends on RigModules, never the reverse (D24), so this page says what RigModules provides and what mayadev would add.
+**Status:** Built 2026-12-04 on the mayadev branch `guides-phase4` (`aec2e66`, committed, not pushed or merged), at the author's request. Differences from this proposal: the project file went to version 5 with an update step (not a `setdefault`), `saveRigGuides` had no `guides` flag so RigModules gained one (`c8d4e57`), the user presets live in `<project>/presets/rigging/guides` (the author's answer to question 1), a name in both sources shows twice (question 2), and the tab has the guide tree, Duplicate, Mirror On and Off, Fit Lengths, Make with a preview, and presets, but not a New Guide kind picker, an attribute editor, or pin insert and remove. Not run in a GUI Maya. The text below is the original proposal.
+
+mayadev depends on RigModules, never the reverse (D24), so this page says what RigModules provides and what mayadev adds.
 
 Source: `design/skeleton-guides.md` sections 3 (attributes), 11 (the file) and 14 (phases).
 
