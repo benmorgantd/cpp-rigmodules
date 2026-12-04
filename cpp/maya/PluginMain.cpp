@@ -13,6 +13,7 @@
 #include "maya/ModuleRegistry.h"
 #include "maya/nodes/RigDrawNode.h"
 #include "maya/nodes/RigGuideNode.h"
+#include "maya/shared/GuideScene.h"
 #include "maya/shared/Utilities.h"
 
 // Plugin Registration
@@ -113,6 +114,9 @@ MStatus initializePlugin(MObject obj)
 	status = ActiveSelection::start();
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
+	// Can't fail the load: ActiveSelection's callback is already registered.
+	GuideScene::startParentWatch();
+
 	return status;
 }
 
@@ -123,6 +127,7 @@ MStatus uninitializePlugin(MObject obj)
 
 	// First, before any early return: a callback left registered would call into the unloaded .mll.
 	ActiveSelection::stop();
+	GuideScene::stopParentWatch();
 
 	// 1. Deregister VP2 Draw Override FIRST (before node type is removed) to avoid crashes.
 	status = MHWRender::MDrawRegistry::deregisterDrawOverrideCreator(

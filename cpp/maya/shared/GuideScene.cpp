@@ -16,11 +16,15 @@
 #include <utility>
 #include <vector>
 
+#include <maya/MDagMessage.h>
+#include <maya/MDagPath.h>
+#include <maya/MEventMessage.h>
 #include <maya/MFnDagNode.h>
 #include <maya/MFnDependencyNode.h>
 #include <maya/MFnTransform.h>
 #include <maya/MItDependencyNodes.h>
 #include <maya/MMatrix.h>
+#include <maya/MMessage.h>
 #include <maya/MObjectHandle.h>
 #include <maya/MPlug.h>
 #include <maya/MPlugArray.h>
@@ -565,6 +569,8 @@ MStatus GuideScene::readGuides(GuideSet& outSet, ValidationReport& report)
 	GuideSet set;
 	const std::size_t errorCount = report.errors.size();
 
+	refreshParentFlags();
+
 	MObject oRoot;
 	if (DagUtils::getMObjectFromName(SetRootName, oRoot) && !oRoot.isNull())
 	{
@@ -938,6 +944,97 @@ namespace
 			map[static_cast<std::size_t>(j)] = j;
 		}
 		return map;
+	}
+}
+
+void GuideScene::refreshParentFlags()
+{
+	MObjectArray oNodes;
+	if (!findGuideNodes(oNodes))
+	{
+		return;
+	}
+	for (unsigned int n = 0; n < oNodes.length(); ++n)
+	{
+		const MObject& oNode = oNodes[n];
+		const int count = anchorCount(oNode);
+		const MPlug pHasChild = plugOf(oNode, GuideNodeAttr::JointHasChild);
+		for (int j = 0; j < count; ++j)
+		{
+			bool hasChild = false;
+			for (const MObject& oChild : childrenOf(findAnchor(oNode, j)))
+			{
+				// A marker hangs from a joint without making it a parent.
+				const MObject oChildGuide = guideNodeOfPin(oChild);
+				if (!oChildGuide.isNull() && plugOf(oChildGuide, GuideNodeAttr::Kind).asShort() != static_cast<short>(GuideKind::Marker))
+				{
+					hasChild = true;
+				}
+			}
+			MPlug pElement = pHasChild.elementByLogicalIndex(static_cast<unsigned int>(j));
+			if (pElement.asBool() != hasChild)
+			{
+				pElement.setBool(hasChild);
+			}
+		}
+
+		// parentIsEnd means "hangs from the last joint whatever the count": it holds only while the guide is on that joint.
+		const MObject oFirstPin = sourceNode(plugOf(oNode, GuideNodeAttr::PinMatrix).elementByLogicalIndex(0));
+		bool isEnd = false;
+		MObject oOwner;
+		int joint = 0;
+		if (!oFirstPin.isNull() && findAnchorOwner(MFnDagNode(oFirstPin).parent(0), oOwner, joint))
+		{
+			isEnd = plugOf(oNode, GuideNodeAttr::ParentIsEnd).asBool() && joint == anchorCount(oOwner) - 1;
+		}
+		MPlug pParentIsEnd = plugOf(oNode, GuideNodeAttr::ParentIsEnd);
+		if (pParentIsEnd.asBool() != isEnd)
+		{
+			pParentIsEnd.setBool(isEnd);
+		}
+	}
+}
+
+namespace
+{
+	MCallbackId sParentWatch = 0;
+	MCallbackId sIdleRefresh = 0;
+
+	void onIdleRefresh(void*)
+	{
+		MMessage::removeCallback(sIdleRefresh);
+		sIdleRefresh = 0;
+		GuideScene::refreshParentFlags();
+	}
+
+	void onParentAdded(MDagPath& child, MDagPath&, void*)
+	{
+		const MObject oChild = child.node();
+		if (sIdleRefresh == 0 && oChild.hasFn(MFn::kTransform) && !guideNodeOfPin(oChild).isNull())
+		{
+			sIdleRefresh = MEventMessage::addEventCallback("idle", onIdleRefresh);
+		}
+	}
+}
+
+void GuideScene::startParentWatch()
+{
+	MStatus status;
+	sParentWatch = MDagMessage::addParentAddedCallback(onParentAdded, nullptr, &status);
+	CHECK_MSTATUS(status);
+}
+
+void GuideScene::stopParentWatch()
+{
+	if (sIdleRefresh != 0)
+	{
+		MMessage::removeCallback(sIdleRefresh);
+		sIdleRefresh = 0;
+	}
+	if (sParentWatch != 0)
+	{
+		MMessage::removeCallback(sParentWatch);
+		sParentWatch = 0;
 	}
 }
 

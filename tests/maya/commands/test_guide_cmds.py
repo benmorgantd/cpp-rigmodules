@@ -170,6 +170,32 @@ class CreateGuide(GuideTestCase):
         x = self.joint_world("leg_00_L_GDE", 2)[0:3]
         self.assertClose(x[0:2], [0.7660444, 0.6427876], 1e-4)
 
+    def test_a_hand_reparent_updates_the_leaf_and_end_flags_when_the_scene_is_read(self):
+        # In a GUI the flags follow on the next idle. A script gets them when it reads the guides (getRigGuides, a save or a
+        # build), which is what this checks.
+        self.chain()
+        hand = cmds.createRigGuide(kind="point", name="hand", side="Left", parent="tail_00_L_GDE.end")
+        self.assertTrue(cmds.getAttr("tail_00_L_GDE_solver.jointHasChild[3]"))
+        self.assertTrue(cmds.getAttr("hand_00_L_GDE_solver.parentIsEnd"))
+        cmds.parent(hand, "tail_00_L_GDE_anchor1")
+        self.guides()
+        self.assertTrue(cmds.getAttr("tail_00_L_GDE_solver.jointHasChild[1]"))
+        self.assertFalse(cmds.getAttr("tail_00_L_GDE_solver.jointHasChild[3]"))
+        self.assertFalse(cmds.getAttr("hand_00_L_GDE_solver.parentIsEnd"))
+        self.assertEqual(self.guides()["hand_00_L_GDE"]["parent"], ["tail_00_L_GDE", 1])
+
+    def test_a_hand_reparent_onto_the_last_joint_does_not_resume_following_the_end(self):
+        self.chain()
+        hand = cmds.createRigGuide(kind="point", name="hand", side="Left", parent="tail_00_L_GDE.end")
+        cmds.parent(hand, "tail_00_L_GDE_anchor1")
+        self.guides()
+        cmds.parent(hand, "tail_00_L_GDE_anchor3")
+        self.guides()
+        # It was moved off the end, so it no longer follows it.
+        self.assertFalse(cmds.getAttr("hand_00_L_GDE_solver.parentIsEnd"))
+        self.assertTrue(cmds.getAttr("tail_00_L_GDE_solver.jointHasChild[3]"))
+        self.assertFalse(cmds.getAttr("tail_00_L_GDE_solver.jointHasChild[1]"))
+
     def test_a_clash_with_an_existing_node_fails_and_changes_nothing(self):
         self.chain()
         nodes = len(cmds.ls())

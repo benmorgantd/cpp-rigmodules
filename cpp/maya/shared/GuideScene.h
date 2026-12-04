@@ -95,4 +95,15 @@ public:
 	// a pin, a first pin that hangs under something that is neither the set root nor an anchor (a warning: the guide is read as
 	// a root guide). The result is complete only when report has no errors, and is sorted and validated as a file's guides are.
 	static MStatus readGuides(GuideSet& outSet, ValidationReport& report);
+
+	// Sets what a guide's first pin being dragged to another joint leaves stale, from where the pins really hang: each joint's
+	// jointHasChild (a guide that makes joints hangs under it, so it is not a leaf), and each guide's parentIsEnd (kept only
+	// while the guide still hangs from its parent's last joint). readGuides runs it first, so saving and building see the
+	// scene as it is. The values are derived from the DAG, so they are set outside the undo queue and set again after an undo.
+	static void refreshParentFlags();
+
+	// Runs refreshParentFlags on idle after any guide's first pin is given a new parent, so the leaf rule follows a drag in the
+	// outliner. Started when the plugin loads and stopped when it unloads.
+	static void startParentWatch();
+	static void stopParentWatch();
 };
