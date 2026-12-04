@@ -1,6 +1,6 @@
 # Two bind joints at an anchored Ribbon's mid anchor: design
 
-**Status:** proposed (D92). The author's direction on 2026-12-03: two joints at the elbow that a channel can round, `bendSoftness` kept, the mid control on the bisector. Not built. It amends D80 and `limb-split.md` section 3.
+**Status:** built (D92). The author's direction on 2026-12-03: two joints at the elbow that a channel can round, `bendSoftness` kept, the mid control on the bisector. It amends D80 and `limb-split.md` section 3.
 
 ## 1. Why
 
@@ -80,8 +80,11 @@ At push (`tests/CLAUDE.md`):
 
 `docs/modules.md` anchored form (the `joints` row, the table of controls, and the corner text), `design/limb-split.md` section 3 (the row "One bind joint exactly at the mid anchor"), and the rows in `design/README.md` and `design/decisions.md`.
 
-## 9. Open at build
+## 9. Open after the build
 
-- The bisector for a mid control at a bend near 180 degrees, where the two tangents oppose. The existing "shortest rotation" for the frames through the corner (`limb-split.md` section 3) is the model, and the test should hold a bend past a quarter turn.
-- The inverse (section 5).
+Built 2026-12-03. The core and Maya tests pass (full suite 2080 passed, 15 skipped).
+
+- Not tested: the bisector for a mid control at a bend near 180 degrees, where the two tangents oppose. The existing "shortest rotation" for the frames through the corner (`limb-split.md` section 3) is the model, and a test should hold a bend past a quarter turn.
+- Done: the inverse (section 5). The `AnchoredPairContract` round trip passes.
+- Not run: ronin's own scene.
 - `bench`, only if the author asks: the pair adds no node and no control, and the solve does one more bind frame per limb.

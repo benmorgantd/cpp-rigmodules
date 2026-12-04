@@ -499,7 +499,7 @@ An arm, on the `limb_arm` joints (an upper arm 4 long along +X, a forearm 4 long
 | `moduleArgs` key | Required | Value in the anchored form |
 |---|---|---|
 | `anchorJoints` | yes | Three selectors, the start, mid and end anchors, root to tip. They are read and not claimed: the module whose sockets carry them drives them. Their X axes must run down the chain, as the bind joints' do (the end may point up to 80 degrees off it, an ankle at the ball of the foot) |
-| `joints` | yes | 5 to 64 bind joints, root to tip: the first on the start anchor, the last on the end anchor, and exactly one on the mid anchor, which carries the corner's bend |
+| `joints` | yes | 5 to 64 bind joints, root to tip: the first on the start anchor, the last on the end anchor, and one or two on the mid anchor (found by position, within 0.001 of the limb's length). One carries the corner's bend on the bisector. Two must be neighbours in the list, neither first nor last, the upper bone's joint first: at `bendSoftness` 0 each keeps its own bone's orientation (a hard corner), and at 1 both take the smooth tangent. Three at the mid, a second pair, or a pair listed the wrong way round fails the build. `bind_<n>` counts both joints of a pair |
 | `controlCount` | no | 1 to 6, default 3: the **interior** ik controls. The curve's ends are the anchors, so they have none. The first is always on the mid anchor, and the rest are divided between the two segments by length. The bind joints' curve is drawn through the controls, so a ribbon with none would cut the corner |
 | `controlName` | no | As above |
 | `twistRamp` | no | As above, with positions along the anchors (the mid at its share of the length) |
@@ -511,7 +511,7 @@ The defaults are neutral: a ribbon anchored on three sockets does nothing limb-l
 
 | | |
 |---|---|
-| Controls | The interior ik controls, usage `<base>IK_<nn>`, numbered by their place on the curve from `_01` (the start anchor counts as `_00`): `armRibbonIK_01` to `_03` above, with `_02` on the elbow. One hidden tweaker per bind joint, `<base>Tweak_<nn>`, named from its bind joint (`bind1_00_L_CTRL`). Every ik control is a leaf child of the control behind the `start` plug's socket (the FK upper control on a limb), and every tweaker a leaf child of the first ik control |
+| Controls | The interior ik controls, usage `<base>IK_<nn>`, numbered by their place on the curve from `_01` (the start anchor counts as `_00`): `armRibbonIK_01` to `_03` above, with `_02` on the elbow, which turns half the bend (the bisector of the corner's two tangents). One hidden tweaker per bind joint, `<base>Tweak_<nn>`, named from its bind joint (`bind1_00_L_CTRL`). Every ik control is a leaf child of the control behind the `start` plug's socket (the FK upper control on a limb), and every tweaker a leaf child of the first ik control |
 | Child plugs | `start`, `mid` and `end`, the anchors, and `settings`, the control the channels go on. None has a control and none has a default, so each needs a `parentStructure` entry. A constraint on any of them fails the build. Each anchor plug's socket must rest at its anchor joint, or the build fails naming the plug and the joint: the curve was built from the anchor joints' rests. `settings` must name a socket with a control |
 | Sockets | `index_0` to `index_<k-1>` for the interior ik controls and `bind_0` to `bind_<n-1>` for the bind joints. There are no `start` and `end` sockets: the limb's ends are the TwoBoneIk's |
 
