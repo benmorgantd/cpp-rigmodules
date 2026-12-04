@@ -289,6 +289,16 @@ class GuideFiles(GuideTestCase):
         self.assertEqual(self.guides()["heel_00_L_GDE"]["parent"], ["leg_00_L_GDE", 2])
         self.assertEqual(cmds.listRelatives("leg_00_L_GDE", parent=True), ["guides_00_M_GDE"])
 
+    def test_a_partial_save_writes_the_named_guides_and_roots_one_whose_parent_is_left_out(self):
+        self.build_scene()
+        self.assertEqual(cmds.saveRigGuides(file=self.path, guides=["leg_00_L_GDE", "heel_00_L_GDE"]), 2)
+        with open(self.path, encoding="utf-8") as handle:
+            saved = {entry["name"]: entry for entry in json.load(handle)["guides"]}
+        self.assertEqual(sorted(saved), ["heel_00_L_GDE", "leg_00_L_GDE"])
+        self.assertIsNone(saved["leg_00_L_GDE"].get("parent"))
+        self.assertEqual(saved["heel_00_L_GDE"]["parent"], ["leg_00_L_GDE", 2])
+        self.assertMayaError(lambda: cmds.saveRigGuides(file=self.path, guides=["nowhere_00_L_GDE"]), "nothing was written")
+
     def test_a_preset_name_is_looked_up_in_the_presets_folder(self):
         self.chain()
         self.save()

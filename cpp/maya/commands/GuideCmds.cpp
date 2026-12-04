@@ -823,6 +823,8 @@ MSyntax SaveRigGuidesCmd::newSyntax()
 {
 	MSyntax syntax;
 	CHECK_MSTATUS(syntax.addFlag("-f", kFileFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-g", kGuidesFlag, MSyntax::kString));
+	syntax.makeFlagMultiUse(kGuidesFlag);
 	return syntax;
 }
 
@@ -850,6 +852,22 @@ MStatus SaveRigGuidesCmd::doIt(const MArgList& args)
 	{
 		MGlobal::displayError(MString(aCommandString) + ": nothing was written.");
 		return MStatus::kFailure;
+	}
+
+	// A preset is some of the guides. One whose parent is left out is written as a root, so the preset loads under any anchor.
+	std::vector<std::string> names;
+	status = CommandUtils::readStringList(argData, kGuidesFlag, names);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	if (!names.empty())
+	{
+		GuideSet picked;
+		if (!extractGuides(set, names, picked, report))
+		{
+			ReportUtils::displayReport(report);
+			MGlobal::displayError(MString(aCommandString) + ": nothing was written.");
+			return MStatus::kFailure;
+		}
+		set = std::move(picked);
 	}
 
 	status = CommandUtils::writeTextFile(path, "guides", serializeGuides(set));
