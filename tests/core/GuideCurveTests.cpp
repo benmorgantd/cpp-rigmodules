@@ -223,7 +223,7 @@ CORE_TEST(guideFileRoundTripsCurvePlacement)
 	CHECK(!back.isStretched);
 	CHECK(back.spacing == GuideSpacing::Ends);
 	CHECK(back.segmentLengths == guide.segmentLengths);
-	CHECK(back.pins.size() == 5);   // four shape pins and the roll pin
+	CHECK(back.pins.size() == 10);   // four shape pins, the roll pin and a roll pin for each of the five joints
 	CHECK(serializeGuides(loaded) == text);
 }
 
@@ -247,6 +247,7 @@ CORE_TEST(guideFileChecksCurveKeys)
 	Guide pins = curve;
 	pins.placement = GuidePlacement::Pins;
 	pins.jointCount = 4;
+	pins.isPlanar = true;   // no joint roll pins, so five pins are exactly right and shapeCount is the only fault
 	pins.pins.resize(5);
 	pins.pins[4].name = GuidePinName::Roll;
 	for (int i = 0; i < 4; ++i)

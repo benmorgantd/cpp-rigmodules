@@ -241,7 +241,7 @@ class GuideFiles(GuideTestCase):
         self.assertEqual(by_name["heel_00_L_GDE"]["parent"], ["leg_00_L_GDE", 2])
         self.assertEqual(by_name["leg_00_L_GDE"]["jointNames"], ["thigh", "shin", "foot"])
         self.assertTrue(by_name["leg_00_L_GDE"]["mirror"])
-        self.assertEqual(sorted(by_name["spine_00_M_GDE"]["pins"]), ["pin0", "pin1", "pin2", "roll"])
+        self.assertEqual(sorted(by_name["spine_00_M_GDE"]["pins"]), ["pin0", "pin1", "pin2", "roll", "roll0", "roll1", "roll2"])
 
     def test_a_saved_set_loads_into_an_empty_scene_and_saves_the_same(self):
         self.build_scene()
@@ -817,6 +817,106 @@ class ResizeGuides(GuideTestCase):
         self.assertMayaError(lambda: cmds.setRigGuideJointCount(curve, jointCount=1), "at least two")
         self.assertEqual(cmds.getAttr(first + "_solver.jointCount"), 3)
         self.assertNotExists(first + "_pin3")
+
+
+class JointRollPins(GuideTestCase):
+    """A non-planar chain has a roll pin per joint under its shared roll pin (design/skeleton-guides.md, section 6). A joint's
+    roll pin turns that joint alone, on top of the shared roll. The last joint is a leaf and copies its parent, so these
+    chains have five joints and the turns are on the joints before it."""
+
+    def up(self, guide, joint):
+        """The joint's Y axis in world space."""
+        return self.joint_world(guide, joint)[4:7]
+
+    def test_each_joint_has_a_roll_pin_under_the_shared_one(self):
+        first = self.chain(count=5)
+        for joint in range(5):
+            self.assertEqual(cmds.listRelatives("%s_roll%d" % (first, joint), parent=True), [first + "_roll"])
+            self.assertEqual(
+                cmds.listConnections("%s_solver.pinMatrix[%d]" % (first, 6 + joint), source=True, destination=False),
+                ["%s_roll%d" % (first, joint)],
+            )
+        self.assertEqual(cmds.listRelatives(first + "_roll", parent=True), [first])
+
+    def test_a_planar_chain_has_no_joint_roll_pins(self):
+        first = self.chain(count=3, planar=True)
+        self.assertExists(first + "_roll")
+        self.assertNotExists(first + "_roll0")
+
+    def test_turning_a_joint_roll_pin_turns_only_that_joint(self):
+        first = self.chain(count=5)
+        cmds.setAttr(first + "_roll2.rotateX", 90.0)
+        self.assertClose(self.up(first, 2), [0.0, 0.0, 1.0])
+        for joint in (0, 1, 3, 4):
+            self.assertClose(self.up(first, joint), [0.0, 1.0, 0.0])
+
+    def test_a_joint_roll_adds_to_the_shared_roll(self):
+        first = self.chain(count=5)
+        cmds.setAttr(first + "_roll.rotateX", 90.0)
+        cmds.setAttr(first + "_roll1.rotateX", 90.0)
+        self.assertClose(self.up(first, 0), [0.0, 0.0, 1.0])
+        self.assertClose(self.up(first, 1), [0.0, -1.0, 0.0])
+        self.assertClose(self.up(first, 2), [0.0, 0.0, 1.0])
+
+    def test_a_longer_chain_keeps_the_offsets_and_its_new_joints_have_none(self):
+        first = self.chain(count=5)
+        cmds.setAttr(first + "_roll2.rotateX", 90.0)
+        cmds.setRigGuideJointCount(first, jointCount=7)
+        for joint in range(7):
+            self.assertEqual(cmds.listRelatives("%s_roll%d" % (first, joint), parent=True), [first + "_roll"])
+            self.assertEqual(
+                cmds.listConnections("%s_solver.pinMatrix[%d]" % (first, 8 + joint), source=True, destination=False),
+                ["%s_roll%d" % (first, joint)],
+            )
+        self.assertClose(self.up(first, 2), [0.0, 0.0, 1.0])
+        for joint in (1, 3, 4, 5):
+            self.assertClose(self.up(first, joint), [0.0, 1.0, 0.0])
+
+    def test_a_shorter_chain_loses_the_roll_pins_of_the_joints_it_drops(self):
+        first = self.chain(count=5)
+        cmds.setAttr(first + "_roll1.rotateX", 90.0)
+        cmds.setRigGuideJointCount(first, jointCount=3)
+        self.assertExists(first + "_roll2")
+        self.assertNotExists(first + "_roll3")
+        self.assertEqual(
+            cmds.listConnections(first + "_solver.pinMatrix[4]", source=True, destination=False), [first + "_roll0"]
+        )
+        self.assertClose(self.up(first, 1), [0.0, 0.0, 1.0])
+
+    def test_an_inserted_pin_has_no_offset_and_the_joints_after_it_keep_theirs(self):
+        first = self.chain(count=5)
+        cmds.setAttr(first + "_roll2.rotateX", 90.0)
+        cmds.insertRigGuidePin(first, index=1)
+        self.assertClose(self.up(first, 2), [0.0, 1.0, 0.0])
+        self.assertClose(self.up(first, 3), [0.0, 0.0, 1.0])
+
+    def test_a_removed_pin_takes_its_roll_pin_and_the_joints_after_it_keep_theirs(self):
+        first = self.chain(count=5)
+        cmds.setAttr(first + "_roll2.rotateX", 90.0)
+        cmds.removeRigGuidePin(first, index=1)
+        self.assertNotExists(first + "_roll4")
+        self.assertClose(self.up(first, 1), [0.0, 0.0, 1.0])
+        self.assertClose(self.up(first, 2), [0.0, 1.0, 0.0])
+
+    def test_a_resize_with_roll_pins_undoes_in_one_step(self):
+        first = self.chain(count=5)
+        cmds.setRigGuideJointCount(first, jointCount=6)
+        cmds.undo()
+        self.assertNotExists(first + "_roll5")
+        self.assertExists(first + "_roll4")
+        cmds.redo()
+        self.assertExists(first + "_roll5")
+
+    def test_the_offsets_round_trip_through_a_file(self):
+        first = self.chain(count=5)
+        cmds.setAttr(first + "_roll1.rotateX", 30.0)
+        data = self.save()
+        self.assertIn("roll1", data["guides"][0]["pins"])
+        expected = self.joint_world(first, 1)
+        cmds.delete("guides_00_M_GDE", first + "_solver")
+        self.assertEqual(cmds.loadRigGuides(file=self.path), [first])
+        self.assertClose(self.joint_world(first, 1), expected)
+        self.assertEqual(cmds.listRelatives(first + "_roll1", parent=True), [first + "_roll"])
 
 
 class JointPlanarity(GuideTestCase):

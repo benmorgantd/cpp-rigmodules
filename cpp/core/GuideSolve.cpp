@@ -42,6 +42,24 @@ namespace GuideSolve
 			return sub(p, VectorMath::scale(normal, dot(sub(p, planeOrigin), normal)));
 		}
 
+		// base turned by `radians` about its own X, at its own origin: a joint's roll.
+		Mat4 rolledFrame(const Mat4& base, double radians)
+		{
+			const double c = std::cos(radians);
+			const double s = std::sin(radians);
+			const Vec3 y = add(VectorMath::scale(row(base, 1), c), VectorMath::scale(row(base, 2), s));
+			const Vec3 z = add(VectorMath::scale(row(base, 1), -s), VectorMath::scale(row(base, 2), c));
+			return makeFrame(row(base, 0), y, z, origin(base));
+		}
+
+		// The turn about X that a joint roll pin has over the shared roll pin, both in world space.
+		double rollOffset(const Mat4& jointRoll, const Mat4& sharedRoll)
+		{
+			const Mat4 local = multiply(jointRoll, inverseAffine(sharedRoll));
+			const Vec3 y = row(local, 1);
+			return std::atan2(y.z, y.y);
+		}
+
 		// base turned by `radians` about its own Z, at `o`: the bend of a planar chain.
 		Mat4 bendFrame(const Mat4& base, double radians, const Vec3& o)
 		{
@@ -198,9 +216,18 @@ namespace GuideSolve
 						warn(guide, "its segments are longer than the curve, so the last joints continue straight past its end");
 					}
 				}
+				// A non-planar chain's roll pin per joint turns that joint alone, on top of the shared roll.
+				std::vector<double> rolls(n, 0.0);
+				if (guideHasJointRollPins(guide))
+				{
+					for (std::size_t i = 0; i < n; ++i)
+					{
+						rolls[i] = rollOffset(pins[pinCount + 1 + i], roll);
+					}
+				}
 				if (n == 1)
 				{
-					return { withOrigin(orthonormalFrame(roll), p[0]) };
+					return { rolledFrame(withOrigin(orthonormalFrame(roll), p[0]), rolls[0]) };
 				}
 
 				// The first joint: X toward the next pin, Y from the roll pin's Y made perpendicular to it.
@@ -228,7 +255,8 @@ namespace GuideSolve
 				}
 				else
 				{
-					// No plane to keep: each joint is the one before turned by the shortest arc, so no twist builds up.
+					// No plane to keep: each joint is the one before turned by the shortest arc, so no twist builds up. The
+					// frames carried along are without the joints' own rolls, so one joint's roll turns only that joint.
 					for (std::size_t i = 1; i + 1 < n; ++i)
 					{
 						const Mat4& previous = frames.back();
@@ -238,6 +266,10 @@ namespace GuideSolve
 					}
 				}
 				frames.push_back(withOrigin(frames.back(), p[n - 1]));
+				for (std::size_t i = 0; i < n; ++i)
+				{
+					frames[i] = rolledFrame(frames[i], rolls[i]);
+				}
 				return frames;
 			}
 
@@ -402,12 +434,15 @@ namespace GuideSolve
 					anchor = scaledFrame(*parentWorld, guideScale[static_cast<std::size_t>(parentIndex)]);
 				}
 
-				// Pin worlds: the first pin sits under the anchor and every other pin under the first.
+				// Pin worlds: the first pin sits under the anchor and every other pin under the first, except a joint's roll pin,
+				// which is under the shared roll pin.
 				std::vector<Mat4> pins;
+				const std::size_t sharedRoll = static_cast<std::size_t>(guideShapePinCount(guide));
 				for (std::size_t p = 0; p < guide.pins.size(); ++p)
 				{
 					const Mat4 local = fromRowMajor(guide.pins[p].matrix.data());
-					pins.push_back(multiply(local, p == 0 ? anchor : pins[0]));
+					const bool isJointRoll = guideHasJointRollPins(guide) && p > sharedRoll;
+					pins.push_back(multiply(local, p == 0 ? anchor : pins[isJointRoll ? sharedRoll : 0]));
 				}
 				guideScale[i] = length(row(pins[0], 0));
 

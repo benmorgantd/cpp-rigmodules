@@ -114,6 +114,11 @@ namespace
 				}
 			}
 			matrices.push_back(translationArray(0.0, 0.0, 0.0));
+			// A joint's own roll pin starts at no offset from the shared one.
+			for (int i = 0; guideHasJointRollPins(guide) && i < guide.jointCount; ++i)
+			{
+				matrices.push_back(translationArray(0.0, 0.0, 0.0));
+			}
 			break;
 		case GuideKind::Limb:
 			matrices = { translationArray(0.0, 0.0, 0.0), translationArray(kPinSpacing, -0.5, 0.0), translationArray(2.0 * kPinSpacing, 0.0, 0.0),

@@ -75,23 +75,28 @@ namespace
 	}
 
 	// The guide's pins from world matrices in its pin order: the first pin as it is (the guide has no parent) and the others
-	// relative to it, as the file stores them.
+	// relative to it, as the file stores them. A chain's joint roll pins are relative to its shared roll pin.
 	void setPins(Guide& guide, const std::vector<Mat4>& worlds)
 	{
 		const std::vector<std::string> names = guidePinNames(guide);
 		CHECK(names.size() == worlds.size());
+		const std::size_t sharedRoll = static_cast<std::size_t>(guideShapePinCount(guide));
 		guide.pins.clear();
 		for (std::size_t i = 0; i < names.size(); ++i)
 		{
 			GuidePin pin;
 			pin.name = names[i];
-			pin.matrix = toArray(i == 0 ? worlds[0] : VectorMath::multiply(worlds[i], VectorMath::inverseAffine(worlds[0])));
+			const bool isJointRoll = guideHasJointRollPins(guide) && i > sharedRoll;
+			const Mat4& parent = worlds[isJointRoll ? sharedRoll : 0];
+			pin.matrix = toArray(i == 0 ? worlds[0] : VectorMath::multiply(worlds[i], VectorMath::inverseAffine(parent)));
 			guide.pins.push_back(pin);
 		}
 	}
 
-	// A chain through these points. The roll pin is at the first point with the given rotation.
-	Guide makeChain(const std::string& name, const std::string& side, bool isPlanar, const std::vector<Vec3>& points, const Mat4& roll = Mat4())
+	// A chain through these points. The roll pin is at the first point with the given rotation, and a non-planar chain's joint
+	// roll pins sit on it (no offset) unless jointRolls gives a joint a turn about X, in degrees.
+	Guide makeChain(const std::string& name, const std::string& side, bool isPlanar, const std::vector<Vec3>& points, const Mat4& roll = Mat4(),
+		const std::vector<double>& jointRolls = {})
 	{
 		Guide guide = makeGuide(name, GuideKind::Chain, side);
 		guide.jointCount = static_cast<int>(points.size());
@@ -102,6 +107,11 @@ namespace
 			worlds.push_back(at(p));
 		}
 		worlds.push_back(at(points[0], roll));
+		for (std::size_t j = 0; !isPlanar && j < points.size(); ++j)
+		{
+			const double degrees = j < jointRolls.size() ? jointRolls[j] : 0.0;
+			worlds.push_back(at(points[0], VectorMath::multiply(rotation({ 1.0, 0.0, 0.0 }, degrees), roll)));
+		}
 		setPins(guide, worlds);
 		return guide;
 	}
@@ -264,6 +274,30 @@ CORE_TEST(guideSolveRollPinSetsTheUpSide)
 	{
 		checkVec(axisRow(joint.world, 1), { 0.0, 0.0, 1.0 });
 	}
+}
+
+// Section 6: a joint's own roll pin turns that joint alone, on top of the shared roll. The joints before it and after it (down to
+// the leaf, which copies its parent) are carried without the twist, so one pin never drags the rest of the chain.
+CORE_TEST(guideSolveJointRollPinTurnsOnlyThatJoint)
+{
+	const std::vector<Vec3> points{ { 0.0, 0.0, 0.0 }, { 2.0, 0.0, 0.0 }, { 4.0, 0.0, 0.0 }, { 6.0, 0.0, 0.0 }, { 8.0, 0.0, 0.0 } };
+	const Solved plain = solveOk(makeSet({ makeChain("tail_00_M_GDE", "Center", false, points) }));
+	const std::vector<double> turns{ 0.0, 0.0, 90.0, 0.0, 0.0 };
+	const Solved rolled = solveOk(makeSet({ makeChain("tail_00_M_GDE", "Center", false, points, Mat4(), turns) }));
+	const std::vector<GuideSolve::SolvedJoint>& joints = rolled.guides[0].joints;
+	checkVec(axisRow(joints[2].world, 1), { 0.0, 0.0, 1.0 });
+	checkVec(axisRow(joints[2].world, 2), { 0.0, -1.0, 0.0 });
+	for (const std::size_t j : { std::size_t{ 0 }, std::size_t{ 1 }, std::size_t{ 3 } })
+	{
+		checkMat(joints[j].world, plain.guides[0].joints[j].world);
+	}
+	// The leaf copies its parent's rotation (rule 7), so a roll on the leaf itself has nothing to turn.
+	checkMat(joints[4].world, plain.guides[0].joints[4].world);
+
+	// On top of the shared roll: 90 degrees of each is 180.
+	const Solved both = solveOk(makeSet({ makeChain("tail_00_M_GDE", "Center", false, points, rotation({ 1.0, 0.0, 0.0 }, 90.0), turns) }));
+	checkVec(axisRow(both.guides[0].joints[2].world, 1), { 0.0, -1.0, 0.0 });
+	checkVec(axisRow(both.guides[0].joints[1].world, 1), { 0.0, 0.0, 1.0 });
 }
 
 // Rule 3 for a limb, and rule 4: the plane runs from the hip to the toe tip and the pole is on the joints' -Y side.

@@ -17,7 +17,8 @@ struct ValidationReport;
 //
 // A guide in the scene:
 //   <name>              the first pin, a rigControlNode. Its DAG children are the other pins and the joint anchors
-//   <name>_<pin>        another pin, named by its key in the guide file (pin1, roll, pole)
+//   <name>_<pin>        another pin, named by its key in the guide file (pin1, roll, pole). A non-planar chain's joint roll pins
+//                       (roll0, roll1, ...) are children of its roll pin, not of the first pin
 //   <name>_anchor<j>    joint j's anchor, a transform driven by the solver. Another guide's first pin is parented under it
 //   <name>_solver       the rigGuide node
 //   <name>_draw         a transform under the set root with the guide's rigDraw shape, <name>_drawShape, fed by the solver

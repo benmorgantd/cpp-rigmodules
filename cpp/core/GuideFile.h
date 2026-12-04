@@ -8,7 +8,9 @@
 //     "scale": 1,
 //     "guides": [
 //         {"name": "spine_00_M_GDE", "kind": "chain", "side": "Center", "parent": null, "mirror": false, "export": true, "skin": true,
-//          "placement": "pins", "jointCount": 4, "planar": false, "pins": {"pin0": [16 numbers], ..., "roll": [16 numbers]}},
+//          "placement": "pins", "jointCount": 4, "planar": false, "pins": {"pin0": [16 numbers], ..., "roll": [16 numbers],
+//          "roll0": [16 numbers], ..., "roll3": [16 numbers]}},
+//         (a non-planar chain has a "roll<j>" pin per joint, relative to "roll": its turn about X is that joint's own roll)
 //         {"name": "finger_00_L_GDE", "kind": "chain", ..., "placement": "curve", "jointCount": 4, "planar": true, "shapeCount": 3,
 //          "stretch": false, "spacing": "even", "segmentLengths": [3, 2, 1.5], "pins": {"pin0": ..., "pin2": ..., "roll": ...}},
 //         (shapeCount, stretch, spacing and segmentLengths are written, and required, only with placement "curve")
@@ -19,7 +21,8 @@
 // }
 // One guide per line, sorted by name. "parent" is null or [guide name, joint index or "end"]. A matrix is 16 numbers row by
 // row as Maya's MMatrix, translation in the last row, scale included. A guide's first pin (pin0, or start) is relative to its
-// parent joint (the set's scale when there is no parent) and every other pin is relative to the first pin.
+// parent joint (the set's scale when there is no parent) and every other pin is relative to the first pin, except a joint's roll
+// pin, which is relative to the shared roll pin.
 // Like the marker file, nothing here is a rig input: the skeleton stays the only thing a build reads.
 
 #include "VectorMath.h"
@@ -74,7 +77,8 @@ const char* guideSpacingName(GuideSpacing spacing);
 std::string guideSegmentLengthsText(const std::vector<double>& lengths);
 std::vector<double> guideSegmentLengthsFromText(const std::string& text);
 
-// A pin's name is its key in the file. Chain pins are chainPinName(0) to chainPinName(jointCount - 1) and roll. A point and
+// A pin's name is its key in the file. Chain pins are chainPinName(0) to chainPinName(jointCount - 1), roll and, for a
+// non-planar chain, jointRollPinName(0) to jointRollPinName(jointCount - 1). A point and
 // a marker have chainPinName(0).
 namespace GuidePinName
 {
@@ -91,6 +95,11 @@ namespace GuidePinName
 }
 
 std::string chainPinName(int index);
+
+// A non-planar chain's roll pin for joint `index`: "roll0", "roll1", and so on. It comes after the shared "roll" pin in the
+// pin order, one per joint, and its matrix is relative to the shared roll pin: its turn about X is that joint's own roll,
+// added to the shared one. A planar chain has none.
+std::string jointRollPinName(int index);
 
 struct GuidePin
 {
@@ -143,6 +152,9 @@ int guideJointCount(const Guide& guide);
 // How many pins position a chain's joints (not counting the roll pin): jointCount for pins placement, shapeCount for curve.
 // A point and a marker have 1. Other kinds name their pins and return 0.
 int guideShapePinCount(const Guide& guide);
+
+// Whether the guide has a roll pin per joint (jointRollPinName): a non-planar chain.
+bool guideHasJointRollPins(const Guide& guide);
 
 // The pin names a guide must have, in the order the file writes them.
 std::vector<std::string> guidePinNames(const Guide& guide);

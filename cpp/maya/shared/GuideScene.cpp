@@ -387,7 +387,11 @@ MStatus GuideScene::createGuides(
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(oPin, pinNodeName(guide, p).c_str()));
 			if (p > 0)
 			{
-				CHECK_MSTATUS_AND_RETURN_IT(dagMod.reparentNode(oPin, nodes.pins[0]));
+				// A joint's roll pin hangs under the shared roll pin, so its matrix is the offset from it.
+				const std::size_t sharedRoll = static_cast<std::size_t>(guideShapePinCount(guide));
+				const bool isJointRoll = guideHasJointRollPins(guide) && p > sharedRoll;
+				const MObject& oPinParent = isJointRoll ? nodes.pins[sharedRoll] : nodes.pins[0];
+				CHECK_MSTATUS_AND_RETURN_IT(dagMod.reparentNode(oPin, oPinParent));
 			}
 			nodes.pins.push_back(oPin);
 		}
@@ -666,6 +670,10 @@ namespace
 		std::vector<std::pair<int, std::array<double, 16>>> pinValues;   // a shape pin's new matrix in the first pin's space
 		std::vector<int> jointMap;                                       // each old joint's new index, for the guides under it
 		std::vector<double> segmentLengths;                              // the new lengths of a curve chain, when they change
+		// A non-planar chain's joint roll pins stay as nodes, one per joint, like the shape pins: a joint that moves up or down
+		// takes its roll offset from the pin it came from (newJoint, oldJoint), and an inserted joint starts at no offset.
+		std::vector<std::pair<int, int>> rollCopies;
+		std::vector<int> rollResets;
 	};
 
 	std::vector<MObject> childrenOf(const MObject& oParent)
@@ -756,7 +764,20 @@ namespace
 		{
 			anchors.push_back(GuideScene::findAnchor(oSolver, j));
 		}
-		if (oRoll.isNull() || hasNull(pins) || hasNull(anchors))
+		// A non-planar chain's joint roll pins, after the shared roll pin, and the offsets they have now.
+		const bool hasRolls = guideHasJointRollPins(guide);
+		std::vector<MObject> rolls;
+		std::vector<std::array<double, 16>> rollMatrices;
+		for (int j = 0; hasRolls && j < oldJoint; ++j)
+		{
+			rolls.push_back(sourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(oldShape + 1 + j))));
+			if (rolls.back().isNull())
+			{
+				break;
+			}
+			rollMatrices.push_back(MathUtils::toArray(MFnTransform(rolls.back()).transformation().asMatrix()));
+		}
+		if (oRoll.isNull() || hasNull(pins) || hasNull(anchors) || hasNull(rolls))
 		{
 			outError = "'" + guide.name + "' is missing a pin or an anchor, so it can't be resized";
 			return false;
@@ -798,6 +819,18 @@ namespace
 			dagMod.renameNode(oPin, GuideScene::pinNodeName(newGuide, static_cast<std::size_t>(p)).c_str());
 			dagMod.reparentNode(oPin, oFirstPin);
 			pins.push_back(oPin);
+		}
+		for (int j = oldJoint; hasRolls && j < resize.jointCount; ++j)
+		{
+			const MObject oJointRoll = dagMod.createNode(RigControlNode::id, MObject::kNullObj, &status);
+			if (!status)
+			{
+				outError = "a roll pin could not be made";
+				return false;
+			}
+			dagMod.renameNode(oJointRoll, GuideScene::pinNodeName(newGuide, static_cast<std::size_t>(resize.shapeCount + 1 + j)).c_str());
+			dagMod.reparentNode(oJointRoll, oRoll);
+			rolls.push_back(oJointRoll);
 		}
 		for (int j = oldJoint; j < resize.jointCount; ++j)
 		{
@@ -841,6 +874,10 @@ namespace
 		{
 			dagMod.deleteNode(pins[static_cast<std::size_t>(p)]);
 		}
+		for (int j = resize.jointCount; hasRolls && j < oldJoint; ++j)
+		{
+			dagMod.deleteNode(rolls[static_cast<std::size_t>(j)]);
+		}
 		status = dagMod.doIt();
 		if (!status)
 		{
@@ -864,6 +901,12 @@ namespace
 			return pPins.elementByLogicalIndex(static_cast<unsigned int>(index));
 		};
 		const MPlug pRollWorld = MFnDagNode(oRoll).findPlug("worldMatrix", false).elementByLogicalIndex(0);
+		// First, so no plug is asked to take a second source: the joint roll pins that stay move up or down with the shape pins.
+		// The ones the resize deleted took their connections with them.
+		for (int j = 0; hasRolls && oldShape != resize.shapeCount && j < std::min(oldJoint, resize.jointCount); ++j)
+		{
+			dagMod.disconnect(MFnDagNode(rolls[static_cast<std::size_t>(j)]).findPlug("worldMatrix", false).elementByLogicalIndex(0), pinPlug(oldShape + 1 + j));
+		}
 		if (resize.shapeCount != oldShape)
 		{
 			dagMod.disconnect(pRollWorld, pinPlug(oldShape));
@@ -872,6 +915,33 @@ namespace
 				dagMod.connect(MFnDagNode(pins[static_cast<std::size_t>(p)]).findPlug("worldMatrix", false).elementByLogicalIndex(0), pinPlug(p));
 			}
 			dagMod.connect(pRollWorld, pinPlug(resize.shapeCount));
+		}
+		if (hasRolls)
+		{
+			// The joint roll pins' plugs follow the shared roll pin, so they move with the shape pins and come and go with the joints.
+			const auto rollWorld = [&](int joint)
+			{
+				return MFnDagNode(rolls[static_cast<std::size_t>(joint)]).findPlug("worldMatrix", false).elementByLogicalIndex(0);
+			};
+			for (int j = 0; j < resize.jointCount; ++j)
+			{
+				if (j >= oldJoint)
+				{
+					queuePinDisplay(rolls[static_cast<std::size_t>(j)], true, displaySize, dagMod);
+				}
+				if (oldShape != resize.shapeCount || j >= oldJoint)
+				{
+					dagMod.connect(rollWorld(j), pinPlug(resize.shapeCount + 1 + j));
+				}
+			}
+			for (const auto& [newJoint, oldJointIndex] : resize.rollCopies)
+			{
+				DagUtils::queueSetLocalTransform(rolls[static_cast<std::size_t>(newJoint)], MathUtils::toMMatrix(rollMatrices[static_cast<std::size_t>(oldJointIndex)]), dagMod);
+			}
+			for (const int joint : resize.rollResets)
+			{
+				DagUtils::queueSetLocalTransform(rolls[static_cast<std::size_t>(joint)], MMatrix(), dagMod);
+			}
 		}
 
 		for (int j = oldJoint; j < resize.jointCount; ++j)
@@ -1143,6 +1213,14 @@ bool GuideScene::insertPin(const MObject& oGuideNode, int index, MDagModifier& d
 		{
 			resize.jointMap[static_cast<std::size_t>(j)] = j + 1;
 		}
+		if (guideHasJointRollPins(guide))
+		{
+			resize.rollResets.push_back(index + 1);
+			for (int j = index + 2; j <= count; ++j)
+			{
+				resize.rollCopies.emplace_back(j, j - 1);
+			}
+		}
 	}
 	return resizeGuide(oGuideNode, guide, resize, dagMod, outError);
 }
@@ -1188,6 +1266,11 @@ bool GuideScene::removePin(const MObject& oGuideNode, int index, MDagModifier& d
 		for (int j = index; j < guide.jointCount; ++j)
 		{
 			resize.jointMap[static_cast<std::size_t>(j)] = j == index ? index - 1 : j - 1;
+		}
+		// The joints after the removed one take their roll offsets down with them.
+		for (int j = index; guideHasJointRollPins(guide) && j < count - 1; ++j)
+		{
+			resize.rollCopies.emplace_back(j, j + 1);
 		}
 	}
 	return resizeGuide(oGuideNode, guide, resize, dagMod, outError);

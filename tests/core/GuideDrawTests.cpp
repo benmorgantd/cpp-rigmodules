@@ -48,7 +48,7 @@ namespace
 		return GuideDraw::build(guide, pinWorlds, solved, hasWarnings);
 	}
 
-	// A chain along X with its pins two apart. The last pin is the roll pin.
+	// A chain along X with its pins two apart, then the roll pin, then a roll pin per joint with no offset from it.
 	std::vector<Mat4> chainPins(int jointCount)
 	{
 		std::vector<Mat4> pins;
@@ -56,7 +56,10 @@ namespace
 		{
 			pins.push_back(translated(2.0 * i, 0.0, 0.0));
 		}
-		pins.push_back(translated(0.0, 0.0, 0.0));
+		for (int i = 0; i <= jointCount; ++i)
+		{
+			pins.push_back(translated(0.0, 0.0, 0.0));
+		}
 		return pins;
 	}
 }
@@ -128,7 +131,9 @@ CORE_TEST(guideDrawLimbDrawsItsPlaneAndPoleLine)
 CORE_TEST(guideDrawPlanarChainDrawsAPolygon)
 {
 	Guide finger = makeGuide("index_00_L_GDE", GuideKind::Chain, 3);
-	std::vector<Mat4> pins{ translated(0.0, 0.0, 0.0), translated(2.0, 0.0, 0.0), translated(4.0, 1.0, 0.0), translated(0.0, 0.0, 0.0) };
+	// Three pins, the roll pin, and a roll pin per joint (a planar chain ignores the last three).
+	std::vector<Mat4> pins{ translated(0.0, 0.0, 0.0), translated(2.0, 0.0, 0.0), translated(4.0, 1.0, 0.0), translated(0.0, 0.0, 0.0),
+		translated(0.0, 0.0, 0.0), translated(0.0, 0.0, 0.0), translated(0.0, 0.0, 0.0) };
 	CHECK(drawOf(finger, pins).planeSizes.empty());
 	finger.isPlanar = true;
 	const GuideDraw::Primitives draw = drawOf(finger, pins);
@@ -153,7 +158,8 @@ CORE_TEST(guideDrawCurveChainDrawsItsCurveDimmedPastTheLastJoint)
 		pin.name = pinName;
 		tail.pins.push_back(pin);
 	}
-	const std::vector<Mat4> pins{ translated(0.0, 0.0, 0.0), translated(5.0, 0.0, 0.0), translated(10.0, 0.0, 0.0), translated(0.0, 0.0, 0.0) };
+	const std::vector<Mat4> pins{ translated(0.0, 0.0, 0.0), translated(5.0, 0.0, 0.0), translated(10.0, 0.0, 0.0), translated(0.0, 0.0, 0.0),
+		translated(0.0, 0.0, 0.0), translated(0.0, 0.0, 0.0), translated(0.0, 0.0, 0.0) };
 
 	const GuideDraw::Primitives short_ = drawOf(tail, pins);
 	// The strokes of the curve come before the roll arrow's three, so look at the curve's own.

@@ -91,14 +91,18 @@ const char* guideSpacingName(GuideSpacing spacing)
 
 bool guidePinUsesRotation(const Guide& guide, std::size_t pinIndex)
 {
-	// The first pin is the guide's own frame, a point or a marker is that frame, the roll pin sets the up side, and a limb's end
-	// pin can give its end joint the frame of the pin.
+	// The first pin is the guide's own frame, a point or a marker is that frame, the roll pins (the shared one and a joint's own)
+	// set the up side, and a limb's end pin can give its end joint the frame of the pin.
 	if (pinIndex == 0 || pinIndex >= guide.pins.size() || guide.kind == GuideKind::Point || guide.kind == GuideKind::Marker)
 	{
 		return true;
 	}
 	const std::string& name = guide.pins[pinIndex].name;
-	return name == GuidePinName::Roll || (guide.kind == GuideKind::Limb && name == GuidePinName::End);
+	if (guide.kind == GuideKind::Chain)
+	{
+		return name.rfind(GuidePinName::Roll, 0) == 0;
+	}
+	return guide.kind == GuideKind::Limb && name == GuidePinName::End;
 }
 
 std::string guideSegmentLengthsText(const std::vector<double>& lengths)
@@ -128,6 +132,16 @@ std::vector<double> guideSegmentLengthsFromText(const std::string& text)
 std::string chainPinName(int index)
 {
 	return "pin" + std::to_string(index);
+}
+
+std::string jointRollPinName(int index)
+{
+	return std::string(GuidePinName::Roll) + std::to_string(index);
+}
+
+bool guideHasJointRollPins(const Guide& guide)
+{
+	return guide.kind == GuideKind::Chain && !guide.isPlanar;
 }
 
 int guideShapePinCount(const Guide& guide)
@@ -179,6 +193,13 @@ std::vector<std::string> guidePinNames(const Guide& guide)
 			names.push_back(chainPinName(i));
 		}
 		names.push_back(GuidePinName::Roll);
+		if (guideHasJointRollPins(guide))
+		{
+			for (int i = 0; i < guide.jointCount; ++i)
+			{
+				names.push_back(jointRollPinName(i));
+			}
+		}
 		break;
 	case GuideKind::Limb:
 		names = { GuidePinName::Start, GuidePinName::Mid, GuidePinName::End, GuidePinName::Pole };
