@@ -1,6 +1,8 @@
 #include "GuideDraw.h"
+#include "GuideCurve.h"
 
 #include <cstddef>
+#include <numeric>
 
 namespace
 {
@@ -11,6 +13,9 @@ namespace
 	const Vec3 kPoleColor{ 0.87, 0.87, 0.87 };
 	const Vec3 kRollColor{ 0.95, 0.79, 0.30 };
 	const Vec3 kWarningColor{ 1.0, 0.32, 0.32 };
+	const Vec3 kCurveColor{ 0.35, 0.80, 0.95 };
+	// The part of a curve the joints do not reach.
+	const Vec3 kCurveSpareColor{ 0.22, 0.30, 0.33 };
 
 	// The arrow's head: two short strokes back from the tip, spread about the arrow's direction.
 	void addArrow(Primitives& out, const Vec3& from, const Vec3& direction, double length, const Vec3& color)
@@ -74,6 +79,24 @@ GuideDraw::Primitives GuideDraw::build(const Guide& guide, const std::vector<Mat
 			out.planePoints.push_back(VectorMath::origin(joint.world));
 		}
 		out.planeSizes = { static_cast<int>(jointCount) };
+	}
+
+	if (guide.kind == GuideKind::Chain && guide.placement == GuidePlacement::Curve && pinWorlds.size() >= static_cast<std::size_t>(guide.shapeCount))
+	{
+		// The curve the joints ride. Without stretch the joints stop where their segments end, so the rest of it is dimmed.
+		std::vector<Vec3> shape;
+		for (int i = 0; i < guide.shapeCount; ++i)
+		{
+			shape.push_back(VectorMath::origin(pinWorlds[static_cast<std::size_t>(i)]));
+		}
+		const GuideCurve::Curve curve = GuideCurve::build(shape);
+		const double reach = guide.isStretched ? curve.length() : std::accumulate(guide.segmentLengths.begin(), guide.segmentLengths.end(), 0.0);
+		for (std::size_t i = 0; i + 1 < curve.points.size(); ++i)
+		{
+			out.lineEnds.push_back(curve.points[i]);
+			out.lineEnds.push_back(curve.points[i + 1]);
+			out.lineColors.push_back(curve.distances[i] < reach ? kCurveColor : kCurveSpareColor);
+		}
 	}
 
 	if (guide.kind == GuideKind::Chain && jointCount > 0)

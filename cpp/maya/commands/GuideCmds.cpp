@@ -1,6 +1,7 @@
 #include "maya/commands/GuideCmds.h"
 #include "core/Constants.h"
 #include "core/GuideBuild.h"
+#include "core/GuideCurve.h"
 #include "core/GuideFile.h"
 #include "core/GuideSolve.h"
 #include "core/NamingConvention.h"
@@ -38,6 +39,10 @@ namespace
 	constexpr const char* kJointCountFlag{ "-jointCount" };
 	constexpr const char* kParentFlag{ "-parent" };
 	constexpr const char* kPlanarFlag{ "-planar" };
+	constexpr const char* kPlacementFlag{ "-placement" };
+	constexpr const char* kShapeCountFlag{ "-shapeCount" };
+	constexpr const char* kStretchFlag{ "-stretch" };
+	constexpr const char* kSpacingFlag{ "-spacing" };
 	constexpr const char* kFootJointsFlag{ "-footJoints" };
 	constexpr const char* kEndOrientFlag{ "-endOrient" };
 	constexpr const char* kJointNamesFlag{ "-jointNames" };
@@ -56,6 +61,9 @@ namespace
 
 	// The step between a chain's default pins, and the length of a default limb, in scene units.
 	constexpr double kPinSpacing{ 5.0 };
+
+	// A new curve chain's shape pins: enough for a bend, which two pins cannot make.
+	constexpr int kDefaultShapeCount{ 3 };
 
 	std::array<double, 16> frameArray(const VectorMath::Vec3& x, const VectorMath::Vec3& y, const VectorMath::Vec3& z, const VectorMath::Vec3& o)
 	{
@@ -89,9 +97,21 @@ namespace
 			matrices = { translationArray(0.0, 0.0, 0.0) };
 			break;
 		case GuideKind::Chain:
-			for (int i = 0; i < guide.jointCount; ++i)
+			if (guide.placement == GuidePlacement::Curve)
 			{
-				matrices.push_back(translationArray(kPinSpacing * i, 0.0, 0.0));
+				// The shape pins span the same length the joints would: kPinSpacing per segment.
+				const double span = kPinSpacing * (guide.jointCount - 1) / (guide.shapeCount - 1);
+				for (int i = 0; i < guide.shapeCount; ++i)
+				{
+					matrices.push_back(translationArray(span * i, 0.0, 0.0));
+				}
+			}
+			else
+			{
+				for (int i = 0; i < guide.jointCount; ++i)
+				{
+					matrices.push_back(translationArray(kPinSpacing * i, 0.0, 0.0));
+				}
 			}
 			matrices.push_back(translationArray(0.0, 0.0, 0.0));
 			break;
@@ -115,6 +135,18 @@ namespace
 			// The first pin sits at its parent's place and takes only the side's rotation: the layout above is its children's.
 			pin.matrix = i == 0 ? firstPinArray(guide.side) : matrices[i];
 			guide.pins.push_back(pin);
+		}
+
+		if (guide.kind == GuideKind::Chain && guide.placement == GuidePlacement::Curve)
+		{
+			// A new curve guide keeps the segment lengths its default curve gives, so turning stretch off changes nothing.
+			std::vector<VectorMath::Vec3> shape;
+			for (int i = 0; i < guide.shapeCount; ++i)
+			{
+				const std::array<double, 16>& m = guide.pins[static_cast<std::size_t>(i)].matrix;
+			shape.push_back({ m[12], m[13], m[14] });
+			}
+			guide.segmentLengths = GuideCurve::evenSegmentLengths(shape, guide.jointCount);
 		}
 	}
 
@@ -182,6 +214,10 @@ MSyntax CreateRigGuideCmd::newSyntax()
 	CHECK_MSTATUS(syntax.addFlag("-jc", kJointCountFlag, MSyntax::kLong));
 	CHECK_MSTATUS(syntax.addFlag("-p", kParentFlag, MSyntax::kString));
 	CHECK_MSTATUS(syntax.addFlag("-pl", kPlanarFlag, MSyntax::kBoolean));
+	CHECK_MSTATUS(syntax.addFlag("-pm", kPlacementFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-sc", kShapeCountFlag, MSyntax::kLong));
+	CHECK_MSTATUS(syntax.addFlag("-st", kStretchFlag, MSyntax::kBoolean));
+	CHECK_MSTATUS(syntax.addFlag("-sp", kSpacingFlag, MSyntax::kString));
 	CHECK_MSTATUS(syntax.addFlag("-fj", kFootJointsFlag, MSyntax::kBoolean));
 	CHECK_MSTATUS(syntax.addFlag("-eo", kEndOrientFlag, MSyntax::kString));
 	CHECK_MSTATUS(syntax.addFlag("-jn", kJointNamesFlag, MSyntax::kString));
@@ -244,6 +280,57 @@ MStatus CreateRigGuideCmd::doIt(const MArgList& args)
 		}
 		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kJointCountFlag, 0, jointCount));
 		guide.jointCount = jointCount;
+		if (argData.isFlagSet(kPlacementFlag))
+		{
+			MString placement;
+			CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kPlacementFlag, 0, placement));
+			if (placement == guidePlacementName(GuidePlacement::Curve))
+			{
+				guide.placement = GuidePlacement::Curve;
+			}
+			else if (placement != guidePlacementName(GuidePlacement::Pins))
+			{
+				MGlobal::displayError(MString(aCommandString) + ": -placement '" + placement + "' is not pins or curve.");
+				return MStatus::kInvalidParameter;
+			}
+		}
+		const bool hasCurveFlag = argData.isFlagSet(kShapeCountFlag) || argData.isFlagSet(kStretchFlag) || argData.isFlagSet(kSpacingFlag);
+		if (hasCurveFlag && guide.placement != GuidePlacement::Curve)
+		{
+			MGlobal::displayError(MString(aCommandString) + ": -shapeCount, -stretch and -spacing need -placement curve.");
+			return MStatus::kInvalidParameter;
+		}
+		if (guide.placement == GuidePlacement::Curve)
+		{
+			guide.shapeCount = kDefaultShapeCount;
+			if (argData.isFlagSet(kShapeCountFlag))
+			{
+				CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kShapeCountFlag, 0, guide.shapeCount));
+			}
+			if (argData.isFlagSet(kStretchFlag))
+			{
+				CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kStretchFlag, 0, guide.isStretched));
+			}
+			if (argData.isFlagSet(kSpacingFlag))
+			{
+				MString spacing;
+				CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kSpacingFlag, 0, spacing));
+				if (spacing == guideSpacingName(GuideSpacing::Ends))
+				{
+					guide.spacing = GuideSpacing::Ends;
+				}
+				else if (spacing != guideSpacingName(GuideSpacing::Even))
+				{
+					MGlobal::displayError(MString(aCommandString) + ": -spacing '" + spacing + "' is not even or ends.");
+					return MStatus::kInvalidParameter;
+				}
+			}
+			if (guide.shapeCount < 2 || guide.jointCount < 2)
+			{
+				MGlobal::displayError(MString(aCommandString) + ": a curve chain needs -shapeCount and -jointCount of at least 2.");
+				return MStatus::kInvalidParameter;
+			}
+		}
 		if (argData.isFlagSet(kPlanarFlag))
 		{
 			CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kPlanarFlag, 0, guide.isPlanar));
@@ -338,6 +425,69 @@ MStatus CreateRigGuideCmd::redoIt()
 MStatus CreateRigGuideCmd::undoIt()
 {
 	return fDagMod.undoIt();
+}
+
+// fitRigGuideLengths -----------------------------------------------------------------------------
+const char* FitRigGuideLengthsCmd::aCommandString = "fitRigGuideLengths";
+
+void* FitRigGuideLengthsCmd::creator()
+{
+	return new FitRigGuideLengthsCmd();
+}
+
+bool FitRigGuideLengthsCmd::isUndoable() const
+{
+	return true;
+}
+
+MSyntax FitRigGuideLengthsCmd::newSyntax()
+{
+	MSyntax syntax;
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus FitRigGuideLengthsCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	if (!status)
+	{
+		MGlobal::displayError(MString("Error parsing ") + aCommandString + " arguments.");
+		return status;
+	}
+	MStringArray objects;
+	argData.getObjects(objects);
+	const MObject oGuideNode = GuideScene::findGuideNode(objects[0].asChar());
+	if (oGuideNode.isNull())
+	{
+		MGlobal::displayError(MString(aCommandString) + ": no guide named '" + objects[0] + "' is in the scene.");
+		return MStatus::kInvalidParameter;
+	}
+	const std::vector<double> lengths = GuideScene::evenSegmentLengths(oGuideNode);
+	if (lengths.empty())
+	{
+		MGlobal::displayError(MString(aCommandString) + ": '" + objects[0] + "' is not a curve chain.");
+		return MStatus::kInvalidParameter;
+	}
+
+	const MPlug pLengths = MFnDependencyNode(oGuideNode).findPlug(GuideNodeAttr::SegmentLengths, false, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(fDgMod.newPlugValueString(pLengths, guideSegmentLengthsText(lengths).c_str()));
+	CHECK_MSTATUS_AND_RETURN_IT(fDgMod.doIt());
+	setResult(MDoubleArray(lengths.data(), static_cast<unsigned int>(lengths.size())));
+	return MStatus::kSuccess;
+}
+
+MStatus FitRigGuideLengthsCmd::redoIt()
+{
+	return fDgMod.doIt();
+}
+
+MStatus FitRigGuideLengthsCmd::undoIt()
+{
+	return fDgMod.undoIt();
 }
 
 // saveRigGuides ----------------------------------------------------------------------------------

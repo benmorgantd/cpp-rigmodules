@@ -31,8 +31,13 @@ public:
 	static MObject aMirror;
 	static MObject aExport;
 	static MObject aSkin;
+	static MObject aPlacement;
 	static MObject aJointCount;
 	static MObject aPlanar;
+	static MObject aShapeCount;
+	static MObject aStretch;
+	static MObject aSpacing;
+	static MObject aSegmentLengths;
 	static MObject aEndOrient;
 	static MObject aFootJoints;
 	static MObject aJointNames;

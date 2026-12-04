@@ -53,6 +53,10 @@ public:
 	// outError, when the guide or the joint is not in the scene.
 	static bool findAnchorByName(const std::string& text, MObject& oOutAnchor, bool& outIsEnd, std::string& outError);
 
+	// The segment lengths that put a curve chain's joints evenly over its curve as the pins are now, in the file's units. Empty
+	// when the node is not a curve chain.
+	static std::vector<double> evenSegmentLengths(const MObject& oGuideNode);
+
 	// Creates the guides of the set. A guide whose parent is not in the set (or has none) hangs under oUnder, an anchor in the
 	// scene, or under the set root when oUnder is null. A new set root takes the set's scale, an existing one keeps its own.
 	// oOutFirstPins follows set.guides. Runs dagMod.doIt() itself. Fails, with everything undone, when the set is invalid or

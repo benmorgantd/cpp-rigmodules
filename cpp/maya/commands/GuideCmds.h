@@ -4,6 +4,7 @@
 
 #include <maya/MArgList.h>
 #include <maya/MDagModifier.h>
+#include <maya/MDGModifier.h>
 #include <maya/MPxCommand.h>
 #include <maya/MStatus.h>
 #include <maya/MSyntax.h>
@@ -16,7 +17,9 @@
 //   Makes one guide with a default layout (pins 5 units apart along its X, a leg or arm 10 long), named
 //   <name>_00_<L|R|M>_GDE, under the guide joint parent names ("<guide>.<joint index>" or "<guide>.end") or under the set's
 //   root, which is made when the scene has none. kind is point, chain, limb or marker. A chain needs jointCount, a limb
-//   needs jointNames (three, or five with footJoints=True), a marker needs a parent. endOrient is "plane" or "pin", export
+//   needs jointNames (three, or five with footJoints=True), a marker needs a parent. A chain with placement="curve" rides a
+//   curve through shapeCount pins (default 3): its joints spread over the whole curve with stretch=True (spacing "even" or
+//   "ends"), and otherwise keep the segment lengths the default layout gives (see fitRigGuideLengths). endOrient is "plane" or "pin", export
 //   defaults to True (False for a marker), skin and mirror to True and False. Undoable.
 class CreateRigGuideCmd : public MPxCommand
 {
@@ -32,6 +35,26 @@ public:
 
 private:
 	MDagModifier fDagMod;
+};
+
+// cmds.fitRigGuideLengths("tail_00_M_GDE")
+//   -> the segment lengths it stored, one per segment
+//   Stores the lengths that spread a curve chain's joints evenly over its curve as the pins are now, so turning stretch off
+//   keeps the joints where they are. Fails on a guide that is not a curve chain. Undoable.
+class FitRigGuideLengthsCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MDGModifier fDgMod;
 };
 
 // cmds.saveRigGuides(file="C:/assets/hero/skeletons/body/guides.json")

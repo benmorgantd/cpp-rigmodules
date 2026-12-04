@@ -87,6 +87,30 @@ const char* guideSpacingName(GuideSpacing spacing)
 	return spacing == GuideSpacing::Ends ? "ends" : "even";
 }
 
+std::string guideSegmentLengthsText(const std::vector<double>& lengths)
+{
+	return nlohmann::json(lengths).dump();
+}
+
+std::vector<double> guideSegmentLengthsFromText(const std::string& text)
+{
+	const nlohmann::json parsed = nlohmann::json::parse(text, nullptr, false);
+	std::vector<double> lengths;
+	if (!parsed.is_array())
+	{
+		return lengths;
+	}
+	for (const nlohmann::json& value : parsed)
+	{
+		if (!value.is_number())
+		{
+			return {};
+		}
+		lengths.push_back(value.get<double>());
+	}
+	return lengths;
+}
+
 std::string chainPinName(int index)
 {
 	return "pin" + std::to_string(index);

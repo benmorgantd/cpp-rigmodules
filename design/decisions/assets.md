@@ -280,5 +280,10 @@ Guides are placement rigs in an editing scene: pins that lay out runs of joints 
   - `ends` spacing is a cosine ease over arc length: joints are closer together at both ends, and the first, middle and last stay put.
   - A non-stretching chain whose segments run past the curve continues straight along the end tangent (so no joints coincide) and the guide warns.
   - File: `shapeCount`, `stretch`, `spacing` and `segmentLengths` are written and required only with `placement` `"curve"`, and unknown with `"pins"`, so a pins file is byte-identical to before. Pins are `pin0` to `pin<shapeCount-1>` and `roll`. `segmentLengths` has `jointCount - 1` positive entries, kept even when `stretch` is on so turning it off restores them.
-  - The scene refuses a curve guide ("not supported in the scene yet") until phase 3b adds the shape pins, attributes and curve drawing.
-  - **Not yet drawn:** a warning is a red ring on the guide's first pin, not on the offending pin, because the solver's warnings are text without a position. The aim lines and the curve come with phase 3.
+  - The scene refused a curve guide until phase 3b (below).
+  - **Not yet drawn:** a warning is a red ring on the guide's first pin, not on the offending pin, because the solver's warnings are text without a position. The aim lines come with phase 3c.
+- **Amendment (2026-12-04, phase 3b): curve chains in the scene** (choices where the page was silent):
+  - `rigGuide` gains `placement`, `shapeCount`, `stretch`, `spacing` and `segmentLengths`. `segmentLengths` is a JSON array string (as `jointNames` is), stored in the file's units: the node multiplies it by the set's scale (the first pin's world scale) before the solve, so a scaled set keeps the same joints.
+  - `createRigGuide` takes `placement`, `shapeCount` (default 3: two pins cannot bend), `stretch` and `spacing`. A new curve guide stores the lengths its default curve gives, so turning stretch off moves nothing. The curve flags without `placement="curve"` are refused rather than ignored.
+  - `fitRigGuideLengths(guide)` stores the lengths that spread the joints evenly over the curve as the pins are now, so an animator can stretch the curve, fit it, and turn stretch off. Undoable.
+  - The curve is drawn as short strokes, dimmed past the last joint when stretch is off, so a curve longer than its chain shows where the joints stop.

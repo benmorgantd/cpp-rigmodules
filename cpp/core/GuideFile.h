@@ -68,6 +68,11 @@ const char* guideEndOrientName(GuideEndOrient endOrient);
 const char* guidePlacementName(GuidePlacement placement);
 const char* guideSpacingName(GuideSpacing spacing);
 
+// A curve chain's segment lengths as the JSON array text its node stores them in, and back. Text that is not an array of
+// numbers gives an empty list.
+std::string guideSegmentLengthsText(const std::vector<double>& lengths);
+std::vector<double> guideSegmentLengthsFromText(const std::string& text);
+
 // A pin's name is its key in the file. Chain pins are chainPinName(0) to chainPinName(jointCount - 1) and roll. A point and
 // a marker have chainPinName(0).
 namespace GuidePinName

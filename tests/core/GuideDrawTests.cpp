@@ -136,6 +136,37 @@ CORE_TEST(guideDrawPlanarChainDrawsAPolygon)
 	CHECK(draw.planePoints.size() == 3);
 }
 
+// A curve chain draws its curve as short strokes. The part past its last joint is dimmed unless the joints stretch over it.
+CORE_TEST(guideDrawCurveChainDrawsItsCurveDimmedPastTheLastJoint)
+{
+	Guide tail;
+	tail.name = "tail_00_L_GDE";
+	tail.kind = GuideKind::Chain;
+	tail.side = "Left";
+	tail.jointCount = 3;
+	tail.placement = GuidePlacement::Curve;
+	tail.shapeCount = 3;
+	tail.segmentLengths = { 1.0, 1.0 };
+	for (const std::string& pinName : guidePinNames(tail))
+	{
+		GuidePin pin;
+		pin.name = pinName;
+		tail.pins.push_back(pin);
+	}
+	const std::vector<Mat4> pins{ translated(0.0, 0.0, 0.0), translated(5.0, 0.0, 0.0), translated(10.0, 0.0, 0.0), translated(0.0, 0.0, 0.0) };
+
+	const GuideDraw::Primitives short_ = drawOf(tail, pins);
+	// The strokes of the curve come before the roll arrow's three, so look at the curve's own.
+	const std::size_t curveStrokes = short_.lineColors.size() - 3;
+	CHECK(curveStrokes > 10);
+	CHECK(short_.lineColors.front().x != short_.lineColors[curveStrokes - 1].x);
+
+	tail.isStretched = true;
+	const GuideDraw::Primitives stretched = drawOf(tail, pins);
+	CHECK(stretched.lineColors.size() == short_.lineColors.size());
+	CHECK(stretched.lineColors.front().x == stretched.lineColors[curveStrokes - 1].x);
+}
+
 // A guide with a warning rings its first pin in red. Without one nothing rings.
 CORE_TEST(guideDrawRingsTheFirstPinOfAGuideWithWarnings)
 {

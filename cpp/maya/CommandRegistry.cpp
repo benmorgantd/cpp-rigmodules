@@ -75,6 +75,7 @@ const std::vector<CommandDescriptor>& CommandRegistry::all()
 		{ HideRigPushOutsCmd::aCommandString, HideRigPushOutsCmd::creator, HideRigPushOutsCmd::newSyntax },
 		{ GetRigPushOutCapsuleCmd::aCommandString, GetRigPushOutCapsuleCmd::creator, GetRigPushOutCapsuleCmd::newSyntax },
 		{ CreateRigGuideCmd::aCommandString, CreateRigGuideCmd::creator, CreateRigGuideCmd::newSyntax },
+		{ FitRigGuideLengthsCmd::aCommandString, FitRigGuideLengthsCmd::creator, FitRigGuideLengthsCmd::newSyntax },
 		{ SaveRigGuidesCmd::aCommandString, SaveRigGuidesCmd::creator, SaveRigGuidesCmd::newSyntax },
 		{ LoadRigGuidesCmd::aCommandString, LoadRigGuidesCmd::creator, LoadRigGuidesCmd::newSyntax },
 		{ GetRigGuidesCmd::aCommandString, GetRigGuidesCmd::creator, GetRigGuidesCmd::newSyntax },

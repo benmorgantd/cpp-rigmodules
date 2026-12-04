@@ -1,6 +1,7 @@
 #include "maya/shared/GuideScene.h"
 #include "core/Constants.h"
 #include "core/ControlShapes.h"
+#include "core/GuideCurve.h"
 #include "core/RigTemplateValidation.h"
 #include "maya/nodes/RigControlNode.h"
 #include "maya/nodes/RigDrawNode.h"
@@ -75,6 +76,14 @@ namespace
 		{
 			guide.jointCount = plugOf(oGuideNode, GuideNodeAttr::JointCount).asInt();
 			guide.isPlanar = plugOf(oGuideNode, GuideNodeAttr::Planar).asBool();
+			guide.placement = plugOf(oGuideNode, GuideNodeAttr::Placement).asShort() == static_cast<short>(GuidePlacement::Curve) ? GuidePlacement::Curve : GuidePlacement::Pins;
+			if (guide.placement == GuidePlacement::Curve)
+			{
+				guide.shapeCount = plugOf(oGuideNode, GuideNodeAttr::ShapeCount).asInt();
+				guide.isStretched = plugOf(oGuideNode, GuideNodeAttr::Stretch).asBool();
+				guide.spacing = plugOf(oGuideNode, GuideNodeAttr::Spacing).asShort() == static_cast<short>(GuideSpacing::Ends) ? GuideSpacing::Ends : GuideSpacing::Even;
+				guide.segmentLengths = guideSegmentLengthsFromText(plugOf(oGuideNode, GuideNodeAttr::SegmentLengths).asString().asChar());
+			}
 		}
 		if (guide.kind == GuideKind::Limb)
 		{
@@ -226,6 +235,31 @@ bool GuideScene::findAnchorByName(const std::string& text, MObject& oOutAnchor, 
 	return true;
 }
 
+std::vector<double> GuideScene::evenSegmentLengths(const MObject& oGuideNode)
+{
+	Guide guide;
+	readSettings(oGuideNode, guide);
+	if (guide.kind != GuideKind::Chain || guide.placement != GuidePlacement::Curve)
+	{
+		return {};
+	}
+	const MPlug pPins = plugOf(oGuideNode, GuideNodeAttr::PinMatrix);
+	std::vector<VectorMath::Vec3> shape;
+	for (int i = 0; i < guide.shapeCount; ++i)
+	{
+		const MPlug pPin = pPins.elementByLogicalIndex(static_cast<unsigned int>(i));
+		shape.push_back(VectorMath::origin(MathUtils::toMat4(DagUtils::getMatrixFromPlug(pPin))));
+	}
+	// The pins are in scene units: the file's lengths are the set's scale smaller.
+	const double scale = VectorMath::length(VectorMath::row(MathUtils::toMat4(DagUtils::getMatrixFromPlug(pPins.elementByLogicalIndex(0))), 0));
+	std::vector<double> lengths = GuideCurve::evenSegmentLengths(shape, guide.jointCount);
+	for (double& length : lengths)
+	{
+		length /= scale;
+	}
+	return lengths;
+}
+
 MStatus GuideScene::createGuides(
 	const GuideSet& set,
 	const MObject& oUnder,
@@ -240,11 +274,6 @@ MStatus GuideScene::createGuides(
 	validateGuides(set, report, !oUnder.isNull());
 	for (const Guide& guide : set.guides)
 	{
-		if (guide.kind == GuideKind::Chain && guide.placement == GuidePlacement::Curve)
-		{
-			// The core places curve chains already, but the scene has no shape pins or curve attributes yet.
-			report.addError(guide.name, "curve placement is not supported in the scene yet");
-		}
 		std::vector<std::string> names{ solverNodeName(guide.name), drawNodeName(guide.name), drawNodeName(guide.name) + "Shape" };
 		for (std::size_t p = 0; p < guide.pins.size(); ++p)
 		{
@@ -412,6 +441,17 @@ MStatus GuideScene::createGuides(
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oSolver, RigGuideNode::aSkin), guide.isSkinned));
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueInt(MPlug(oSolver, RigGuideNode::aJointCount), isChain ? guide.jointCount : 1));
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oSolver, RigGuideNode::aPlanar), guide.isPlanar));
+		if (isChain)
+		{
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oSolver, RigGuideNode::aPlacement), static_cast<short>(guide.placement)));
+			if (guide.placement == GuidePlacement::Curve)
+			{
+				CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueInt(MPlug(oSolver, RigGuideNode::aShapeCount), guide.shapeCount));
+				CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oSolver, RigGuideNode::aStretch), guide.isStretched));
+				CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oSolver, RigGuideNode::aSpacing), static_cast<short>(guide.spacing)));
+				CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(MPlug(oSolver, RigGuideNode::aSegmentLengths), guideSegmentLengthsText(guide.segmentLengths).c_str()));
+			}
+		}
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oSolver, RigGuideNode::aEndOrient), static_cast<short>(guide.endOrient)));
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oSolver, RigGuideNode::aFootJoints), guide.hasFootJoints));
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(MPlug(oSolver, RigGuideNode::aJointNames), nlohmann::json(guide.jointNames).dump().c_str()));

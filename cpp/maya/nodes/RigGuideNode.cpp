@@ -26,8 +26,13 @@ MObject RigGuideNode::aSide;
 MObject RigGuideNode::aMirror;
 MObject RigGuideNode::aExport;
 MObject RigGuideNode::aSkin;
+MObject RigGuideNode::aPlacement;
 MObject RigGuideNode::aJointCount;
 MObject RigGuideNode::aPlanar;
+MObject RigGuideNode::aShapeCount;
+MObject RigGuideNode::aStretch;
+MObject RigGuideNode::aSpacing;
+MObject RigGuideNode::aSegmentLengths;
 MObject RigGuideNode::aEndOrient;
 MObject RigGuideNode::aFootJoints;
 MObject RigGuideNode::aJointNames;
@@ -157,6 +162,7 @@ MStatus RigGuideNode::initialize()
 	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aExport, GuideNodeAttr::Export, true));
 	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aSkin, GuideNodeAttr::Skin, true));
 	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aPlanar, GuideNodeAttr::Planar, false));
+	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aStretch, GuideNodeAttr::Stretch, false));
 	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aFootJoints, GuideNodeAttr::FootJoints, false));
 	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aParentIsEnd, GuideNodeAttr::ParentIsEnd, false));
 
@@ -165,6 +171,28 @@ MStatus RigGuideNode::initialize()
 	nAttr.setMin(1);
 	nAttr.setKeyable(false);
 	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aJointCount));
+
+	aPlacement = eAttr.create(GuideNodeAttr::Placement, GuideNodeAttr::Placement, 0, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(eAttr.addField(guidePlacementName(GuidePlacement::Pins), static_cast<short>(GuidePlacement::Pins)));
+	CHECK_MSTATUS_AND_RETURN_IT(eAttr.addField(guidePlacementName(GuidePlacement::Curve), static_cast<short>(GuidePlacement::Curve)));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aPlacement));
+
+	aSpacing = eAttr.create(GuideNodeAttr::Spacing, GuideNodeAttr::Spacing, 0, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(eAttr.addField(guideSpacingName(GuideSpacing::Even), static_cast<short>(GuideSpacing::Even)));
+	CHECK_MSTATUS_AND_RETURN_IT(eAttr.addField(guideSpacingName(GuideSpacing::Ends), static_cast<short>(GuideSpacing::Ends)));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aSpacing));
+
+	aShapeCount = nAttr.create(GuideNodeAttr::ShapeCount, GuideNodeAttr::ShapeCount, MFnNumericData::kInt, 2, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	nAttr.setMin(2);
+	nAttr.setKeyable(false);
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aShapeCount));
+
+	aSegmentLengths = tAttr.create(GuideNodeAttr::SegmentLengths, GuideNodeAttr::SegmentLengths, MFnData::kString, MObject::kNullObj, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aSegmentLengths));
 
 	aEndOrient = eAttr.create(GuideNodeAttr::EndOrient, GuideNodeAttr::EndOrient, 0, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -237,7 +265,7 @@ MStatus RigGuideNode::initialize()
 	CHECK_MSTATUS_AND_RETURN_IT(addDrawOutput(aRingColors, GuideNodeAttr::RingColors, MFnData::kVectorArray));
 
 	// AFFECTS RELATIONSHIPS
-	const MObject* inputs[]{ &aGuideName, &aKind, &aSide, &aJointCount, &aPlanar, &aEndOrient, &aFootJoints, &aJointHasChild, &aPinMatrix, &aParentMatrix };
+	const MObject* inputs[]{ &aGuideName, &aKind, &aSide, &aPlacement, &aJointCount, &aPlanar, &aShapeCount, &aStretch, &aSpacing, &aSegmentLengths, &aEndOrient, &aFootJoints, &aJointHasChild, &aPinMatrix, &aParentMatrix };
 	for (const MObject* oInput : inputs)
 	{
 		for (const MObject* oOutput : outputAttributes())
@@ -268,6 +296,11 @@ MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 	guide.side = kSideNames[std::min<short>(std::max<short>(data.inputValue(aSide).asShort(), 0), 2)];
 	guide.jointCount = data.inputValue(aJointCount).asInt();
 	guide.isPlanar = data.inputValue(aPlanar).asBool();
+	guide.placement = data.inputValue(aPlacement).asShort() == static_cast<short>(GuidePlacement::Curve) ? GuidePlacement::Curve : GuidePlacement::Pins;
+	guide.shapeCount = data.inputValue(aShapeCount).asInt();
+	guide.isStretched = data.inputValue(aStretch).asBool();
+	guide.spacing = data.inputValue(aSpacing).asShort() == static_cast<short>(GuideSpacing::Ends) ? GuideSpacing::Ends : GuideSpacing::Even;
+	guide.segmentLengths = guideSegmentLengthsFromText(data.inputValue(aSegmentLengths).asString().asChar());
 	guide.endOrient = static_cast<GuideEndOrient>(data.inputValue(aEndOrient).asShort());
 	guide.hasFootJoints = data.inputValue(aFootJoints).asBool();
 
@@ -301,9 +334,15 @@ MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 	// relative to, so its unscaled form is the parent joint for the rest and offsets.
 	const VectorMath::Mat4 parentWorld = withoutScale(MathUtils::toMat4(data.inputValue(aParentMatrix).asMatrix()));
 	ValidationReport report;
+	// The segment lengths are stored in the file's units, and the pins are in the scene's, which the set's scale (the first
+	// pin's world scale) turns the file's into.
+	const double guideScale = VectorMath::length(VectorMath::row(pins[0], 0));
+	for (double& length : guide.segmentLengths)
+	{
+		length *= guideScale;
+	}
 	const GuideSolve::SolvedGuide solved = GuideSolve::solveGuideFromWorlds(guide, pins, &parentWorld, hasChild, report);
 
-	const double guideScale = VectorMath::length(VectorMath::row(pins[0], 0));
 	const MMatrix mFirstPinInverse = pinWorlds[0].inverse();
 	std::vector<MMatrix> worlds;
 	std::vector<MMatrix> locals;

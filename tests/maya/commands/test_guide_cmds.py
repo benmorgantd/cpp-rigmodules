@@ -522,6 +522,84 @@ class GuideDrawing(GuideTestCase):
         self.assertAlmostEqual(cmds.getAttr(draw + ".size"), 1.2, delta=TOLERANCE)
 
 
+class CurveGuides(GuideTestCase):
+    """A chain with placement="curve" rides a curve through its shape pins (phase 3b). The curve maths is held by
+    tests/core/GuideCurveTests.cpp. A default curve chain of four joints has three shape pins 7.5 apart along X, so its joints
+    are 5 apart on a straight line until a pin moves."""
+
+    def curve(self, **kwargs):
+        return self.chain(name="tail", side="Left", count=4, placement="curve", **kwargs)
+
+    def test_a_curve_chain_has_shape_pins_a_roll_pin_and_a_joint_per_anchor(self):
+        first = self.curve()
+        for pin in ("pin1", "pin2", "roll"):
+            self.assertExists(first + "_" + pin)
+        self.assertNotExists(first + "_pin3")
+        for joint in range(4):
+            self.assertExists("%s_anchor%d" % (first, joint))
+            self.assertClose(self.joint_world(first, joint)[12:15], [5.0 * joint, 0.0, 0.0])
+        self.assertEqual(cmds.getAttr(first + "_solver.placement"), 1)
+        self.assertEqual(cmds.getAttr(first + "_solver.shapeCount"), 3)
+
+    def test_stretch_spreads_the_joints_over_the_whole_curve(self):
+        first = self.curve(stretch=True)
+        cmds.setAttr(first + "_pin2.translateX", 30.0)
+        for joint in range(4):
+            self.assertClose(self.joint_world(first, joint)[12:15], [10.0 * joint, 0.0, 0.0])
+
+    def test_without_stretch_the_joints_keep_their_segment_lengths(self):
+        first = self.curve()
+        cmds.setAttr(first + "_pin2.translateX", 30.0)
+        for joint in range(4):
+            self.assertClose(self.joint_world(first, joint)[12:15], [5.0 * joint, 0.0, 0.0])
+        self.assertEqual(json.loads(cmds.getAttr(first + "_solver.segmentLengths")), [5.0, 5.0, 5.0])
+
+    def test_a_curve_longer_than_its_joints_is_drawn_dimmed_past_the_last_one(self):
+        first = self.curve()
+        cmds.setAttr(first + "_pin2.translateX", 30.0)
+        colors = cmds.getAttr(first + "_drawShape.lineColors")
+        self.assertTrue(colors)
+        self.assertGreater(len(set(map(tuple, colors))), 1)
+
+    def test_fit_stores_the_lengths_that_spread_the_joints_over_the_curve_and_undoes(self):
+        first = self.curve()
+        cmds.setAttr(first + "_pin2.translateX", 30.0)
+        lengths = cmds.fitRigGuideLengths(first)
+        self.assertClose(lengths, [10.0, 10.0, 10.0])
+        self.assertClose(self.joint_world(first, 3)[12:15], [30.0, 0.0, 0.0])
+        cmds.undo()
+        self.assertEqual(json.loads(cmds.getAttr(first + "_solver.segmentLengths")), [5.0, 5.0, 5.0])
+
+    def test_fit_refuses_a_guide_that_is_not_a_curve_chain(self):
+        first = self.chain()
+        self.assertMayaError(lambda: cmds.fitRigGuideLengths(first), "not a curve chain")
+        self.assertMayaError(lambda: cmds.fitRigGuideLengths("nothing_00_M_GDE"), "no guide named")
+
+    def test_the_curve_flags_need_the_curve_placement(self):
+        self.assertMayaError(lambda: self.chain(shapeCount=4), "need -placement curve")
+        self.assertMayaError(lambda: self.chain(placement="spline"), "not pins or curve")
+        self.assertMayaError(lambda: self.curve(shapeCount=1), "at least 2")
+        self.assertNotExists("tail_00_L_GDE")
+
+    def test_a_curve_chain_round_trips_through_a_file(self):
+        first = self.curve(shapeCount=4, stretch=True, spacing="ends")
+        data = self.save()
+        entry = data["guides"][0]
+        self.assertEqual((entry["placement"], entry["shapeCount"], entry["stretch"], entry["spacing"]), ("curve", 4, True, "ends"))
+        self.assertEqual(len(entry["segmentLengths"]), 3)
+        cmds.delete("guides_00_M_GDE", first + "_solver")
+        self.assertEqual(cmds.loadRigGuides(file=self.path), [first])
+        self.assertEqual(self.save(), data)
+
+    def test_the_set_scale_scales_the_stored_lengths(self):
+        first = self.curve()
+        for axis in "XYZ":
+            cmds.setAttr("guides_00_M_GDE.scale" + axis, 2.0)
+        self.assertClose(self.joint_world(first, 3)[12:15], [30.0, 0.0, 0.0])
+        self.assertEqual(json.loads(cmds.getAttr(first + "_solver.segmentLengths")), [5.0, 5.0, 5.0])
+        self.assertClose(cmds.fitRigGuideLengths(first), [5.0, 5.0, 5.0])
+
+
 class JointPlanarity(GuideTestCase):
 
     def joints(self):

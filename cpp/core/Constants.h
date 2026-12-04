@@ -273,8 +273,13 @@ namespace GuideNodeAttr
 	inline constexpr const char* Mirror{ "mirror" };
 	inline constexpr const char* Export{ "export" };
 	inline constexpr const char* Skin{ "skin" };
+	inline constexpr const char* Placement{ "placement" };
 	inline constexpr const char* JointCount{ "jointCount" };
 	inline constexpr const char* Planar{ "planar" };
+	inline constexpr const char* ShapeCount{ "shapeCount" };      // a curve chain: how many pins shape the curve
+	inline constexpr const char* Stretch{ "stretch" };
+	inline constexpr const char* Spacing{ "spacing" };
+	inline constexpr const char* SegmentLengths{ "segmentLengths" };  // a JSON array, jointCount - 1 lengths
 	inline constexpr const char* EndOrient{ "endOrient" };
 	inline constexpr const char* FootJoints{ "footJoints" };
 	inline constexpr const char* JointNames{ "jointNames" };      // a JSON array of names
