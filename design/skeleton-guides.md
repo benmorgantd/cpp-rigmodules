@@ -168,7 +168,17 @@ markers = cmds.createRigMarkersFromGuides("guides_00_M_GDE", namespace="skel")
 cmds.saveRigMarkers(*markers, file="C:/assets/hero/markers/body/markers.json")
 ```
 
-`createRigSkeletonFromGuides` creates every joint the guides preview, named, marked, parented and at rest, in the namespace, replacing joints already there with the same names. `createRigMarkersFromGuides` does the same for the markers, as marked locators on those joints. Each fails before changing the scene on what would make a bad file, all listed at once. The results are plain joints and locators: nothing connects them to the guides afterward. Editing joints by hand after is allowed, and the guide file records the hash of the skeleton it last made, so loading guides beside a skeleton with another hash is a status, never an error (D70).
+`createRigSkeletonFromGuides` makes the joints the guides preview, named, marked, parented and at rest, in the namespace. `createRigMarkersFromGuides` does the same for the markers, as marked locators on those joints. Each fails before changing the scene on what would make a bad file, all listed at once. The results are plain joints and locators: nothing connects them to the guides afterward.
+
+**It updates in place** (author, 2026-12-04). A joint already in the namespace with a name a guide makes is kept, the same node, so its Maya UUID and every connection to it survive. Only its rest (`translate`, `jointOrient`, `rotate` zeroed, `scale`), its markup and its parent change. Only missing joints are created. The same goes for marker locators.
+
+- **Matching is by name.** Names are the public API, so a node follows its name: after a pin is inserted and the chain renumbers, `tail_03_M_JNT` stays the same node at the position the new `tail_03` takes, and the last joint is the new node.
+- **Joints no guide makes are left alone**, such as a prop joint added by hand. When one hangs under a joint a guide makes, it stays under that same node.
+- **A joint a guide no longer makes** (a lower count, a removed guide) is listed and kept. It is deleted only with `removeUnguided=True`, because deleting drops its id, and joints under it move up to its parent first.
+
+**What a create would undo is shown first.** Before changing anything it compares the guides with the joints in the namespace and returns the joints it will move (by more than a tolerance), create, and leave unguided. A hand edit is never undone silently. With `query=True` it only returns that report.
+
+Editing joints by hand after is allowed. The guide file records the hash of the skeleton it last made, so loading guides beside a skeleton with another hash is a status, never an error (D70). The way back is `createRigGuidesFromSkeleton` (open question 2).
 
 **The file:**
 
@@ -215,3 +225,4 @@ Guides could later help write templates in a friendlier way: a guide set knows w
 ## 15. Open questions
 
 1. **The content folder's name:** `presets/` (proposed, with `guides/` and later `templates/` under it), or `content/`?
+2. **The way back:** guides are one way, and joints have more freedom than guides (a joint off its chain's plane, a joint between a curve's samples), so a sync back can't be exact. Proposed: `createRigGuidesFromSkeleton` fits guides to joints, close to exact for chains placed by pins and approximate for curves, and reports what it could not represent. It is how an asset moves onto guides and how a hand edit is pulled back into them. Should it move from phase 5 to phase 3?
