@@ -179,6 +179,17 @@
         0
       ],
       "parent": "lowerArm_00_L_JNT"
+    },
+    {
+      "name": "bind5c_00_L_JNT",
+      "side": "Left",
+      "usage": "bind5c",
+      "translate": [
+        4,
+        0,
+        0
+      ],
+      "parent": "lowerArm_00_L_JNT"
     }
   ]
 }

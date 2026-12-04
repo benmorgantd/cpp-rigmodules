@@ -1,0 +1,168 @@
+{
+  "description": "FK (blend 0), the lower arm control turned 40 degrees about Z, with a bind joint for each bone at the elbow. The elbow stays at (4,0,0) and the lower bone, 4 long, points along (-sin 40, cos 40). With the softness at its rest (0) the ribbon is the polyline through the three joints: the four bind joints on the upper bone and the first elbow joint stay at 0 degrees, and the second elbow joint and the four on the forearm turn the whole 40 (130 degrees), at quarter steps along it.",
+  "skeleton": "limb_arm_pair",
+  "template": "ribbon_anchored_arm_pair",
+  "set": {
+    "armSettings_00_L_CTRL.ikFkBlend": 0,
+    "lowerArm_00_L_CTRL.rotateZ": 40
+  },
+  "tolerance": 0.001,
+  "expect": {
+    "upperArm_00_L_JNT": {
+      "translate": [
+        0,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    "lowerArm_00_L_JNT": {
+      "translate": [
+        4,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        130
+      ]
+    },
+    "hand_00_L_JNT": {
+      "translate": [
+        1.428849561253843,
+        3.064177772475912,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        130
+      ]
+    },
+    "bind1_00_L_JNT": {
+      "translate": [
+        0,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bind2_00_L_JNT": {
+      "translate": [
+        1,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bind3_00_L_JNT": {
+      "translate": [
+        2,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bind4_00_L_JNT": {
+      "translate": [
+        3,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bind5_00_L_JNT": {
+      "translate": [
+        4,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bind6_00_L_JNT": {
+      "translate": [
+        4,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        130
+      ]
+    },
+    "bind7_00_L_JNT": {
+      "translate": [
+        3.3572123903134607,
+        0.766044443118978,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        130
+      ]
+    },
+    "bind8_00_L_JNT": {
+      "translate": [
+        2.7144247806269215,
+        1.532088886237956,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        130
+      ]
+    },
+    "bind9_00_L_JNT": {
+      "translate": [
+        2.0716371709403822,
+        2.298133329356934,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        130
+      ]
+    },
+    "bind10_00_L_JNT": {
+      "translate": [
+        1.428849561253843,
+        3.064177772475912,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        130
+      ]
+    }
+  }
+}

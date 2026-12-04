@@ -43,7 +43,7 @@ struct RibbonSlotInput
 // The anchored form (design/limb-split.md section 3.2), chosen by "anchorJoints": [[side, usage] x 3], the start, mid and end
 // anchors, read and not claimed. The curve passes through the three frames its start, mid and end child plugs carry (a TwoBoneIk's
 // index_0 to index_2), with a corner at the mid. "joints" are then 5 to 64, the first at the start anchor, the last at the end anchor and
-// exactly one at the mid. "controlCount" (1 to 6, default 3) counts the interior ik controls, the first at the mid anchor: the curve's
+// one or two at the mid (two are a pair, neighbours in the list, the upper bone's joint first: design/stacked-mid-joints.md). "controlCount" (1 to 6, default 3) counts the interior ik controls, the first at the mid anchor: the curve's
 // ends are the anchors, so they have none, and the bind joints' curve is drawn through the controls, so the mid always has one. "startAnchorRotation" ("full" or "swing", default "full"), "endAnchorRotation" ("full" or
 // "twist", default "full") and "bendSoftness" (0 to 1, default 1, the rest of the channel of that name) are only for this form: a
 // limb sets "swing", "twist" and 0. fkStyle, fkControlCount and the aim blends are errors in it. Its channels go on the control behind

@@ -95,3 +95,91 @@ CORE_TEST(an_anchored_curve_with_one_interior_control_gives_every_bind_joint_its
 	CHECK_CLOSE(output.controlWorld[2].m[3][0], 4.0, 1.0e-6);
 	CHECK_CLOSE(output.controlWorld[2].m[3][1], 4.0, 1.0e-6);
 }
+
+namespace
+{
+	// The limb above with a joint for each bone at the mid: the first along the upper bone, the second along the lower.
+	struct PairedLimb
+	{
+		RibbonMath::Mat4 anchors[3]{ planarFrame(1.0, 0.0, 0.0, 0.0), planarFrame(0.0, 1.0, 4.0, 0.0), planarFrame(0.0, 1.0, 4.0, 4.0) };
+		RibbonMath::Mat4 binds[6]{ planarFrame(1.0, 0.0, 0.0, 0.0), planarFrame(1.0, 0.0, 2.0, 0.0), planarFrame(1.0, 0.0, 4.0, 0.0),
+			planarFrame(0.0, 1.0, 4.0, 0.0), planarFrame(0.0, 1.0, 4.0, 2.0), planarFrame(0.0, 1.0, 4.0, 4.0) };
+		RibbonMath::Setup setup;
+		RibbonMath::Mat4 controlRest[RibbonMath::MaxControls];
+
+		bool build()
+		{
+			const std::vector<double> controlU = ControlPlacement::limbControlParameters(4.0, 4.0, 3);
+			const char* pReason = "";
+			return RibbonMath::buildAnchoredSetup(anchors, 3, controlU.data(), 3, binds, 6, setup, controlRest, pReason);
+		}
+
+		void evaluate(double softness, RibbonMath::Output& output) const
+		{
+			RibbonMath::Input input;
+			for (int k = 0; k < 3; ++k)
+			{
+				input.fkWorld[k] = anchors[k];
+			}
+			input.startOPM = controlRest[0];
+			input.endOPM = controlRest[2];
+			RibbonMath::Params params;
+			params.cornerSoftness = softness;
+			RibbonMath::evaluate(setup, params, input, output);
+		}
+	};
+}
+
+CORE_TEST(a_pair_at_the_mid_keeps_each_bone_with_the_corner_sharp)
+{
+	PairedLimb limb;
+	CHECK(limb.build());
+	RibbonMath::Output output;
+	limb.evaluate(0.0, output);
+	for (int i = 0; i < 6; ++i)
+	{
+		checkSameMatrix(output.bindOPM[i], limb.binds[i]);
+	}
+}
+
+CORE_TEST(a_pair_at_the_mid_shares_the_smooth_tangent_with_the_corner_round)
+{
+	PairedLimb limb;
+	CHECK(limb.build());
+	RibbonMath::Output output;
+	limb.evaluate(1.0, output);
+	// Both joints stand at the corner and read one tangent, which lies between the two bones' directions (+X and +Y).
+	for (int c = 0; c < 4; ++c)
+	{
+		CHECK_CLOSE(output.bindOPM[2].m[0][c], output.bindOPM[3].m[0][c], 1.0e-9);
+		CHECK_CLOSE(output.bindOPM[2].m[3][c], output.bindOPM[3].m[3][c], 1.0e-9);
+	}
+	CHECK(output.bindOPM[2].m[0][0] > 0.1);
+	CHECK(output.bindOPM[2].m[0][0] < 0.99);
+	CHECK(output.bindOPM[2].m[0][1] > 0.1);
+	CHECK_CLOSE(output.bindOPM[2].m[3][0], 4.0, 1.0e-6);
+	CHECK_CLOSE(output.bindOPM[2].m[3][1], 0.0, 1.0e-6);
+}
+
+CORE_TEST(a_pair_at_the_mid_stays_together_and_on_its_own_side_under_stretch)
+{
+	PairedLimb limb;
+	CHECK(limb.build());
+	RibbonMath::Input input;
+	for (int k = 0; k < 3; ++k)
+	{
+		input.fkWorld[k] = limb.anchors[k];
+	}
+	input.startOPM = limb.controlRest[0];
+	input.endOPM = limb.controlRest[2];
+	RibbonMath::Params params;
+	params.stretch = 0.0;
+	RibbonMath::Output output;
+	RibbonMath::evaluate(limb.setup, params, input, output);
+	for (int c = 0; c < 3; ++c)
+	{
+		CHECK_CLOSE(output.bindOPM[2].m[3][c], output.bindOPM[3].m[3][c], 1.0e-9);
+	}
+	CHECK_CLOSE(output.bindOPM[2].m[0][0], 1.0, 1.0e-6);
+	CHECK_CLOSE(output.bindOPM[3].m[0][1], 1.0, 1.0e-6);
+}

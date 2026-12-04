@@ -1,0 +1,419 @@
+{
+  "joints": [
+    {
+      "name": "upperArm_00_L_JNT",
+      "side": "Left",
+      "usage": "upperArm",
+      "translate": [
+        0,
+        0,
+        0
+      ],
+      "skin": false
+    },
+    {
+      "name": "lowerArm_00_L_JNT",
+      "side": "Left",
+      "usage": "lowerArm",
+      "translate": [
+        4,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        90
+      ],
+      "parent": "upperArm_00_L_JNT",
+      "skin": false
+    },
+    {
+      "name": "hand_00_L_JNT",
+      "side": "Left",
+      "usage": "hand",
+      "translate": [
+        4,
+        4,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        90
+      ],
+      "parent": "lowerArm_00_L_JNT",
+      "skin": false
+    },
+    {
+      "name": "upperArm_00_R_JNT",
+      "side": "Right",
+      "usage": "upperArm",
+      "translate": [
+        0,
+        0,
+        0
+      ],
+      "rotate": [
+        180,
+        0,
+        180
+      ],
+      "skin": false
+    },
+    {
+      "name": "lowerArm_00_R_JNT",
+      "side": "Right",
+      "usage": "lowerArm",
+      "translate": [
+        -4,
+        0,
+        0
+      ],
+      "rotate": [
+        180,
+        0,
+        90
+      ],
+      "parent": "upperArm_00_R_JNT",
+      "skin": false
+    },
+    {
+      "name": "hand_00_R_JNT",
+      "side": "Right",
+      "usage": "hand",
+      "translate": [
+        -4,
+        4,
+        0
+      ],
+      "rotate": [
+        180,
+        0,
+        90
+      ],
+      "parent": "lowerArm_00_R_JNT",
+      "skin": false
+    },
+    {
+      "name": "bind1_00_L_JNT",
+      "side": "Left",
+      "usage": "bind1",
+      "translate": [
+        0,
+        0,
+        0
+      ],
+      "parent": "upperArm_00_L_JNT",
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bind2_00_L_JNT",
+      "side": "Left",
+      "usage": "bind2",
+      "translate": [
+        1,
+        0,
+        0
+      ],
+      "parent": "upperArm_00_L_JNT",
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bind3_00_L_JNT",
+      "side": "Left",
+      "usage": "bind3",
+      "translate": [
+        2,
+        0,
+        0
+      ],
+      "parent": "upperArm_00_L_JNT",
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bind4_00_L_JNT",
+      "side": "Left",
+      "usage": "bind4",
+      "translate": [
+        3,
+        0,
+        0
+      ],
+      "parent": "upperArm_00_L_JNT",
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bind5_00_L_JNT",
+      "side": "Left",
+      "usage": "bind5",
+      "translate": [
+        4,
+        0,
+        0
+      ],
+      "parent": "upperArm_00_L_JNT",
+      "rotate": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "bind6_00_L_JNT",
+      "side": "Left",
+      "usage": "bind6",
+      "translate": [
+        4,
+        0,
+        0
+      ],
+      "parent": "lowerArm_00_L_JNT",
+      "rotate": [
+        0,
+        0,
+        90
+      ]
+    },
+    {
+      "name": "bind7_00_L_JNT",
+      "side": "Left",
+      "usage": "bind7",
+      "translate": [
+        4,
+        1,
+        0
+      ],
+      "parent": "lowerArm_00_L_JNT",
+      "rotate": [
+        0,
+        0,
+        90
+      ]
+    },
+    {
+      "name": "bind8_00_L_JNT",
+      "side": "Left",
+      "usage": "bind8",
+      "translate": [
+        4,
+        2,
+        0
+      ],
+      "parent": "lowerArm_00_L_JNT",
+      "rotate": [
+        0,
+        0,
+        90
+      ]
+    },
+    {
+      "name": "bind9_00_L_JNT",
+      "side": "Left",
+      "usage": "bind9",
+      "translate": [
+        4,
+        3,
+        0
+      ],
+      "parent": "lowerArm_00_L_JNT",
+      "rotate": [
+        0,
+        0,
+        90
+      ]
+    },
+    {
+      "name": "bind10_00_L_JNT",
+      "side": "Left",
+      "usage": "bind10",
+      "translate": [
+        4,
+        4,
+        0
+      ],
+      "parent": "lowerArm_00_L_JNT",
+      "rotate": [
+        0,
+        0,
+        90
+      ]
+    },
+    {
+      "name": "bind1_00_R_JNT",
+      "side": "Right",
+      "usage": "bind1",
+      "translate": [
+        0,
+        0,
+        0
+      ],
+      "parent": "upperArm_00_R_JNT",
+      "rotate": [
+        180,
+        0,
+        180
+      ]
+    },
+    {
+      "name": "bind2_00_R_JNT",
+      "side": "Right",
+      "usage": "bind2",
+      "translate": [
+        -1,
+        0,
+        0
+      ],
+      "parent": "upperArm_00_R_JNT",
+      "rotate": [
+        180,
+        0,
+        180
+      ]
+    },
+    {
+      "name": "bind3_00_R_JNT",
+      "side": "Right",
+      "usage": "bind3",
+      "translate": [
+        -2,
+        0,
+        0
+      ],
+      "parent": "upperArm_00_R_JNT",
+      "rotate": [
+        180,
+        0,
+        180
+      ]
+    },
+    {
+      "name": "bind4_00_R_JNT",
+      "side": "Right",
+      "usage": "bind4",
+      "translate": [
+        -3,
+        0,
+        0
+      ],
+      "parent": "upperArm_00_R_JNT",
+      "rotate": [
+        180,
+        0,
+        180
+      ]
+    },
+    {
+      "name": "bind5_00_R_JNT",
+      "side": "Right",
+      "usage": "bind5",
+      "translate": [
+        -4,
+        0,
+        0
+      ],
+      "parent": "upperArm_00_R_JNT",
+      "rotate": [
+        180,
+        0,
+        180
+      ]
+    },
+    {
+      "name": "bind6_00_R_JNT",
+      "side": "Right",
+      "usage": "bind6",
+      "translate": [
+        -4,
+        0,
+        0
+      ],
+      "parent": "lowerArm_00_R_JNT",
+      "rotate": [
+        180,
+        0,
+        90
+      ]
+    },
+    {
+      "name": "bind7_00_R_JNT",
+      "side": "Right",
+      "usage": "bind7",
+      "translate": [
+        -4,
+        1,
+        0
+      ],
+      "parent": "lowerArm_00_R_JNT",
+      "rotate": [
+        180,
+        0,
+        90
+      ]
+    },
+    {
+      "name": "bind8_00_R_JNT",
+      "side": "Right",
+      "usage": "bind8",
+      "translate": [
+        -4,
+        2,
+        0
+      ],
+      "parent": "lowerArm_00_R_JNT",
+      "rotate": [
+        180,
+        0,
+        90
+      ]
+    },
+    {
+      "name": "bind9_00_R_JNT",
+      "side": "Right",
+      "usage": "bind9",
+      "translate": [
+        -4,
+        3,
+        0
+      ],
+      "parent": "lowerArm_00_R_JNT",
+      "rotate": [
+        180,
+        0,
+        90
+      ]
+    },
+    {
+      "name": "bind10_00_R_JNT",
+      "side": "Right",
+      "usage": "bind10",
+      "translate": [
+        -4,
+        4,
+        0
+      ],
+      "parent": "lowerArm_00_R_JNT",
+      "rotate": [
+        180,
+        0,
+        90
+      ]
+    }
+  ]
+}
