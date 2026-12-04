@@ -1,145 +1,166 @@
-# Skeleton guides: placing joints with pin rigs
+# Skeleton guides: placement rigs that make a skeleton
 
-**Status:** proposal (2026-12-04), not signed off, no decision id yet. Nothing here is built. The general system comes first. The per-module guide commands are designed one at a time after it is signed off.
+**Status:** direction decided (D93, author, 2026-12-04). Sections 4 to 9 are proposals awaiting sign-off, and section 12 lists the open questions. Nothing is built. Each guide kind's command is designed one at a time after this page is signed off.
 
 ## 1. The problem
 
-Starting a new asset means copying a few files, the skeleton among them, and then reshaping that skeleton by hand. A joint with children can't be scaled or reoriented on its own: today the author unparents the children, scales, rotates and translates, freezes transforms, then reparents. Names and markup are typed per joint (`rigJointMarkup`). A Ribbon's bind joints are placed one at a time, though they only need to lie along a curve. Reuse between assets is copy and adjust, with no structure.
+Starting a new asset means copying a few files, the skeleton among them, and reshaping that skeleton by hand. A joint with children can't be scaled or reoriented on its own, so the author unparents the children, scales, rotates and translates, freezes transforms and reparents. Names and markup are typed per joint. A Ribbon's bind joints are placed one at a time, though they only need to lie along a curve. Reuse between assets is copy and adjust, with no structure, and orientation is only as consistent as the person placing the joints.
 
-The goal: a few **pins** (placement locators) per module that place that module's joints, so a skeleton is built, resized, renamed and reused at the level of "an arm" or "a tail", not one joint at a time.
+## 2. What is decided (D93)
 
-## 2. Where the pins feed: the joints, not the modules' rest inputs
+- **The skeleton stays the rig's only input** (D2, D18). Guides are an input to making a skeleton. They are never in a built rig and never drive a module's rest.
+- **The workflow:** load guides, edit guides, save guides, create a skeleton from the guides, save the skeleton. `saveRigSkeleton` and the build are unchanged.
+- **Guides are authoring data, like markers:** placement locators in an editing scene and a file of their own.
+- **Guides come before the template**, as the skeleton does. They never read or edit a template. What a template selects is the joints' `[side, usage]`, and the guides decide those.
+- **Guides are a rig in their own right, not another look for joints:** attributes such as joint count, enforced orientation rules, copying, a global scale, a scale per guide, and a parent the user can change.
 
-The idea as asked: each pin's world matrix feeds a module's rest matrix input.
-
-**Recommended instead:** the pins drive **the skeleton's joints**, in an authoring scene. The skeleton file stays the only input the rig build reads, and the build does not change.
-
-```
-guides.json ──loadRigGuides──> pins + rigGuide nodes ──> joints (rest set live by the guides)
-                                                              │
-                                    saveRigSkeleton, saveRigMarkers (built)
-                                                              │
-                                    skeleton.json, markers.json ──createRigFromTemplate──> rig (unchanged)
-```
-
-Why not the module rest inputs:
-
-- **The rest is not one matrix per module.** A plan derives stored data from the joints' rests in the read phase: the Ribbon's `knotU`, `bindU`, `restLength`, `restUp`, `ikRestOffset` and `anchorRest`; the TwoBoneIk's `ikRestOffset` and its derived IK, pole and settings placements (`ControlPlacement`); the ReverseFoot's pivot rests; the D57 axis checks. A live rest input would need each module's plan math to run again in `compute()` whenever a pin moved, with allocations and validation in the evaluation path. Today `compute()` is kept free of both.
-- **Rest is fixed at build (D27).** Saved poses, the inverse solve, skin binding (`jointRestWorld`, D35) and the skeleton hash (D54) all assume it doesn't move under a built rig. A rest that moves live drifts the skeleton hash without a save.
-- **Joints are the main input (D2, D18), and the engine gets the joints.** If modules read pins, the exported skeleton and the rig's idea of rest can disagree. With pins driving the joints, there is one rest and it is the exported one.
-- **The rig build is already tested on skeletons.** Guides only add a way to make skeletons. Nothing about rigs, poses, animation or export changes, so nothing migrates.
-
-On "world?": yes, a guide works in world space. It writes each joint's world rest, and `saveRigSkeleton` already turns world into `restLocal`. It reads `inclusiveMatrix()`, so a joint posed through `offsetParentMatrix` saves correctly.
+Why the module-rest route was rejected: plans derive stored rests from joints in the read phase (the Ribbon's knots and offsets, the TwoBoneIk's offsets and `ControlPlacement`, the D57 checks), and rest is fixed at build (D27). Live rests would put plan math and validation into `compute()` and let the skeleton hash drift without a save.
 
 ## 3. The pieces
 
-| Piece | What it is | Built from |
+| Piece | What it is |
+|---|---|
+| **Guide set root** | One per scene, `guides_00_M_GDE`. Its uniform scale is the global scale |
+| **Guide** | One per run of joints: a guide root transform (`spine_00_M_GDE`) that carries the guide's attributes in the channel box, its pins under it, and a `rigGuide` node that solves its joints and draws them |
+| **Pin** | A locator the author moves (`spine_00_M_GDE_pin3`). Translate and rotate only. A `rigControlNode` in a pin shape, as the marker locators are (D73) |
+| **Joint anchor** | One transform per solved joint, under the guide root, driven by the `rigGuide` node. Nothing to select or move: it is what another guide parents under (section 6) |
+| **Preview** | The `rigGuide` node draws the joints it will make: bones, each joint's axes, and its name, so orientation is visible while editing. Problems (a pin on another pin, a straight limb with no pole) draw in red, with the reason in `getRigGuides` |
+| **Guide file** | `skeletons/{skeleton}/guides.json` (section 10) |
+
+The solve math is Maya-free, in `core/GuideSolve`, and testable without Maya. The `rigGuide` node is a thin adapter. Its MTypeId would be the next free one, 0x002198.
+
+**Guides are named by the joints they lay out, not by module** (amending the first draft). Guides don't know about templates, so a guide doesn't know whether its joints become an FkChain or a Ribbon. Each module's page says which guide kind makes joints it accepts, and the kinds' orientation rules make sure the D57 checks pass.
+
+## 4. Guide kinds and their attributes
+
+| Kind | Pins | Joints | Attributes beyond the common ones |
+|---|---|---|---|
+| `point` | 1, a full frame | 1 | `orient`: `pin` (the pin's frame) or `world` |
+| `chain` | 1 per joint, and an `up` pin | `jointCount`, one on each pin | `jointCount`, `endOrient` (`parent` or `pin`) |
+| `limb` | `start`, `mid`, `end`, `pole` | 3, in one plane | `endOrient` (`parent`, `pin` or `world`) |
+| `spline` | `shapeCount` shape pins (2 or more), each with its own up | `jointCount`, spread along the curve by arc length | `jointCount`, `shapeCount`, `spacing` (`even`, or `ends`: denser at both ends) |
+| `aim` | `origin`, `target`, `up` | 3: the aim joint and the target and up joints Aim selects (`export` false by default) | none |
+
+**Common attributes** on every guide root: `kind` (read-only), `name` (the base), `side`, `export`, `skin`, `mirror`, `parentJoint` (section 6), `displaySize`, `showAxes`.
+
+Which kind for which module: `point` for the Layout root, a SingleJoint, a lone joint; `chain` for an FkChain, the run of an FkHierarchy branch, a SingleJoint stack; `limb` for a TwoBoneIk; `spline` for a Ribbon (the anchored form parents under a `limb`, section 6); `aim` for an Aim.
+
+**What a count change does:**
+
+- On a `spline`, `jointCount` is live: the joints spread along the same curve. Nothing else moves.
+- On a `chain`, there is a pin per joint, so a count change adds or removes pins and needs a command. Raising it adds pins at the end, each one more of the last segment's length along it. Lowering it removes pins from the end. `insertRigGuidePin(guide, index=2)` splits the segment after joint 2 at its middle, and `removeRigGuidePin` removes one. In the channel box `jointCount` shows the count, and mayadev's guide panel changes it through the command (open question 4).
+
+## 5. Orientation rules
+
+The rules are the guides' contract: every joint a guide makes follows them, so every rig built on a guided skeleton is oriented the same way. No decision states a joint convention today, and D57 only implies one. These rules would become it.
+
+1. **Primary axis X points down the chain**, toward the child. A joint with no child (a chain's end) follows its `endOrient`: `parent` copies its parent joint's orientation (zero local rotation), and `pin` takes its pin's frame.
+2. **Z is the bend axis.** For a `limb`, Z is the normal of the plane through `start`, `end` and `pole`, and the `mid` pin is projected onto that plane, so the limb is always planar. For a `chain`, each joint's Z is perpendicular to X and to the direction to the `up` pin. For a `spline`, the up direction is the shape pins' ups, carried along the curve without twist between pins and blended between them.
+3. **The pole and up side.** The pole or up pin sits on the joints' -Y side, as `ControlPlacement::placeLimb` already assumes when a straight limb has no bend (open question 1).
+4. **Center joints are on the X = 0 plane.** A `Center` guide's pins can't leave it: X translate is locked on a pin that is on the plane, and the solve projects onto the plane.
+5. **Right is the behaviour mirror of left.** A `Right` joint is the reflection of its `Left` source across X = 0 with all three axes then negated: X points up the chain (-X down it, which D57 accepts), and the same rotate values pose both sides mirror-wise. This is what `mirrorCopy` and `mirrorNegate` on channels (D34) rely on (open question 2).
+6. **Joint output is orthonormal with unit scale and no shear.** Scale on a pin, a guide or the set root moves positions only. The rest goes into `jointOrient`, and `rotate` is zero, as `loadRigSkeleton` already does.
+7. **`aim`:** the aim joint's X points at `target` and its Z toward `up`, as the Aim module expects, so it rests with no offset.
+
+The preview draws each joint's axes in Maya's red, green and blue, so a broken rule is visible before the skeleton is made.
+
+## 6. Parenting, scale and copying
+
+**Guides parent by DAG, and the user reparents with Maya's own parent.** A guide root is a DAG child of a joint anchor of another guide (or of the set root). Moving, rotating or scaling the parent guide carries the child, because DAG inheritance is on in a guide scene. That is a deliberate exception to D1, which is about rigs: guides make no rig, and Maya's parent command, the outliner drag and "keep world position" are exactly the behaviour wanted. The anchor a guide sits under is the joint parent in the skeleton. `parentJoint` on the guide root shows it.
+
+- **Global scale:** the set root's scale.
+- **Scale per guide:** the guide root's scale. It scales the guide's pins and every guide under it (the arm's scale carries the hand and fingers), and joint scale stays 1 (rule 6).
+- **A parent whose count changes:** an anchor removed by a lower count first moves its children to the guide's new last anchor, with a warning. A guide can be parented to a guide's `end` anchor, which is always the last joint, so a head on the end of a neck stays on the end when the neck gains a joint.
+- **Anchored Ribbon:** a `spline` under a `limb` takes the limb's three joints as its shape: two shape pins per segment are replaced by the limb's joints, and `jointCount` is per segment (`upperCount`, `lowerCount`), with the stacked mid option (D92). Its per-kind design is still to come.
+
+**Copying:**
+
+- `duplicateRigGuide(guide, name=..., side=...)` copies a guide and everything under it with new names (`index1` to `middle1`, keeping its world place or offset by a value). Fingers are one guide copied four times.
+- `mirror` on a `Left` guide makes its `Right` guide, driven live by rule 5. Turning `mirror` off on the `Right` guide bakes it into its own pins, so the two sides can differ.
+- `loadRigGuides(file, guides=["arm_00_L_GDE"], parent="spine_00_M_GDE.end")` loads part of another guide file under a guide in this scene: a hand from a library, an arm from another asset.
+
+## 7. Names and markup
+
+The guide decides every joint's name and markup, from rules, never typed per joint:
+
+| Kind | Joint names (`Left` shown) | Usage |
 |---|---|---|
-| **Pin** | A placement locator the author moves. Translate and rotate are open; scale is display only | `rigControlNode` in a pin shape, as the marker locators are (D73). No new node type |
-| **Guide** | One per template module. A `rigGuide` node takes its pins' world matrices and writes its joints' world rests | New node `rigGuide`. Its math is in `core/GuideSolve` |
-| **Guide joints** | Real joints, named and marked by the guide, driven through `offsetParentMatrix` with `inheritsTransform` off (as in a rig) | `JointMarkupScene`, `NamingConvention` |
-| **Guide markers** | A guide may also place markers (the foot's heel and banks) | `rigMarkerMarkup` locators, saved by `saveRigMarkers` |
-| **Guide file** | `skeletons/{skeleton}/guides.json`, beside the skeleton it makes | `core/GuideFile` |
+| Counted (`chain`, `spline`) | `<name>_00_L_JNT` to `<name>_<n-1>_L_JNT` | `<name>_00` to `<name>_<n-1>` |
+| Fixed (`limb`, `aim`) | one name per joint, on the guide (`jointNames`: `upperArm`, `lowerArm`, `hand`), each `<jointName>_00_L_JNT` | the joint name |
+| `point` | `<name>_00_L_JNT` | the name |
 
-**One node type with a few solve kinds, not a node per module.** The modules need five placements between them (section 5). Each module owns its guide through its `ModuleRegistry` entry: which kind it uses, its pins and their defaults, and how its `moduleArgs` name the joints. That keeps the module as the owner, as asked, without adding a node type and an MTypeId per module. The `rigGuide` id would be the next free one, 0x002198.
+- A counted guide's joints are **numbered in order along the chain**, so inserting a pin renumbers every joint after it. Names are public API (weights, poses and templates select by markup), so `createRigSkeletonFromGuides` reports what changed against the skeleton it replaces: joints added, removed, and moved by more than a tolerance (open question 3).
+- The usage follows the rule `NamingConvention` already applies to controls with no joint: a trailing `_NN` is the index.
+- `export` and `skin` are per guide, and `aim` defaults its target and up joints to `export: false`.
+- `(side, usage)` must be unique across the set. `saveRigGuides` and `createRigSkeletonFromGuides` fail on a clash and name both guides.
+- Renaming a guide renames its joints on the next create. That's the only rename path, so a name never drifts between a guide and its joints.
 
-**Joint output is orthonormal with unit scale.** A guide outputs only position and orientation: the scale of a pin or of a whole guide set changes positions, never joint scale. Resizing a character is scaling the guide root, and there's nothing to freeze, because each rest is computed, never accumulated.
+## 8. The input for guides
 
-## 4. Guide parenting
+Guides read no template and no rig. A guide set starts from one of:
 
-A guide has one parent, the joint of another guide it hangs from: the arm guide's first joint under the clavicle guide's last joint. That becomes the joint parent in the skeleton file. A guide's pins are stored relative to that parent joint's world, so moving or scaling the spine guide carries the arm, the hand and the fingers along. The guide root is a pin with no parent, and its scale is the one uniform scale in the scene.
+1. **A guide file from a library**: biped, quadruped, prop, a hand. Starter files are data, kept with the project, not in the plugin.
+2. **Another asset's guide file**, whole or in part (`loadRigGuides` with `guides` and `parent`), then the global scale and a few pins.
+3. **Nothing**: `createRigGuide(kind="chain", name="tail", side="Center", jointCount=8, parent="spine_00_M_GDE.end")`.
+4. **An existing skeleton** (`createRigGuidesFromSkeleton`), to move an asset made before guides onto them. Each guide is fitted to a run of joints the user selects, and the fit reports any joint the orientation rules would move. Later phase.
 
-So "unparent, scale, freeze, reparent" becomes one move of a pin, or one scale of the root.
+The model is the visual reference the pins are placed against. Nothing reads it.
 
-## 5. Solve kinds and what each module uses
+## 9. Making the skeleton
 
-Axis convention (see open question 2): +X down the chain, +Z toward the up or pole pin, as Aim and `ControlPlacement` already assume.
+```python
+cmds.loadRigGuides(file="C:/assets/hero/skeletons/body/guides.json")
+# edit pins, counts, parents
+cmds.saveRigGuides(file="C:/assets/hero/skeletons/body/guides.json")
+joints = cmds.createRigSkeletonFromGuides("guides_00_M_GDE", namespace="skel")
+cmds.saveRigSkeleton(*joints, file="C:/assets/hero/skeletons/body/skeleton.json")
+```
 
-| Kind | Pins | Joints it writes | Draws | Modules |
-|---|---|---|---|---|
-| `point` | 1, full frame | 1 | axis tripod | Layout's root, SingleJoint, a ReverseFoot's toe tip, any lone joint |
-| `chain` | n position pins + 1 up pin | n, joint i aims +X at pin i+1, roll from the up pin; the last joint copies the one before (or its own rotation, option) | line through the pins | FkChain, SingleJoint's stack, the base of FkHierarchy |
-| `plane` | start, mid, end, pole | 3, all in the plane of start, end and pole; the mid pin is projected onto it | triangle and pole line | TwoBoneIk |
-| `spline` | k ≥ 2 curve pins + up per pin, `jointCount` | `jointCount`, spread by arc length along the curve, +X on the tangent, roll interpolated between pins' ups | the curve and a tick per joint (the bind joint preview) | Ribbon. Anchored: the curve pins are the TwoBoneIk guide's three joints, with `upperCount` and `lowerCount` and the stacked mid option (D92) |
-| `aim` | origin, target, up | 1 joint plus the 2 marker joints Aim selects today | aim line | Aim |
+`createRigSkeletonFromGuides` creates every joint the guides preview, named, marked, parented and at rest, in the namespace. It replaces joints already there with the same names, and fails before changing the scene on any guide problem (all listed at once, as the build does). The joints are plain joints: nothing connects them to the guides afterward.
 
-A ReverseFoot guide is a `chain` of two (toe, toe tip) under the TwoBoneIk guide's end, plus five marker pins (heel, toe pivot, toe tip pivot, bank in, bank out) that save to `markers.json`.
+Editing joints by hand after this is allowed. The guide file records the hash of the skeleton it last made, and loading guides beside a skeleton with another hash is a status, never an error (D70).
 
-FkHierarchy (any tree) is a `chain` per branch, each branch a guide parented to another's joint. A dedicated tree kind waits until someone asks.
-
-The spline kind should sample the curve with `core/RibbonMath`, so the preview curve is the same curve the Ribbon fits through its rest. Sharing that code is a reuse point to check at implementation, not an assumption.
-
-## 6. Names and markup come from the guide
-
-A guide is created with the same values a template entry has: module type, name, side, and the joints' usages (`["spine1", "spine2", "spine3"]`), or a base usage and a count for a Ribbon (`tail` and 8 → `tail_00` to `tail_07`, naming per `docs/naming.md`). The guide creates the joints already named and marked (`export`, `skin` per kind: an Aim's target and up joints default to `export: false`). No joint is typed or marked by hand, and renaming is a guide edit plus a re-save.
-
-A guide set can also **write a starter template**: one module entry per guide, its `moduleArgs` joints and its `parentStructure` from the guide parenting. That answers the open item about generating a simple template for New > Rig (`decisions.md`, Open items), from real module types instead of one FkChain per joint. The template is then the author's to edit. Guides never read it back.
-
-## 7. Mirroring
-
-A guide entry with `"mirror": true` makes the other side's guide in the scene, driven live by its source's pins reflected across X = 0, as the template's mirror (D28) and `mirrorRigMarkers` do. Editing the left arm moves the right arm. The mirrored joints take the -X chain that D57 accepts, so the rig's mirror behaviour is unchanged (see open question 2). Breaking the symmetry is a pin on the mirrored guide that overrides its source, or turning `mirror` off.
-
-## 8. The file
+## 10. The file
 
 ```json
 {
     "formatVersion": 1,
     "skeletonHash": "727fc558f44954b9",
+    "scale": 1.0,
     "guides": [
-        {"name": "root_00_M_GDE", "kind": "point", "moduleType": "Layout", "side": "Center", "parent": null,
-         "joints": ["root"], "pins": {"root": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]}},
-        {"name": "arm_00_L_GDE", "kind": "plane", "moduleType": "TwoBoneIk", "side": "Left", "mirror": true,
-         "parent": ["Left", "clavicle"], "joints": ["upperArm", "lowerArm", "hand"],
-         "pins": {"start": [...], "mid": [...], "end": [...], "pole": [...]}}
+        {"name": "spine_00_M_GDE", "kind": "chain", "side": "Center", "parent": null, "jointCount": 4,
+         "export": true, "skin": true, "endOrient": "parent", "root": [16 numbers], "pins": {"pin0": [16], "pin1": [16], "pin2": [16], "pin3": [16], "up": [16]}},
+        {"name": "arm_00_L_GDE", "kind": "limb", "side": "Left", "mirror": true, "parent": ["spine_00_M_GDE", "end"],
+         "jointNames": ["upperArm", "lowerArm", "hand"], "root": [16], "pins": {"start": [16], "mid": [16], "end": [16], "pole": [16]}}
     ]
 }
 ```
 
-- **Pins are local to the parent joint**, the guide root's world for a guide with no parent, 16 numbers as `restLocal`.
-- **`skeletonHash` is the hash of the skeleton these guides last saved.** Loading guides beside a `skeleton.json` with another hash is a status, never an error (D70): the skeleton was edited by hand after the guides placed it. It is not a stamp on rigs, poses or animation. The skeleton hash already carries what changed.
-- It lives with the skeleton (`skeletons/{skeleton}/guides.json`): guides make a skeleton, and several rigs share one (D54). The asset-model `fileTypes` gains `"guides"`, and mayadev a handler beside its skeleton and markers handlers (proposed to mayadev, not made).
-- **Reuse:** a guide file is copied to a new asset and reshaped there (root scale, a few pins), the way D73 treats a copied markers file: a starting point, not a shared set. A library of starter guide files (biped, quadruped, prop) is data, not code.
-
-## 9. Commands (names to settle at sign-off)
-
-| Command | Does |
-|---|---|
-| `createRigGuide` | Creates one guide, its pins and its joints: `moduleType`, `name`, `side`, `joints` (or `usage` and `jointCount`), `parent` (a joint), `mirror` |
-| `saveRigGuides`, `loadRigGuides` | The guide file to and from a scene. Load creates pins, `rigGuide` nodes and joints |
-| `getRigGuides` | The guides in a scene with their kinds, pins and joints |
-| `mirrorRigGuides` | Bakes a live mirror into its own pins (break symmetry) |
-| `saveRigSkeleton`, `saveRigMarkers` | Built. Run on the guide joints and guide markers |
-
-`exportRigTemplateFromGuides` (starter template) could be a `rigmodules` Python function instead. To be decided with mayadev's New Asset flow.
-
-## 10. "Into the final rig"
-
-Three readings, recommended order:
-
-1. **Guides are an asset component, not part of the built rig** (recommended first). They live in `guides.json` and a guide scene. A change is: edit guides, `saveRigSkeleton`, rebuild (or publish, D81). Animation survives through control names and, for joint changes, the joint-clip path. The build stays fast and unaware of guides.
-2. **Guides load beside a built rig for editing**, in their own namespace, with a rebuild on save. A convenience in mayadev's asset editor, with no change to rig nodes.
-3. **Guides inside the rig, driving rests live:** rejected for now, for the reasons in section 2. Revisit only for a specific need: rest edits on a live animated rig without a rebuild.
+- `root` is the guide root's matrix relative to its parent anchor (scale included). Pins are relative to the guide root.
+- `parent` is a guide name and an anchor: a joint index or `end`.
+- A mirrored `Right` guide is not stored while it follows its source. It is stored as its own guide once `mirror` is off.
+- One guide per line, sorted by name, as the skeleton and markers files are, so a change is a small diff.
+- The asset model's `fileTypes` gains `"guides": {"path": "skeletons/{skeleton}/guides.json"}`, and mayadev gains a handler beside its skeleton and markers handlers. Proposed to mayadev, not made.
 
 ## 11. Impact
 
-- **Public names:** new suffix `GDE` (an amendment to D58), the `rigGuide` node, the commands, the guide file keys, and a `guides` file type. Rig names are unchanged: no control, socket, channel or template key changes.
-- **Poses, animation, export:** none from the guides themselves. Moving a pin changes the skeleton hash on the next save, as moving a joint does today.
-- **Maintenance surface:** one node type, five solve kinds in `core/`, one file format with an update table, a guide entry per module in the registry (a new module's gate gains "its guide"), and the commands. The guide solve never runs in a rig, so it adds no evaluation cost to rigs.
-- **Tests:** `core/GuideSolve` and `core/GuideFile` in the core harness (round trip, hash, each kind's frames, mirror). In Maya: guide → `saveRigSkeleton` gives a skeleton that builds every module's template cleanly (the D57 checks pass). Guide → template → build matches a golden.
+- **Public names:** the `GDE` suffix (amends D58), the `rigGuide` node, the commands (`createRigGuide`, `saveRigGuides`, `loadRigGuides`, `getRigGuides`, `duplicateRigGuide`, `insertRigGuidePin`, `removeRigGuidePin`, `createRigSkeletonFromGuides`, later `createRigGuidesFromSkeleton`), the guide file keys, and the joint naming and orientation rules of sections 5 and 7. Nothing in a rig changes name.
+- **Poses, animation, export, weights:** none from the guides themselves. A skeleton made from guides is an ordinary skeleton. Renumbering joints changes their markup, which `createRigSkeletonFromGuides` reports. Re-orienting an existing asset's joints to the rules changes its skeleton hash and its rests, so its animation goes through the joint-clip path. That's a migration to choose per asset, never automatic.
+- **Maintenance surface:** one node type, five kinds in `core/GuideSolve`, one file format with an update table (D33), the commands, mayadev's guide panel and file handler. The module gate gains one line: "which guide kind makes its joints". Guides never run in a rig, so they add no evaluation cost.
+- **Tests:** `core/GuideSolve` per kind and rule (planarity, Center plane, behaviour mirror, unit scale, end orient, spline spacing), `core/GuideFile` round trip and update. In Maya: guides → skeleton → each module's template builds with no D57 error, reparenting and scaling keep the rules, a count change renumbers and reports.
 
-## 12. Phases
+## 12. Open questions
 
-0. Sign off this page; settle the open questions; decision entry.
-1. `core/GuideSolve` (`point`, `chain`, `plane`) and `core/GuideFile`, Maya-free, with tests. Doable in a cloud session.
-2. `rigGuide` node, pins, `createRigGuide`, `save`/`loadRigGuides`, guide parenting and root scale. FkChain, SingleJoint, Layout and TwoBoneIk guides. Needs a local build.
-3. `spline` (free and anchored Ribbon), `aim`, the ReverseFoot guide with its markers.
-4. Live mirror, the starter template, and the mayadev handler and New Asset flow (proposed to mayadev).
-5. Starter guide files.
+1. **The pole and up side:** -Y (rule 3, matching `placeLimb`'s straight-limb default) or +Y? To check against the test skeletons before deciding.
+2. **Right side:** the behaviour mirror (rule 5), or +X down the chain on both sides? To check against how D28 and D34 mirror the existing rigs.
+3. **Renumbering:** renumber in order (proposed), or keep a joint's number when one is inserted and number the new one last? Renumbering keeps names readable. Keeping numbers keeps the markup of weights and poses.
+4. **A chain's count:** changed by a command (proposed: no callbacks), or by an attribute-changed callback that adds pins when `jointCount` is typed in the channel box (closer to "an attribute", one more callback to keep stable, D37).
+5. **Markers:** do guides stay joints only (proposed: markers keep their own authoring), or later place a foot's pivot markers too?
 
-## 13. Open questions for the author
+## 13. Phases
 
-1. **Do pins feed the joints (section 2) or the module rests?** Everything after depends on it.
-2. **Joint axis convention.** No decision states one (only D57 implies it). Guides would make it a rule: +X down the chain and +Z toward the up or pole pin? And on the right side, the -X chain (mirrored behaviour) or +X?
-3. **Name.** "Pin" is taken twice (the old name for child plugs, the TwoBoneIk's `pin` channel). Proposed: guide (`GDE`) for the module's set, and pin for the locators the author moves. Pins would be named `<guide>_<pinRole>` and not marked, because nothing outside the guide reads them.
-4. **One `rigGuide` node with kinds, or one node per module?** Recommended: one node with kinds (section 3).
-5. **Does a guide carry template data** (controlCount, fkStyle) so the starter template is closer to done, or only what places joints? Recommended: only joints, and a few kinds, until asked.
+1. `core/GuideSolve` (`point`, `chain`, `limb`) and `core/GuideFile`, with tests. Maya-free, so a cloud session can do it.
+2. The `rigGuide` node, pins, anchors, preview, `createRigGuide`, `saveRigGuides` and `loadRigGuides`, `createRigSkeletonFromGuides`. Needs a local build.
+3. `spline` (free and anchored), `aim`, counts and pin insert, `duplicateRigGuide`, live mirror.
+4. mayadev: the file handler and a guide panel (proposed to mayadev).
+5. Starter guide files, and `createRigGuidesFromSkeleton`.

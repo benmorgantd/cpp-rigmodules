@@ -253,3 +253,14 @@ A rig publish and a look publish are the inputs of a build. `build_rig` and `app
 - **Amends D32:** the published rig file that shots reference is dropped. A shot's rig is built from a publish and stamped with its `publishVersion`. How a shot holds that rig (built into the shot, or a local cached build that is referenced) is **open**, and D32's reference-edit and namespace-strip consequences wait on it.
 - **Rejected:** a `.ma` in the publish; defaulting `publish` to the latest; a stored version number (collides, D29).
 - **Consequence:** `build_rig` and `apply_look` gain optional arguments (additive, no mayadev call site breaks), `rig_inputs` gains `markers.json`, and `publish.json` gains the version keys. No control, channel or socket name changes.
+
+### D93. Skeletons are made from guides, an authoring input that never enters a rig or reads a template
+**Status:** Decided (author, 2026-12-04). Nothing built. Design: `skeleton-guides.md` (its sections 4 to 9 await sign-off).
+
+Guides are placement rigs in an editing scene: pins that lay out runs of joints with their names, markup and orientation, saved as `skeletons/{skeleton}/guides.json`. The workflow is load guides, edit, save guides, create the skeleton from the guides, save the skeleton. The skeleton file stays the only thing a rig build reads.
+
+- **Why (author):** starting an asset means copying a skeleton and reshaping it by unparenting, scaling and freezing; guides make a skeleton quick to build, rename, rescale and reuse, with consistent orientation.
+- **Guides come before the template**, as the skeleton does: they never read or edit one. A guide is named by the joints it lays out (point, chain, limb, spline, aim), not by module.
+- **Guides are a rig for placement, not another look for joints:** attributes such as joint count, enforced orientation rules, copying, a global scale and a scale per guide, and a parent the user can change.
+- **Rejected:** pins feeding module rest inputs, live or inside the built rig. Plans derive stored rests from joints in the read phase (Ribbon knots and offsets, TwoBoneIk offsets, `ControlPlacement`, the D57 checks), rest is fixed at build (D27), and the skeleton hash would drift without a save. Also rejected: guides writing a starter template.
+- **Consequence:** no rig, control, socket or template key changes. The orientation and joint naming rules guides enforce become the skeleton convention once signed off. A new `guides` file type, and a `GDE` suffix if signed off (amends D58).
