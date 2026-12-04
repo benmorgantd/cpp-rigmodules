@@ -46,7 +46,7 @@ The solve math is Maya-free, in `core/GuideSolve`, and testable without Maya. Th
 | `aim` | `origin`, `target`, `up` | 3 joints: the aim joint and the target and up joints Aim selects (`export` false by default) | Aim |
 | `marker` | 1, a full frame | 1 marker, following the joint anchor it is parented under | A foot's pivots (heel, banks, toe pivots), any marker (D73) |
 
-**Attributes** on a guide's first pin: `name` (the base), `side`, `export`, `skin`, `mirror`, and the kind's own (`jointCount`, `placement`, `planar`, `stretch`, `endOrient`, `footJoints`). The `rigGuide` node holds the display ones (`showAxes`, `showPlane`, `opacity`, section 8), so the first pin stays short. mayadev's guide panel shows the same attributes (proposed to mayadev).
+**Attributes** on a guide's first pin: `name` (the base), `side`, `export`, `skin`, `mirror`, and the kind's own (`jointCount`, `startIndex`, `placement`, `planar`, `stretch`, `endOrient`, `footJoints`). The `rigGuide` node holds the display ones (`showAxes`, `showPlane`, `opacity`, section 8), so the first pin stays short. mayadev's guide panel shows the same attributes (proposed to mayadev).
 
 **A count is an attribute** (author, 2026-12-04). Typing `jointCount` in the channel box or the panel changes the guide: the `rigGuide` node's attribute-changed callback queues the change as its own undoable step, as a command run on idle, so adding pins never happens inside a callback or during evaluation (D37 asks for callbacks kept few and stable: this is one per guide node, made in its `postConstructor` and removed with it).
 
@@ -60,6 +60,8 @@ The solve math is Maya-free, in `core/GuideSolve`, and testable without Maya. Th
 - **`curve`:** `shapeCount` shape pins (2 or more) define a curve, and the joints ride it. Changing `jointCount` respreads the joints with nothing else moving. With `stretch` on (a Ribbon's bind joints) the joints spread over the whole curve by arc length, with `spacing` `even` or `ends` (denser at both ends). With `stretch` off (fingers) each segment keeps its stored length, the joints walk along the curve from the start by those lengths, and the curve past the last joint draws dimmed (agreed, author, 2026-12-04). The lengths are the guide's `segmentLengths`, set evenly over the curve when the guide is made, and `fitRigGuideLengths` spreads them over the current curve again.
 
 A chain also has `planar` (section 5, rule 3), on in the finger preset and off in the spine preset.
+
+A chain's `startIndex` (default 0) is the number its first joint's name takes, and it is also the number in the guide's own name (`armRibbon_03_L_GDE`). A limb's ribbon is two chains: `armRibbon` from the shoulder (joints 00 to 02) and `armRibbon` with `startIndex` 3 from the elbow (03 to 05), so the lower pins and joints follow the middle joint, as the skeleton parents them. One chain has one parent, so a ribbon cannot be one guide. Keep the joint count even by convention. The file writes `startIndex` only when it is not 0.
 
 ### Limb
 

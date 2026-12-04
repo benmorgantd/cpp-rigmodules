@@ -378,6 +378,28 @@ class SkeletonFromGuides(GuideTestCase):
             cmds.rigJointMarkup(joint, usage=usage, side="Left", export=True, skin=True)
         return joint
 
+    def test_a_ribbon_in_two_chains_numbers_on_and_the_lower_half_hangs_from_the_middle_joint(self):
+        # A limb's ribbon: three joints from the start joint and three from the middle one, one run of names, as two chains.
+        self.leg_name = cmds.createRigGuide(kind="limb", name="arm", side="Left", jointNames=["shoulder", "elbow", "hand"])
+        upper = self.chain(name="armRibbon", count=3, parent="arm_00_L_GDE.0")
+        lower = self.chain(name="armRibbon", count=3, parent="arm_00_L_GDE.1", startIndex=2 + 1)
+        self.assertEqual((upper, lower), ("armRibbon_00_L_GDE", "armRibbon_03_L_GDE"))
+        self.assertEqual(cmds.getAttr(lower + "_solver.startIndex"), 3)
+        self.assertEqual(self.guides()[lower]["parent"], ["arm_00_L_GDE", 1])
+        joints = self.make()
+        ribbon = [joint for joint in joints if "armRibbon" in joint]
+        self.assertEqual(ribbon, ["skel:armRibbon_0%d_L_JNT" % i for i in range(6)])
+        self.assertEqual(cmds.listRelatives("skel:armRibbon_03_L_JNT", parent=True), ["skel:elbow_00_L_JNT"])
+        self.assertEqual(cmds.listRelatives("skel:armRibbon_00_L_JNT", parent=True), ["skel:shoulder_00_L_JNT"])
+
+        saved = self.save()
+        by_name = {guide["name"]: guide for guide in saved["guides"]}
+        self.assertEqual(by_name[lower]["startIndex"], 3)
+        self.assertNotIn("startIndex", by_name[upper])
+
+    def test_a_negative_start_index_is_refused(self):
+        self.assertMayaError(lambda: self.chain(startIndex=-1), "startIndex")
+
     def test_a_chain_makes_its_joints_marked_parented_and_at_rest(self):
         self.chain()
         joints = self.make()

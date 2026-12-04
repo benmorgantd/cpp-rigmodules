@@ -39,6 +39,7 @@ namespace
 	constexpr const char* kJointCountFlag{ "-jointCount" };
 	constexpr const char* kParentFlag{ "-parent" };
 	constexpr const char* kPlanarFlag{ "-planar" };
+	constexpr const char* kStartIndexFlag{ "-startIndex" };
 	constexpr const char* kPlacementFlag{ "-placement" };
 	constexpr const char* kShapeCountFlag{ "-shapeCount" };
 	constexpr const char* kStretchFlag{ "-stretch" };
@@ -223,6 +224,7 @@ MSyntax CreateRigGuideCmd::newSyntax()
 	CHECK_MSTATUS(syntax.addFlag("-jc", kJointCountFlag, MSyntax::kLong));
 	CHECK_MSTATUS(syntax.addFlag("-p", kParentFlag, MSyntax::kString));
 	CHECK_MSTATUS(syntax.addFlag("-pl", kPlanarFlag, MSyntax::kBoolean));
+	CHECK_MSTATUS(syntax.addFlag("-si", kStartIndexFlag, MSyntax::kLong));
 	CHECK_MSTATUS(syntax.addFlag("-pm", kPlacementFlag, MSyntax::kString));
 	CHECK_MSTATUS(syntax.addFlag("-sc", kShapeCountFlag, MSyntax::kLong));
 	CHECK_MSTATUS(syntax.addFlag("-st", kStretchFlag, MSyntax::kBoolean));
@@ -343,6 +345,22 @@ MStatus CreateRigGuideCmd::doIt(const MArgList& args)
 		if (argData.isFlagSet(kPlanarFlag))
 		{
 			CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kPlanarFlag, 0, guide.isPlanar));
+		}
+		if (argData.isFlagSet(kStartIndexFlag))
+		{
+			CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kStartIndexFlag, 0, guide.startIndex));
+			if (guide.startIndex < 0)
+			{
+				MGlobal::displayError(MString(aCommandString) + ": -startIndex must be 0 or more.");
+				return MStatus::kInvalidParameter;
+			}
+			// Two chains of one run of joints (a ribbon's halves) need two guide names, so the guide's own number is its start index.
+			std::string number = std::to_string(guide.startIndex);
+			if (number.size() < 2)
+			{
+				number.insert(0, "0");
+			}
+			guide.name = std::string(baseName.asChar()) + "_" + number + "_" + NamingConvention::sideToken(guide.side) + "_GDE";
 		}
 	}
 	if (guide.kind == GuideKind::Limb)

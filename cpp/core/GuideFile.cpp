@@ -457,6 +457,10 @@ std::string serializeGuides(const GuideSet& set)
 			out += keyText(GuideFileKey::Placement) + jsonText(guidePlacementName(guide.placement)) + ", ";
 			out += keyText(GuideFileKey::JointCount) + std::to_string(guide.jointCount) + ", ";
 			out += keyText(GuideFileKey::Planar) + boolText(guide.isPlanar) + ", ";
+			if (guide.startIndex != 0)
+			{
+				out += keyText(GuideFileKey::StartIndex) + std::to_string(guide.startIndex) + ", ";
+			}
 			if (guide.placement == GuidePlacement::Curve)
 			{
 				out += keyText(GuideFileKey::ShapeCount) + std::to_string(guide.shapeCount) + ", ";
@@ -594,14 +598,14 @@ namespace
 					{ GuideFileKey::Name, GuideFileKey::Kind, GuideFileKey::Side, GuideFileKey::Parent, GuideFileKey::Pins, GuideFileKey::Placement,
 						GuideFileKey::JointCount, GuideFileKey::Planar, GuideFileKey::ShapeCount, GuideFileKey::Stretch, GuideFileKey::Spacing,
 						GuideFileKey::SegmentLengths },
-					{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin }, where, report);
+					{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin, GuideFileKey::StartIndex }, where, report);
 			}
 			else
 			{
 				RigTemplateValidation::checkKeys(entry,
 					{ GuideFileKey::Name, GuideFileKey::Kind, GuideFileKey::Side, GuideFileKey::Parent, GuideFileKey::Pins, GuideFileKey::Placement,
 						GuideFileKey::JointCount, GuideFileKey::Planar },
-					{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin }, where, report);
+					{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin, GuideFileKey::StartIndex }, where, report);
 			}
 			break;
 		}
@@ -682,6 +686,18 @@ namespace
 			else
 			{
 				guide.isPlanar = planar.get<bool>();
+			}
+			const auto startIt = entry.find(GuideFileKey::StartIndex);
+			if (startIt != entry.end())
+			{
+				if (!startIt->is_number_integer() || startIt->get<int>() < 0)
+				{
+					report.addError(path(GuideFileKey::StartIndex), "must be a whole number, 0 or more");
+				}
+				else
+				{
+					guide.startIndex = startIt->get<int>();
+				}
 			}
 			if (guide.placement == GuidePlacement::Curve)
 			{

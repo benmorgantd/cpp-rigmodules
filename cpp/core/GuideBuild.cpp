@@ -56,8 +56,8 @@ namespace
 			int index = 0;
 			if (guide.kind == GuideKind::Chain)
 			{
-				usage = indexedUsage(base, j);
-				index = j;
+				usage = indexedUsage(base, guide.startIndex + j);
+				index = guide.startIndex + j;
 			}
 			else if (guide.kind == GuideKind::Limb || guide.kind == GuideKind::Aim)
 			{

@@ -32,6 +32,7 @@ MObject RigGuideNode::aSkin;
 MObject RigGuideNode::aPlacement;
 MObject RigGuideNode::aJointCount;
 MObject RigGuideNode::aPlanar;
+MObject RigGuideNode::aStartIndex;
 MObject RigGuideNode::aShapeCount;
 MObject RigGuideNode::aStretch;
 MObject RigGuideNode::aSpacing;
@@ -179,6 +180,13 @@ MStatus RigGuideNode::initialize()
 	nAttr.setMin(1);
 	nAttr.setKeyable(false);
 	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aJointCount));
+
+	// Naming only: no output reads it, so it affects none.
+	aStartIndex = nAttr.create(GuideNodeAttr::StartIndex, GuideNodeAttr::StartIndex, MFnNumericData::kInt, 0, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	nAttr.setMin(0);
+	nAttr.setKeyable(false);
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aStartIndex));
 
 	aPlacement = eAttr.create(GuideNodeAttr::Placement, GuideNodeAttr::Placement, 0, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);

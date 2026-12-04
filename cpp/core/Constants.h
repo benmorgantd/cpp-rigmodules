@@ -253,6 +253,7 @@ namespace GuideFileKey
 	inline constexpr const char* Placement{ "placement" };
 	inline constexpr const char* JointCount{ "jointCount" };
 	inline constexpr const char* Planar{ "planar" };
+	inline constexpr const char* StartIndex{ "startIndex" };
 	inline constexpr const char* ShapeCount{ "shapeCount" };
 	inline constexpr const char* Stretch{ "stretch" };
 	inline constexpr const char* Spacing{ "spacing" };
@@ -276,6 +277,7 @@ namespace GuideNodeAttr
 	inline constexpr const char* Placement{ "placement" };
 	inline constexpr const char* JointCount{ "jointCount" };
 	inline constexpr const char* Planar{ "planar" };
+	inline constexpr const char* StartIndex{ "startIndex" };  // a chain: the number its first joint's name takes
 	inline constexpr const char* ShapeCount{ "shapeCount" };      // a curve chain: how many pins shape the curve
 	inline constexpr const char* Stretch{ "stretch" };
 	inline constexpr const char* Spacing{ "spacing" };

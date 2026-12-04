@@ -31,15 +31,18 @@ CENTER = [
 LEFT = [
     ("point", "clavicle", ["clavicle"], "spine_00_M_GDE.end", {}),
     ("limb", "arm", ["shoulder", "elbow", "hand"], "clavicle_00_L_GDE.0", {}),
-    # The skeleton hangs armRibbon_03 from the elbow; a chain hangs it from armRibbon_02, so the two halves are one chain.
-    ("chain", "armRibbon", ["armRibbon"] * 6, "arm_00_L_GDE.0", {}),
+    # The skeleton hangs armRibbon_00 to 02 from the shoulder and armRibbon_03 to 05 from the elbow: two chains, the second numbered
+    # on from 3 (startIndex), each following its own limb joint.
+    ("chain", "armRibbon", ["armRibbon"] * 3, "arm_00_L_GDE.0", {}),
+    ("chain", "armRibbon", ["armRibbon"] * 3, "arm_00_L_GDE.1", {"startIndex": 3}),
     ("chain", "thumb", ["thumb"] * 4, "arm_00_L_GDE.2", {}),
     ("chain", "index", ["index"] * 4, "arm_00_L_GDE.2", {}),
     ("chain", "mid", ["mid"] * 4, "arm_00_L_GDE.2", {}),
     ("chain", "ring", ["ring"] * 4, "arm_00_L_GDE.2", {}),
     ("chain", "pinky", ["pinky"] * 4, "arm_00_L_GDE.2", {}),
     ("limb", "leg", ["hip", "knee", "ankle", "ball", "toeTip"], "pelvis_00_M_GDE.0", {"footJoints": True}),
-    ("chain", "legRibbon", ["legRibbon"] * 6, "leg_00_L_GDE.0", {}),
+    ("chain", "legRibbon", ["legRibbon"] * 3, "leg_00_L_GDE.0", {}),
+    ("chain", "legRibbon", ["legRibbon"] * 3, "leg_00_L_GDE.1", {"startIndex": 3}),
 ]
 SIDE_TOKEN = {"Center": "M", "Left": "L", "Right": "R"}
 POLE_DISTANCE_FRACTION = 0.5  # of the start-to-end length
@@ -105,7 +108,8 @@ def make_guide(joints, entry, side):
     kind, base, joint_bases, parent, extra = entry
     count = len(joint_bases)
     # A guide skins when most of its joints do (the skin flag is per guide, not per joint).
-    skins = [joints["%s_%02d_%s_JNT" % (b, joint_bases[:i].count(b), SIDE_TOKEN[side])][1] for i, b in enumerate(joint_bases)]
+    first = extra.get("startIndex", 0)
+    skins = [joints["%s_%02d_%s_JNT" % (b, first + joint_bases[:i].count(b), SIDE_TOKEN[side])][1] for i, b in enumerate(joint_bases)]
     flags = dict(kind=kind, name=base, side=side, skin=sum(skins) * 2 >= len(skins), export=True)
     if parent:
         flags["parent"] = parent
@@ -132,7 +136,7 @@ def make_guide(joints, entry, side):
         seen = {}
         positions = []
         for b in joint_bases:
-            index = seen.get(b, 0)
+            index = seen.get(b, first)
             seen[b] = index + 1
             positions.append(position(joints, b, index, side))
     if side == "Center":
@@ -150,7 +154,8 @@ def joint_names(entry, side):
     kind, base, joint_bases, parent, extra = entry
     if kind == "limb":
         return ["%s_00_%s_JNT" % (b, SIDE_TOKEN[side]) for b in joint_bases]
-    return ["%s_%02d_%s_JNT" % (b, joint_bases[:i].count(b), SIDE_TOKEN[side]) for i, b in enumerate(joint_bases)]
+    first = extra.get("startIndex", 0)
+    return ["%s_%02d_%s_JNT" % (b, first + joint_bases[:i].count(b), SIDE_TOKEN[side]) for i, b in enumerate(joint_bases)]
 
 
 def build(path):

@@ -129,6 +129,10 @@ struct Guide
 	bool isSkinned = true;               // JSON key "skin"; not written for a marker
 	int jointCount = 0;                  // a chain
 	bool isPlanar = false;               // JSON key "planar", a chain
+	// JSON key "startIndex", a chain, written only when not 0: the number its first joint's name takes, so a chain that continues
+	// another can number on from it. A limb's ribbon hangs three joints from the shoulder (armRibbon_00 to 02) and three from the
+	// elbow (armRibbon_03 to 05), as two chains, the second with startIndex 3.
+	int startIndex = 0;
 	GuidePlacement placement{ GuidePlacement::Pins };   // a chain
 	// A curve chain's own fields, written to the file only with placement "curve":
 	int shapeCount = 2;                  // shape pins, 2 or more

@@ -116,6 +116,45 @@ CORE_TEST(guideBuildNamesAChainsJointsAlongIt)
 	}
 }
 
+// A chain with a startIndex numbers its joints on from it, so two chains make one run of names (a limb's ribbon is three joints
+// from the shoulder and three from the elbow, armRibbon_00 to 05). Each chain's first joint hangs from its own parent.
+CORE_TEST(guideBuildNumbersAChainOnFromItsStartIndex)
+{
+	Guide arm = makeChain("arm_00_L_GDE", "Left", 3);
+	Guide upper = makeChain("armRibbon_00_L_GDE", "Left", 3);
+	upper.parent = GuideParent{ "arm_00_L_GDE", 0 };
+	Guide lower = makeChain("armRibbon_01_L_GDE", "Left", 3);
+	lower.startIndex = 3;
+	lower.parent = GuideParent{ "arm_00_L_GDE", 1 };
+	const GuideBuild::Built built = buildOk(makeSet({ arm, upper, lower }));
+	CHECK(built.skeleton.joints.size() == 9);
+	for (const char* name : { "armRibbon_00_L_JNT", "armRibbon_01_L_JNT", "armRibbon_02_L_JNT", "armRibbon_03_L_JNT", "armRibbon_04_L_JNT", "armRibbon_05_L_JNT" })
+	{
+		CHECK(findJoint(built, name) != nullptr);
+	}
+	const SkeletonJoint* third = findJoint(built, "armRibbon_03_L_JNT");
+	CHECK(third != nullptr);
+	if (third != nullptr)
+	{
+		CHECK(third->markup.usage == "armRibbon_03");
+		CHECK(third->hasParent);
+		CHECK(third->parent.usage == "arm_01");   // the middle joint, not the ribbon joint before it
+	}
+	const SkeletonJoint* first = findJoint(built, "armRibbon_00_L_JNT");
+	CHECK(first != nullptr);
+	if (first != nullptr)
+	{
+		CHECK(first->parent.usage == "arm_00");
+	}
+
+	// Without the start index both chains make armRibbon_00 and the build refuses.
+	lower.startIndex = 0;
+	GuideBuild::Built clash;
+	ValidationReport report;
+	GuideBuild::build(makeSet({ arm, upper, lower }), clash, report);
+	CHECK(report.hasErrors());
+}
+
 // A limb names its joints from jointNames, and a guide under a joint of another puts its first joint under that joint.
 CORE_TEST(guideBuildHangsAGuideUnderItsParentJoint)
 {

@@ -85,6 +85,7 @@ namespace
 		{
 			guide.jointCount = plugOf(oGuideNode, GuideNodeAttr::JointCount).asInt();
 			guide.isPlanar = plugOf(oGuideNode, GuideNodeAttr::Planar).asBool();
+			guide.startIndex = plugOf(oGuideNode, GuideNodeAttr::StartIndex).asInt();
 			guide.placement = plugOf(oGuideNode, GuideNodeAttr::Placement).asShort() == static_cast<short>(GuidePlacement::Curve) ? GuidePlacement::Curve : GuidePlacement::Pins;
 			if (guide.placement == GuidePlacement::Curve)
 			{
@@ -160,6 +161,7 @@ namespace
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oSolver, RigGuideNode::aSkin), guide.isSkinned));
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueInt(MPlug(oSolver, RigGuideNode::aJointCount), isChain ? guide.jointCount : 1));
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oSolver, RigGuideNode::aPlanar), guide.isPlanar));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueInt(MPlug(oSolver, RigGuideNode::aStartIndex), guide.startIndex));
 		if (isChain)
 		{
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oSolver, RigGuideNode::aPlacement), static_cast<short>(guide.placement)));
@@ -287,7 +289,7 @@ namespace
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(MPlug(oSourceSolver, RigGuideNode::aJointHasChild).elementByLogicalIndex(joint), MPlug(nodes.oSolver, RigGuideNode::aJointHasChild).elementByLogicalIndex(joint)));
 		}
 		// What shapes the joints and how the guide draws follow the source, so a resize or a typed change on the Left reaches here.
-		const MObject* followed[]{ &RigGuideNode::aParentIsEnd, &RigGuideNode::aShowPlane, &RigGuideNode::aJointCount, &RigGuideNode::aPlanar,
+		const MObject* followed[]{ &RigGuideNode::aParentIsEnd, &RigGuideNode::aShowPlane, &RigGuideNode::aJointCount, &RigGuideNode::aPlanar, &RigGuideNode::aStartIndex,
 			&RigGuideNode::aPlacement, &RigGuideNode::aShapeCount, &RigGuideNode::aStretch, &RigGuideNode::aSpacing, &RigGuideNode::aSegmentLengths,
 			&RigGuideNode::aEndOrient, &RigGuideNode::aFootJoints };
 		for (const MObject* oAttr : followed)

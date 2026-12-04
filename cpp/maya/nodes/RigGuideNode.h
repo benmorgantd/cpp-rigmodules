@@ -43,6 +43,7 @@ public:
 	static MObject aPlacement;
 	static MObject aJointCount;
 	static MObject aPlanar;
+	static MObject aStartIndex;
 	static MObject aShapeCount;
 	static MObject aStretch;
 	static MObject aSpacing;

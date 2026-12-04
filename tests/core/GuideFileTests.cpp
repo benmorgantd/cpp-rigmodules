@@ -103,6 +103,7 @@ namespace
 		CHECK(a.isSkinned == b.isSkinned || a.kind == GuideKind::Marker);
 		CHECK(a.jointCount == b.jointCount);
 		CHECK(a.isPlanar == b.isPlanar);
+		CHECK(a.startIndex == b.startIndex);
 		CHECK(a.endOrient == b.endOrient);
 		CHECK(a.hasFootJoints == b.hasFootJoints);
 		CHECK(a.jointNames == b.jointNames);
@@ -134,6 +135,41 @@ CORE_TEST(guideFileRoundTrip)
 		checkSameGuide(sorted.guides[i], parsed.set.guides[i]);
 	}
 	CHECK(serializeGuides(parsed.set) == text);
+}
+
+// A chain's startIndex is written only when it is not 0, so a file made before it is byte for byte the same, and it reads back. It is
+// a chain's key only, and must be a whole number, 0 or more.
+CORE_TEST(guideFileStartIndexIsWrittenOnlyWhenSetAndChecked)
+{
+	GuideSet set = makeSet();
+	CHECK(serializeGuides(set).find("startIndex") == std::string::npos);
+	set.guides[0].startIndex = 3;   // the spine, a chain
+	const std::string text = serializeGuides(set);
+	CHECK(text.find("\"startIndex\": 3") != std::string::npos);
+	const Parsed parsed = parse(text);
+	CHECK(!parsed.report.hasErrors());
+	CHECK(parsed.set.guides.size() == 4);
+	const int spine = findGuide(parsed.set, "spine_00_M_GDE");
+	CHECK(spine >= 0);
+	if (spine >= 0)
+	{
+		CHECK(parsed.set.guides[static_cast<std::size_t>(spine)].startIndex == 3);
+	}
+
+	for (const char* bad : { "-1", "1.5", "\"3\"", "true" })
+	{
+		std::string broken = text;
+		broken.replace(broken.find("\"startIndex\": 3"), 15, std::string("\"startIndex\": ") + bad);
+		const Parsed rejected = parse(broken);
+		CHECK(anyContains(rejected.report.errors, "startIndex"));
+	}
+
+	// A limb has no such key.
+	std::string onLimb = serializeGuides(makeSet());
+	const std::size_t at = onLimb.find("\"footJoints\"");
+	CHECK(at != std::string::npos);
+	onLimb.insert(at, "\"startIndex\": 2, ");
+	CHECK(anyContains(parse(onLimb).report.errors, "startIndex"));
 }
 
 // One guide per line, sorted by name, so an edit to one guide is a one-line diff.
