@@ -101,7 +101,7 @@ CORE_TEST(guideDrawMarkerIsAnAxesOnlyFrame)
 	CHECK(draw.lineEnds.empty());
 }
 
-// A limb draws its bend plane through start, the pole and the last joint, with the pole projected onto the plane, and a line
+// A limb draws its bend plane through start, the pole and the third joint, with the pole projected onto the plane, and a line
 // from the mid joint to the pole pin.
 CORE_TEST(guideDrawLimbDrawsItsPlaneAndPoleLine)
 {
@@ -124,6 +124,32 @@ CORE_TEST(guideDrawLimbDrawsItsPlaneAndPoleLine)
 		const Vec3 normal = VectorMath::row(solved.joints.front().world, 2);
 		const Vec3 start = VectorMath::origin(solved.joints.front().world);
 		CHECK_CLOSE(VectorMath::dot(VectorMath::sub(draw.planePoints[1], start), normal), 0.0, 1.0e-9);
+	}
+}
+
+// A leg with foot joints still draws its bend plane to the ankle (its third joint), not to the toe tip that hangs past it.
+CORE_TEST(guideDrawFootLimbPlaneEndsAtTheAnkle)
+{
+	Guide leg;
+	leg.name = "leg_00_L_GDE";
+	leg.kind = GuideKind::Limb;
+	leg.side = "Left";
+	leg.hasFootJoints = true;
+	for (const std::string& pinName : guidePinNames(leg))
+	{
+		GuidePin pin;
+		pin.name = pinName;
+		leg.pins.push_back(pin);
+	}
+	// start, mid, end (the ankle), pole, ball, toe tip
+	const std::vector<Mat4> pins{ translated(0.0, 10.0, 0.0), translated(0.0, 5.0, 1.0), translated(0.0, 0.0, 0.0), translated(3.0, 5.0, 8.0),
+		translated(0.0, -1.0, 3.0), translated(0.0, -1.0, 5.0) };
+	const GuideDraw::Primitives draw = drawOf(leg, pins);
+	CHECK(draw.planePoints.size() == 3);
+	if (draw.planePoints.size() == 3)
+	{
+		CHECK_CLOSE(draw.planePoints[2].y, 0.0, 1.0e-9);
+		CHECK_CLOSE(draw.planePoints[2].z, 0.0, 1.0e-9);
 	}
 }
 

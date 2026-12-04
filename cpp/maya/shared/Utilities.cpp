@@ -273,7 +273,12 @@ MPointArray ArrayDataUtils::getPoints(const MPlug& pArray)
 	MStatus status;
 	const MObject oData = pArray.asMObject(&status);
 	MFnPointArrayData fnData(oData, &status);
-	return status ? fnData.array() : MPointArray();
+	MPointArray result;
+	if (status)
+	{
+		fnData.copyTo(result);
+	}
+	return result;
 }
 
 MVectorArray ArrayDataUtils::getVectors(const MPlug& pArray)
@@ -281,7 +286,12 @@ MVectorArray ArrayDataUtils::getVectors(const MPlug& pArray)
 	MStatus status;
 	const MObject oData = pArray.asMObject(&status);
 	MFnVectorArrayData fnData(oData, &status);
-	return status ? fnData.array() : MVectorArray();
+	MVectorArray result;
+	if (status)
+	{
+		fnData.copyTo(result);
+	}
+	return result;
 }
 
 MIntArray ArrayDataUtils::getInts(const MPlug& pArray)
@@ -289,7 +299,12 @@ MIntArray ArrayDataUtils::getInts(const MPlug& pArray)
 	MStatus status;
 	const MObject oData = pArray.asMObject(&status);
 	MFnIntArrayData fnData(oData, &status);
-	return status ? fnData.array() : MIntArray();
+	MIntArray result;
+	if (status)
+	{
+		fnData.copyTo(result);
+	}
+	return result;
 }
 
 double TimeUtils::getSceneFrameRate()

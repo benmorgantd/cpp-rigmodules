@@ -67,7 +67,8 @@ GuideDraw::Primitives GuideDraw::build(const Guide& guide, const std::vector<Mat
 			}
 			const Vec3 pole = VectorMath::origin(pinWorlds[p]);
 			const Vec3 projected = VectorMath::sub(pole, VectorMath::scale(normal, VectorMath::dot(VectorMath::sub(pole, start), normal)));
-			out.planePoints = { start, projected, VectorMath::origin(solved.joints.back().world) };
+			// The plane ends at the third joint (the ankle or hand), not the last: a foot's ball and toe tip hang past it.
+			out.planePoints = { start, projected, VectorMath::origin(solved.joints[2].world) };
 			out.planeSizes = { 3 };
 			out.lineEnds.push_back(VectorMath::origin(solved.joints[1].world));
 			out.lineEnds.push_back(pole);

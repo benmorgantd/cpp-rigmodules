@@ -55,6 +55,7 @@ Design pages are history with dates, not user documentation. What a feature does
 | Page | Decision | Area |
 |---|---|---|
 | [`asset-pipeline.md`](asset-pipeline.md) | D44, D45 | The art stages before the rig, face data |
+| [`skeleton-guides-mayadev-proposal.md`](skeleton-guides-mayadev-proposal.md) | D93 | Proposal to mayadev for phase 4 (not made): the guides file handler, the guide panel as an asset editor tab, and shipped and user presets (user presets outside the repo, saved from a selection). Proposed 2026-12-04 |
 | [`skeleton-guides.md`](skeleton-guides.md) | D93 | Guides: placement rigs (point, chain, limb, aim) that create a skeleton's named, marked, consistently oriented joints, saved as `guides.json` beside the skeleton, with partial files as presets. Direction and orientation rules decided 2026-12-04; kinds, naming, parenting, drawing and commands await sign-off |
 | [`python-file-io.md`](python-file-io.md) | none yet | Moving the pose, animation, library meta, control shape and joint clip file formats from `core/` to `python/rigmodules` dataclasses, with data-in and data-out commands. Feasibility study, 2026-11-27 |
 
