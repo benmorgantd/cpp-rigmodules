@@ -68,9 +68,6 @@ namespace
 	using RibbonSolve::channelSpecs;
 	using RibbonSolve::paramsFromChannels;
 
-	// An anchored ribbon's bind joints must be within this share of the anchors' length of the anchors they sit at (the removed Limb's rule), and
-	// each anchor plug's socket within it of its anchor joint at rest.
-	constexpr double kBindTolerance{ 1.0e-3 };
 	// How far an anchor plug's socket's rest axes may be from its anchor joint's, per component of the unit axes.
 	constexpr double kAxisTolerance{ 1.0e-3 };
 
@@ -1367,21 +1364,23 @@ bool RibbonModuleNode::planAnchored(const RibbonArgs& ribbonArgs, const nlohmann
 		bindRest.push_back(MathUtils::toMat4(joints[i].mRestWorld));
 		bindNames.push_back(formatJointSelector(ribbonArgs.joints[i]));
 	}
-	chainCheck = ControlPlacement::checkChain(bindRest);
-	if (chainCheck.problem != ControlPlacement::ChainProblem::None)
-	{
-		ctx.report.addError(argsPath + ".joints", ControlPlacement::describeChainProblem(chainCheck, bindNames));
-		return false;
-	}
-
-	// Where the bind joints sit: one at the start anchor, one at the end and exactly one at the mid. Stacked neighbours were rejected above.
 	const auto distanceBetween = [](const MMatrix& a, const MMatrix& b)
 	{
 		return (MathUtils::translationOf(a) - MathUtils::translationOf(b)).length();
 	};
 	const double upperLength = distanceBetween(anchors.mRest[0], anchors.mRest[1]);
 	const double lowerLength = distanceBetween(anchors.mRest[1], anchors.mRest[2]);
-	anchors.tolerance = kBindTolerance * (upperLength + lowerLength);
+	anchors.tolerance = ControlPlacement::BindTolerance * (upperLength + lowerLength);
+	// Two neighbouring joints in one place are the pair at the mid (a hard elbow with a joint for each bone), checked below to be at the mid.
+	chainCheck = ControlPlacement::checkChain(bindRest, ControlPlacement::MaxAxisAngleDegrees, anchors.tolerance);
+	if (chainCheck.problem != ControlPlacement::ChainProblem::None)
+	{
+		ctx.report.addError(argsPath + ".joints", ControlPlacement::describeChainProblem(chainCheck, bindNames));
+		return false;
+	}
+
+	// Where the bind joints sit: one at the start anchor, one at the end, and one or two at the mid (two are a pair, neighbours, checked
+	// above for order and axes).
 	if (distanceBetween(joints.front().mRestWorld, anchors.mRest[0]) > anchors.tolerance)
 	{
 		ctx.report.addError(argsPath + ".joints", "the first bind joint '" + bindNames.front() + "' must sit at the start anchor '" + anchors.jointNames[0] + "'");
@@ -1393,14 +1392,25 @@ bool RibbonModuleNode::planAnchored(const RibbonArgs& ribbonArgs, const nlohmann
 		valid = false;
 	}
 	int atMid = 0;
-	for (const RibbonSlotInput& bind : joints)
+	int firstAtMid = -1;
+	for (std::size_t i = 0; i < joints.size(); ++i)
 	{
-		atMid += distanceBetween(bind.mRestWorld, anchors.mRest[1]) <= anchors.tolerance ? 1 : 0;
+		if (distanceBetween(joints[i].mRestWorld, anchors.mRest[1]) <= anchors.tolerance)
+		{
+			firstAtMid = firstAtMid < 0 ? static_cast<int>(i) : firstAtMid;
+			++atMid;
+		}
 	}
-	if (atMid != 1)
+	if (atMid == 0 || atMid > 2)
 	{
 		ctx.report.addError(argsPath + ".joints", (atMid == 0 ? std::string("no bind joint sits") : std::to_string(atMid) + " bind joints sit")
-			+ " at the mid anchor '" + anchors.jointNames[1] + "', and the corner needs exactly one to carry its bend");
+			+ " at the mid anchor '" + anchors.jointNames[1] + "', and the corner needs one or two to carry its bend");
+		valid = false;
+	}
+	else if (atMid == 2 && (distanceBetween(joints[static_cast<std::size_t>(firstAtMid) + 1].mRestWorld, anchors.mRest[1]) > anchors.tolerance))
+	{
+		ctx.report.addError(argsPath + ".joints", "the two bind joints at the mid anchor '" + anchors.jointNames[1] + "' must be neighbours in the list, "
+			"the one on the bone before it first");
 		valid = false;
 	}
 	if (!valid)

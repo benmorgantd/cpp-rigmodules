@@ -122,3 +122,57 @@ CORE_TEST(one_joint_is_too_few)
 	CHECK(check.problem == ChainProblem::TooFewJoints);
 	CHECK(contains(ControlPlacement::describeChainProblem(check, kNames), "at least two joints"));
 }
+
+namespace
+{
+	// A joint at (x, y, 0) whose X axis points along (dx, dy).
+	Mat4 pointing(double x, double y, double dx, double dy)
+	{
+		return VectorMath::makeFrame({ dx, dy, 0.0 }, { -dy, dx, 0.0 }, { 0.0, 0.0, 1.0 }, { x, y, 0.0 });
+	}
+
+	// An elbow at (4, 0): the upper bone along +X, the lower along +Y, a joint standing at the elbow for each bone.
+	std::vector<Mat4> elbowWithPair()
+	{
+		return { pointing(0.0, 0.0, 1.0, 0.0), pointing(2.0, 0.0, 1.0, 0.0), pointing(4.0, 0.0, 1.0, 0.0), pointing(4.0, 0.0, 0.0, 1.0),
+			pointing(4.0, 2.0, 0.0, 1.0), pointing(4.0, 4.0, 0.0, 1.0) };
+	}
+}
+
+CORE_TEST(two_joints_in_one_place_are_rejected_unless_a_pair_is_allowed)
+{
+	CHECK(ControlPlacement::checkChain(elbowWithPair()).problem == ChainProblem::JointsOnTopOfEachOther);
+	CHECK(ControlPlacement::checkChain(elbowWithPair(), ControlPlacement::MaxAxisAngleDegrees, 0.01).problem == ChainProblem::None);
+}
+
+CORE_TEST(a_pair_listed_the_wrong_way_round_is_rejected)
+{
+	// A 40 degree elbow, so each joint is within the axis limit of the other's bone and only the order tells them apart.
+	const double c = std::cos(40.0 * kPi / 180.0);
+	const double s = std::sin(40.0 * kPi / 180.0);
+	std::vector<Mat4> joints{ pointing(0.0, 0.0, 1.0, 0.0), pointing(2.0, 0.0, 1.0, 0.0), pointing(4.0, 0.0, 1.0, 0.0), pointing(4.0, 0.0, c, s),
+		pointing(4.0 + 2.0 * c, 2.0 * s, c, s), pointing(4.0 + 4.0 * c, 4.0 * s, c, s) };
+	CHECK(ControlPlacement::checkChain(joints, ControlPlacement::MaxAxisAngleDegrees, 0.01).problem == ChainProblem::None);
+	joints[2] = pointing(4.0, 0.0, c, s);
+	joints[3] = pointing(4.0, 0.0, 1.0, 0.0);
+	const auto check = ControlPlacement::checkChain(joints, ControlPlacement::MaxAxisAngleDegrees, 0.01);
+	CHECK(check.problem == ChainProblem::PairReversed);
+	CHECK(check.jointIndex == 2);
+}
+
+CORE_TEST(three_joints_or_two_pairs_in_one_place_are_rejected)
+{
+	std::vector<Mat4> three = elbowWithPair();
+	three.insert(three.begin() + 3, pointing(4.0, 0.0, 0.0, 1.0));
+	CHECK(ControlPlacement::checkChain(three, ControlPlacement::MaxAxisAngleDegrees, 0.01).problem == ChainProblem::JointsOnTopOfEachOther);
+
+	std::vector<Mat4> two = elbowWithPair();
+	two.insert(two.begin() + 5, pointing(4.0, 2.0, 0.0, 1.0));
+	CHECK(ControlPlacement::checkChain(two, ControlPlacement::MaxAxisAngleDegrees, 0.01).problem == ChainProblem::JointsOnTopOfEachOther);
+}
+
+CORE_TEST(a_pair_may_not_be_the_first_or_last_joints)
+{
+	std::vector<Mat4> joints{ pointing(0.0, 0.0, 1.0, 0.0), pointing(0.0, 0.0, 1.0, 0.0), pointing(2.0, 0.0, 1.0, 0.0), pointing(4.0, 0.0, 1.0, 0.0) };
+	CHECK(ControlPlacement::checkChain(joints, ControlPlacement::MaxAxisAngleDegrees, 0.01).problem == ChainProblem::JointsOnTopOfEachOther);
+}

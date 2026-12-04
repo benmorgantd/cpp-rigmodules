@@ -1,4 +1,5 @@
 #include "RibbonMath.h"
+#include "ControlPlacement.h"
 #include "SwingTwist.h"
 
 #include <algorithm>
@@ -583,6 +584,41 @@ namespace RibbonMath
 			makeBase(setup, params, output.controlWorld[0], output.controlWorld[last], base);
 		}
 
+		// An interior control's frame on the base curve, turned about its tangent by `angle`. A control at a corner takes the bisector of the
+		// tangents arriving at it and leaving it, so it turns half the bend (the shortest rotation between the two, which stays defined past
+		// a quarter turn); every other control, and a corner at full softness where the two tangents are one, takes the curve's own frame.
+		Mat4 controlFrame(const Setup& setup, const Base& base, int j, double angle)
+		{
+			const double u = setup.knotU[j];
+			if (setup.fkAnchors && base.spline.split)
+			{
+				for (int k = 1; k + 1 < setup.fkCount; ++k)
+				{
+					if (std::fabs(setup.fkKnotU[k] - u) >= kKnotTolerance)
+					{
+						continue;
+					}
+					Vec3 arriving;
+					Vec3 normal;
+					Vec3 leaving;
+					Vec3 leavingNormal;
+					splitFrameAt(base.spline, base.table, k - 1, 1.0, arriving, normal);
+					splitFrameAt(base.spline, base.table, k, 0.0, leaving, leavingNormal);
+					const Vec3 tangent = normalized(add(arriving, leaving), arriving);
+					const Vec3 carried = rotateByArc(normal, arriving, tangent);
+					normal = normalized(sub(carried, scale(tangent, dot(carried, tangent))), anyPerpendicular(tangent));
+					const Vec3 binormal = cross(tangent, normal);
+					const double c = std::cos(angle);
+					const double s = std::sin(angle);
+					Vec3 position;
+					Vec3 slope;
+					evalSpline(base.spline, u, position, slope);
+					return makeFrame(tangent, add(scale(normal, c), scale(binormal, s)), sub(scale(binormal, c), scale(normal, s)), position);
+				}
+			}
+			return frameMatrix(base.spline, base.table, u, angle);
+		}
+
 		// Step two: the interior controls on the base curve at their parameters, turned by the end twists' ramp.
 		void evaluateInteriorControls(const Setup& setup, const Input& input, const EndTwists& twists, Output& output, const Base& base)
 		{
@@ -594,7 +630,7 @@ namespace RibbonMath
 				{
 					angle += setup.fkRollShare[j] * fkRollAt(setup, base.fkRollOut, base.fkRollIn, setup.knotU[j], false);
 				}
-				output.controlOPM[j] = multiply(setup.ikOffset[j], frameMatrix(base.spline, base.table, setup.knotU[j], angle));
+				output.controlOPM[j] = multiply(setup.ikOffset[j], controlFrame(setup, base, j, angle));
 				output.controlWorld[j] = multiply(input.local[j], output.controlOPM[j]);
 			}
 		}
@@ -759,19 +795,56 @@ namespace RibbonMath
 
 		// The bind joint's frame at u. `extra` moves it on along the tangent there: a stretch below 1 keeps joints the curve is too short
 		// to hold running on past its end, as an ik spline does, and the cubic would curve away if it were asked for a parameter beyond 1.
-		Mat4 bindFrame(const Detail& detail, double u, double extra = 0.0)
+		//
+		// `side` is for the two bind joints standing at a corner (an anchored Ribbon's elbow): -1 for the one on the bone the curve arrives
+		// along, +1 for the one on the bone it leaves along, `cornerU` the corner's parameter. Each takes its own side's tangent and twist,
+		// so with the corner sharp they keep their two bones' orientations, and with it smooth both read the one tangent. A stretch below 1
+		// moves them along the curve, and each then stays on its own side of the corner. 0 is every other joint.
+		Mat4 bindFrame(const Detail& detail, double u, double extra = 0.0, int side = 0, double cornerU = 0.0)
 		{
 			const double uA = u - kTangentStep;
 			const double uB = u + kTangentStep;
 			const Vec3 p = detail.displaced(u);
 
+			const Setup& setup = *detail.pSetup;
+			int corner = 0;
+			for (int k = 1; k < setup.controlCount; ++k)
+			{
+				corner = std::fabs(setup.knotU[k] - cornerU) < std::fabs(setup.knotU[corner] - cornerU) ? k : corner;
+			}
+			// A pair at an end has no curve on one side, so it reads the curve like any joint.
+			const int segment = side < 0 ? corner - 1 : corner;
+			const bool atCorner = side != 0 && segment >= 0 && segment + 1 < setup.controlCount && corner > 0 && corner + 1 < setup.controlCount;
+
 			Vec3 curveTangent;
 			Vec3 normal;
-			frameAt(detail.spline, detail.table, u, curveTangent, normal);
-			const Vec3 tangent = normalized(sub(detail.displaced(uB), detail.displaced(uA)), curveTangent);
+			Vec3 tangent;
+			double angle;
+			if (atCorner)
+			{
+				const double lo = setup.knotU[segment];
+				const double hi = setup.knotU[segment + 1];
+				const double uSide = side < 0 ? std::min(u, setup.knotU[corner]) : std::max(u, setup.knotU[corner]);
+				splitFrameAt(detail.spline, detail.table, segment, clamp01((uSide - lo) / (hi - lo)), curveTangent, normal);
+				// The sine's slope along the curve still turns the joint, as it turns a joint that is not at a corner.
+				Vec3 posA;
+				Vec3 posB;
+				Vec3 dA;
+				Vec3 dB;
+				evalSpline(detail.spline, uA, posA, dA);
+				evalSpline(detail.spline, uB, posB, dB);
+				const Vec3 sineSlope = sub(sub(detail.displaced(uB), detail.displaced(uA)), sub(posB, posA));
+				tangent = normalized(add(scale(curveTangent, length(sub(posB, posA))), sineSlope), curveTangent);
+				angle = side > 0 && u <= setup.knotU[corner] ? detail.twistOut[corner] : detail.twistAt(uSide);
+			}
+			else
+			{
+				frameAt(detail.spline, detail.table, u, curveTangent, normal);
+				tangent = normalized(sub(detail.displaced(uB), detail.displaced(uA)), curveTangent);
+				angle = detail.twistAt(u);
+			}
 			normal = normalized(sub(normal, scale(tangent, dot(normal, tangent))), anyPerpendicular(tangent));
 			const Vec3 binormal = cross(tangent, normal);
-			const double angle = detail.twistAt(u);
 			const double c = std::cos(angle);
 			const double s = std::sin(angle);
 			const Vec3 y = add(scale(normal, c), scale(binormal, s));
@@ -780,6 +853,21 @@ namespace RibbonMath
 			const Vec3 axes = detail.scaleAt(u);
 			const double crossScale = detail.crossScaleAt(u);
 			return makeFrame(scale(tangent, axes.x), scale(y, axes.y * crossScale), scale(z, axes.z * crossScale), extra > 0.0 ? add(p, scale(tangent, extra)) : p);
+		}
+
+		// Which side of a corner bind joint i is on: -1 or +1 for the two joints of a pair, 0 for any other. The build gives a pair one
+		// shared parameter (nothing else does, since two joints never sit on one place without being a pair), so the node stores nothing for it.
+		int bindSide(const Setup& setup, int i)
+		{
+			if (!setup.fkAnchors)
+			{
+				return 0;
+			}
+			if (i + 1 < setup.bindCount && setup.bindU[i + 1] == setup.bindU[i])
+			{
+				return -1;
+			}
+			return i > 0 && setup.bindU[i - 1] == setup.bindU[i] ? 1 : 0;
 		}
 
 		// Everything but the bind joints: the end and interior controls and the detail curve. Setup uses it to read the rest curve.
@@ -1061,6 +1149,31 @@ namespace RibbonMath
 				}
 			}
 
+			// Two bind joints standing in one place at a corner are a pair (an anchored Ribbon with a hard elbow and a joint for each bone).
+			// They get one parameter, the corner's exactly, which is how bindSide finds them again.
+			if (fkAnchors)
+			{
+				const double pairTolerance = ControlPlacement::BindTolerance * total;
+				for (int i = 1; i + 2 < bindCount; ++i)
+				{
+					if (length(sub(origin(bindRest[i + 1]), origin(bindRest[i]))) >= pairTolerance)
+					{
+						continue;
+					}
+					int corner = -1;
+					for (int j = 1; j + 1 < controlCount; ++j)
+					{
+						if (setup.corner[j] && (corner < 0 || std::fabs(setup.knotU[j] - setup.bindU[i]) < std::fabs(setup.knotU[corner] - setup.bindU[i])))
+						{
+							corner = j;
+						}
+					}
+					setup.bindU[i] = corner < 0 ? setup.bindU[i] : setup.knotU[corner];
+					setup.bindU[i + 1] = setup.bindU[i];
+					++i;
+				}
+			}
+
 			setup.chainSign = chainSignOf(controlRest, controlCount);
 
 			setup.restTangent = forwardAxis(controlRest[0], setup, { 1.0, 0.0, 0.0 });
@@ -1092,7 +1205,7 @@ namespace RibbonMath
 			}
 			for (int j = fkCount > 0 ? 0 : 1; j < (fkCount > 0 ? controlCount : controlCount - 1); ++j)
 			{
-				setup.ikOffset[j] = multiply(controlRest[j], inverseRigid(frameMatrix(base.spline, base.table, setup.knotU[j], 0.0)));
+				setup.ikOffset[j] = multiply(controlRest[j], inverseRigid(j > 0 && j + 1 < controlCount ? controlFrame(setup, base, j, 0.0) : frameMatrix(base.spline, base.table, setup.knotU[j], 0.0)));
 			}
 
 			Output output;
@@ -1102,7 +1215,7 @@ namespace RibbonMath
 			buildArcTable(detail.spline, arc);
 			for (int i = 0; i < bindCount; ++i)
 			{
-				setup.bindOffset[i] = multiply(bindRest[i], inverseRigid(bindFrame(detail, setup.bindU[i])));
+				setup.bindOffset[i] = multiply(bindRest[i], inverseRigid(bindFrame(detail, setup.bindU[i], 0.0, bindSide(setup, i), setup.bindU[i])));
 				setup.bindRestArc[i] = arcAt(arc, setup.bindU[i]);
 			}
 
@@ -1212,7 +1325,7 @@ namespace RibbonMath
 		{
 			for (int i = 0; i < setup.bindCount; ++i)
 			{
-				output.bindOPM[i] = multiply(setup.bindOffset[i], bindFrame(detail, setup.bindU[i]));
+				output.bindOPM[i] = multiply(setup.bindOffset[i], bindFrame(detail, setup.bindU[i], 0.0, bindSide(setup, i), setup.bindU[i]));
 			}
 			return;
 		}
@@ -1227,7 +1340,7 @@ namespace RibbonMath
 			double u;
 			double extra;
 			stretchedPlacement(arc, setup, stretch, i, u, extra);
-			output.bindOPM[i] = multiply(setup.bindOffset[i], bindFrame(detail, u, extra));
+			output.bindOPM[i] = multiply(setup.bindOffset[i], bindFrame(detail, u, extra, bindSide(setup, i), setup.bindU[i]));
 		}
 		if (setup.bindCount > 0)
 		{

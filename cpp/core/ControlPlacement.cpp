@@ -162,7 +162,7 @@ namespace ControlPlacement
 		}
 	}
 
-	ChainCheck checkChain(const std::vector<Mat4>& joints, double lastJointLimitDegrees)
+	ChainCheck checkChain(const std::vector<Mat4>& joints, double lastJointLimitDegrees, double pairTolerance)
 	{
 		ChainCheck check;
 		const int count = static_cast<int>(joints.size());
@@ -173,11 +173,28 @@ namespace ControlPlacement
 		}
 
 		std::vector<double> cosines(count);
+		bool hasPair = false;
+		int pairFirst = -1;
 		for (int i = 0; i < count; ++i)
 		{
 			const int a = std::min(i, count - 2);
-			const Vec3 chord = sub(origin(joints[a + 1]), origin(joints[a]));
-			if (length(chord) < kMinChord)
+			Vec3 chord = sub(origin(joints[a + 1]), origin(joints[a]));
+			if (length(chord) < std::max(kMinChord, pairTolerance))
+			{
+				// Two joints in one place are one pair, never the first or last joint and never a second pair or a third joint. The
+				// pair's first joint has no line forward, so its own side is the one it arrives along.
+				const bool isPair = pairTolerance > 0.0 && !hasPair && a == i && i > 0 && i + 1 < count - 1;
+				if (!isPair)
+				{
+					check.problem = ChainProblem::JointsOnTopOfEachOther;
+					check.jointIndex = a + 1;
+					return check;
+				}
+				hasPair = true;
+				pairFirst = i;
+				chord = sub(origin(joints[i]), origin(joints[i - 1]));
+			}
+			if (length(chord) < std::max(kMinChord, pairTolerance))
 			{
 				check.problem = ChainProblem::JointsOnTopOfEachOther;
 				check.jointIndex = a + 1;
@@ -196,6 +213,23 @@ namespace ControlPlacement
 				check.jointIndex = i;
 				check.angleDegrees = std::acos(std::min(1.0, std::fabs(cosines[i]))) * 180.0 / kPi;
 				check.limitDegrees = i == count - 1 ? lastJointLimitDegrees : MaxAxisAngleDegrees;
+				return check;
+			}
+		}
+
+		if (hasPair)
+		{
+			// The first of a pair belongs to the bone before it. Listed the other way round, each joint is closer to the other's bone.
+			const Vec3 upper = normalized(sub(origin(joints[pairFirst]), origin(joints[pairFirst - 1])), { 1.0, 0.0, 0.0 });
+			const Vec3 lower = normalized(sub(origin(joints[pairFirst + 2]), origin(joints[pairFirst + 1])), { 1.0, 0.0, 0.0 });
+			const Vec3 first = normalized(row(joints[pairFirst], 0), { 1.0, 0.0, 0.0 });
+			const Vec3 second = normalized(row(joints[pairFirst + 1], 0), { 1.0, 0.0, 0.0 });
+			const double kept = std::fabs(dot(first, upper)) + std::fabs(dot(second, lower));
+			const double swapped = std::fabs(dot(first, lower)) + std::fabs(dot(second, upper));
+			if (swapped > kept + 1.0e-6)
+			{
+				check.problem = ChainProblem::PairReversed;
+				check.jointIndex = pairFirst;
 				return check;
 			}
 		}
@@ -231,6 +265,9 @@ namespace ControlPlacement
 			return "joint " + name(check.jointIndex) + " has its X axis " + std::to_string(static_cast<int>(std::lround(check.angleDegrees)))
 				+ " degrees off the chain (the last joint is measured against the line from the one before it): a joint's X axis must run along the chain, within "
 				+ std::to_string(static_cast<int>(check.limitDegrees)) + " degrees";
+		case ChainProblem::PairReversed:
+			return "joints " + name(check.jointIndex) + " and " + name(check.jointIndex + 1) + " stand in one place and are listed the wrong way round: "
+				"the first must follow the bone before it and the second the bone after it";
 		case ChainProblem::AxisDirectionDisagrees:
 			return "joint " + name(check.jointIndex) + " has its X axis running the other way along the chain from " + name(0)
 				+ ": every joint's X axis must run toward the tip, or every one must run back";

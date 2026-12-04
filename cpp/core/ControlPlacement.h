@@ -24,6 +24,8 @@ namespace ControlPlacement
 	inline constexpr double MaxLimbEndAxisAngleDegrees{ 80.0 };
 	// A limb whose mid joint is off the root-to-end line by less than this share of the limb's length counts as straight.
 	inline constexpr double StraightLimbTolerance{ 0.001 };
+	// How close (as a share of a limb's length) a bind joint must be to the mid anchor, or to its pair, to count as standing on it.
+	inline constexpr double BindTolerance{ 0.001 };
 	// The settings control's default offset from the end joint along world X, as a share of the limb's length.
 	inline constexpr double DefaultSettingsRise{ 0.25 };
 
@@ -33,7 +35,8 @@ namespace ControlPlacement
 		TooFewJoints,            // fewer than two joints
 		JointsOnTopOfEachOther,  // two neighbouring joints share a position: the chain has no direction there
 		AxisAcrossChain,         // a joint's X axis is more than MaxAxisAngleDegrees off the chain's line
-		AxisDirectionDisagrees   // a joint's X axis runs the other way along the chain from the first joint's
+		AxisDirectionDisagrees,  // a joint's X axis runs the other way along the chain from the first joint's
+		PairReversed             // a pair standing in one place is listed the wrong way round (jointIndex is the first of the two)
 	};
 
 	struct ChainCheck
@@ -48,7 +51,11 @@ namespace ControlPlacement
 	// Checks that every joint's X axis runs along the chain: within MaxAxisAngleDegrees of the line to the next joint (the last
 	// joint uses the line from the one before it), and all of them the same way along it. A chain that runs back is fine, as in a
 	// mirrored limb whose joints keep the other side's axes. `lastJointLimitDegrees` replaces MaxAxisAngleDegrees for the last joint.
-	ChainCheck checkChain(const std::vector<Mat4>& joints, double lastJointLimitDegrees = MaxAxisAngleDegrees);
+	// With `pairTolerance` above 0, two neighbouring joints closer than it are a pair standing at one place (an anchored Ribbon's two bind
+	// joints at the elbow): allowed once, never first or last, and each is measured on its own side, the first against the line from the
+	// joint before it and the second against the line to the joint after it. A second pair, or three joints in one place, is still
+	// JointsOnTopOfEachOther.
+	ChainCheck checkChain(const std::vector<Mat4>& joints, double lastJointLimitDegrees = MaxAxisAngleDegrees, double pairTolerance = 0.0);
 
 	// The error text for a problem, naming the joint by its entry in `jointNames` (one per joint, in order). Empty for None.
 	std::string describeChainProblem(const ChainCheck& check, const std::vector<std::string>& jointNames);

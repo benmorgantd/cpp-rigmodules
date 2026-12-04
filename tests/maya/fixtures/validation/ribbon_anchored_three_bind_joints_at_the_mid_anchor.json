@@ -1,5 +1,5 @@
 {
-  "description": "Two bind joints stacked at the elbow have no direction between them, so the bind joints' chain is rejected",
+  "description": "Two bind joints at the elbow are a pair, but a third stacked on them has no direction between it and the one before, so the chain is rejected",
   "base": "ribbon_anchored_arm",
   "skeleton": "limb_arm_stacked",
   "edits": [
@@ -29,6 +29,10 @@
         [
           "Left",
           "bind5b"
+        ],
+        [
+          "Left",
+          "bind5c"
         ],
         [
           "Left",
