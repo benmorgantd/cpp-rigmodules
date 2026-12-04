@@ -1,0 +1,102 @@
+#include "GuideDraw.h"
+
+#include <cstddef>
+
+namespace
+{
+	using GuideDraw::Mat4;
+	using GuideDraw::Primitives;
+	using GuideDraw::Vec3;
+
+	const Vec3 kPoleColor{ 0.87, 0.87, 0.87 };
+	const Vec3 kRollColor{ 0.95, 0.79, 0.30 };
+	const Vec3 kWarningColor{ 1.0, 0.32, 0.32 };
+
+	// The arrow's head: two short strokes back from the tip, spread about the arrow's direction.
+	void addArrow(Primitives& out, const Vec3& from, const Vec3& direction, double length, const Vec3& color)
+	{
+		const Vec3 tip = VectorMath::add(from, VectorMath::scale(direction, length));
+		const Vec3 side = VectorMath::scale(VectorMath::normalized(VectorMath::anyPerpendicular(direction), { 0.0, 1.0, 0.0 }), length * 0.15);
+		const Vec3 back = VectorMath::sub(tip, VectorMath::scale(direction, length * 0.25));
+		const Vec3 ends[6]{ from, tip, tip, VectorMath::add(back, side), tip, VectorMath::sub(back, side) };
+		for (const Vec3& end : ends)
+		{
+			out.lineEnds.push_back(end);
+		}
+		for (int stroke = 0; stroke < 3; ++stroke)
+		{
+			out.lineColors.push_back(color);
+		}
+	}
+}
+
+GuideDraw::Primitives GuideDraw::build(const Guide& guide, const std::vector<Mat4>& pinWorlds, const GuideSolve::SolvedGuide& solved, bool hasWarnings)
+{
+	Primitives out;
+	if (solved.marker)
+	{
+		out.frames.push_back(solved.marker->world);
+		out.frameParents.push_back(-1);
+		out.frameAxesOnly.push_back(1);
+	}
+	for (const GuideSolve::SolvedJoint& joint : solved.joints)
+	{
+		out.frames.push_back(joint.world);
+		out.frameParents.push_back(joint.parent.guide == 0 ? joint.parent.joint : -1);
+		out.frameAxesOnly.push_back(0);
+	}
+
+	const std::size_t jointCount = solved.joints.size();
+	if (guide.kind == GuideKind::Limb && jointCount >= 3)
+	{
+		// The plane runs through start, end and pole, with Z the bend axis. The pole's pin is not on it, so it is projected.
+		const Vec3 start = VectorMath::origin(solved.joints.front().world);
+		const Vec3 normal = VectorMath::normalized(VectorMath::row(solved.joints.front().world, 2), { 0.0, 0.0, 1.0 });
+		for (std::size_t p = 0; p < guide.pins.size() && p < pinWorlds.size(); ++p)
+		{
+			if (guide.pins[p].name != GuidePinName::Pole)
+			{
+				continue;
+			}
+			const Vec3 pole = VectorMath::origin(pinWorlds[p]);
+			const Vec3 projected = VectorMath::sub(pole, VectorMath::scale(normal, VectorMath::dot(VectorMath::sub(pole, start), normal)));
+			out.planePoints = { start, projected, VectorMath::origin(solved.joints.back().world) };
+			out.planeSizes = { 3 };
+			out.lineEnds.push_back(VectorMath::origin(solved.joints[1].world));
+			out.lineEnds.push_back(pole);
+			out.lineColors.push_back(kPoleColor);
+		}
+	}
+	else if (guide.kind == GuideKind::Chain && guide.isPlanar && jointCount >= 3)
+	{
+		for (const GuideSolve::SolvedJoint& joint : solved.joints)
+		{
+			out.planePoints.push_back(VectorMath::origin(joint.world));
+		}
+		out.planeSizes = { static_cast<int>(jointCount) };
+	}
+
+	if (guide.kind == GuideKind::Chain && jointCount > 0)
+	{
+		// The shared roll pin's -Y, so the up side of the chain shows. Short: half the first segment.
+		for (std::size_t p = 0; p < guide.pins.size() && p < pinWorlds.size(); ++p)
+		{
+			if (guide.pins[p].name != GuidePinName::Roll)
+			{
+				continue;
+			}
+			const Vec3 start = VectorMath::origin(solved.joints.front().world);
+			const double segment = jointCount > 1 ? VectorMath::length(VectorMath::sub(VectorMath::origin(solved.joints[1].world), start))
+												   : VectorMath::length(VectorMath::row(pinWorlds[0], 0));
+			const Vec3 down = VectorMath::normalized(VectorMath::scale(VectorMath::row(pinWorlds[p], 1), -1.0), { 0.0, -1.0, 0.0 });
+			addArrow(out, start, down, segment * 0.5, kRollColor);
+		}
+	}
+
+	if (hasWarnings && !pinWorlds.empty())
+	{
+		out.ringPoints.push_back(VectorMath::origin(pinWorlds[0]));
+		out.ringColors.push_back(kWarningColor);
+	}
+	return out;
+}

@@ -285,6 +285,27 @@ namespace GuideNodeAttr
 	inline constexpr const char* AnchorMatrix{ "anchorMatrix" };  // each joint's place scaled by the guide's scale, relative to the first pin
 	inline constexpr const char* GuideScale{ "guideScale" };
 	inline constexpr const char* Warnings{ "warnings" };          // the solve's warnings, one per line
+	// What the guide draws, for a rigDraw node (DrawNodeAttr): the output of core/GuideDraw, one plug per primitive list
+	inline constexpr const char* FrameParent{ "frameParent" };
+	inline constexpr const char* FrameAxesOnly{ "frameAxesOnly" };
+	inline constexpr const char* LineEnds{ "lineEnds" };
+	inline constexpr const char* LineColors{ "lineColors" };
+	inline constexpr const char* PlanePoints{ "planePoints" };
+	inline constexpr const char* PlaneSizes{ "planeSizes" };
+	inline constexpr const char* RingPoints{ "ringPoints" };
+	inline constexpr const char* RingColors{ "ringColors" };
+}
+
+// The rigDraw node: a locator that draws what its plugs hold, in world space. It knows nothing of guides: a guide's solver
+// feeds it, and a rig can feed it for debug drawing. The plugs of the primitives are named as GuideNodeAttr names them, so a
+// connection is name to name.
+namespace DrawNodeAttr
+{
+	inline constexpr const char* FrameMatrix{ "frameMatrix" };
+	inline constexpr const char* ShowAxes{ "showAxes" };
+	inline constexpr const char* ShowFills{ "showFills" };
+	inline constexpr const char* Opacity{ "opacity" };
+	inline constexpr const char* Size{ "size" };   // an axis's length: spheres, bone width and rings are fractions of it
 }
 
 // A transform's rotateOrder, in Maya's enum order. Skeleton files store the names.

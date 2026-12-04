@@ -1,5 +1,6 @@
-"""Skeleton guides (design/skeleton-guides.md, phases 2a and 2b): createRigGuide, the rigGuide node and its anchors,
-saveRigGuides, loadRigGuides, getRigGuides, getRigJointPlanarity, createRigSkeletonFromGuides and createRigMarkersFromGuides.
+"""Skeleton guides (design/skeleton-guides.md, phases 2a to 2c): createRigGuide, the rigGuide node and its anchors,
+saveRigGuides, loadRigGuides, getRigGuides, getRigJointPlanarity, createRigSkeletonFromGuides, createRigMarkersFromGuides
+and the rigDraw node each guide gets.
 
 The solve itself is held by the core tests (tests/core/GuideSolveTests.cpp). These tests check that the scene feeds it right:
 the default layouts, that moving a pin moves the joint, that the guides hang under anchors, and that a file round trips.
@@ -462,6 +463,63 @@ class MarkersFromGuides(GuideTestCase):
         self.make()
         cmds.undo()
         self.assertNotExists("skel:heel_00_L_MRK")
+
+
+class GuideDrawing(GuideTestCase):
+    """Each guide gets a rigDraw node fed by its solver (phase 2c). What core/GuideDraw makes is held by
+    tests/core/GuideDrawTests.cpp, and nothing here can check the pixels: the draw override runs only in a viewport, so the
+    drawing itself is checked in a GUI Maya. These tests check that the node exists, is wired, and carries the solver's lists."""
+
+    def draw(self, guide):
+        return guide + "_drawShape"
+
+    def test_a_guide_has_a_draw_node_under_the_set_root(self):
+        first = self.chain()
+        self.assertEqual(cmds.nodeType(self.draw(first)), "rigDraw")
+        self.assertEqual(cmds.listRelatives(self.draw(first), parent=True), [first + "_draw"])
+        self.assertEqual(cmds.listRelatives(first + "_draw", parent=True), ["guides_00_M_GDE"])
+
+    def test_the_draw_node_takes_a_frame_per_joint_from_the_solver(self):
+        first = self.chain(count=3)
+        self.assertEqual(cmds.getAttr(self.draw(first) + ".frameMatrix", size=True), 3)
+        for joint in range(3):
+            self.assertClose(cmds.getAttr("%s.frameMatrix[%d]" % (self.draw(first), joint)), self.joint_world(first, joint))
+
+    def test_moving_a_pin_moves_the_frames_the_draw_node_holds(self):
+        first = self.chain(count=3)
+        cmds.setAttr(first + "_pin1.translateY", 3.0)
+        for joint in range(3):
+            self.assertClose(cmds.getAttr("%s.frameMatrix[%d]" % (self.draw(first), joint)), self.joint_world(first, joint))
+
+    def test_each_joint_of_a_chain_hangs_from_the_one_before(self):
+        first = self.chain(count=4)
+        self.assertEqual(cmds.getAttr(self.draw(first) + ".frameParent"), [-1, 0, 1, 2])
+        self.assertEqual(cmds.getAttr(self.draw(first) + ".frameAxesOnly"), [0, 0, 0, 0])
+
+    def test_a_limb_draws_its_plane(self):
+        first = self.leg()
+        self.assertEqual(cmds.getAttr(self.draw(first) + ".planeSizes"), [3])
+        self.assertEqual(cmds.getAttr(self.draw(first) + ".frameParent"), [-1, 0, 1])
+
+    def test_a_marker_is_one_axes_only_frame(self):
+        self.leg()
+        marker = cmds.createRigGuide(kind="marker", name="heel", side="Left", parent="leg_00_L_GDE.2")
+        self.assertEqual(cmds.getAttr(self.draw(marker) + ".frameAxesOnly"), [1])
+        self.assertEqual(cmds.getAttr(self.draw(marker) + ".frameParent"), [-1])
+
+    def test_a_guide_with_a_warning_rings_its_first_pin(self):
+        first = self.chain(name="spine", side="Center", count=3)
+        self.assertFalse(cmds.getAttr(self.draw(first) + ".ringPoints"))
+        # A Center chain runs up Y, so its pins' local axes are turned: move the pin in the world, off the X = 0 plane.
+        cmds.xform(first + "_pin1", worldSpace=True, translation=(2.0, 5.0, 0.0))
+        self.assertTrue(cmds.getAttr(self.draw(first) + ".ringPoints"))
+
+    def test_the_display_settings_start_at_their_defaults(self):
+        draw = self.draw(self.chain())
+        self.assertTrue(cmds.getAttr(draw + ".showAxes"))
+        self.assertTrue(cmds.getAttr(draw + ".showFills"))
+        self.assertAlmostEqual(cmds.getAttr(draw + ".opacity"), 0.6, delta=TOLERANCE)
+        self.assertAlmostEqual(cmds.getAttr(draw + ".size"), 1.2, delta=TOLERANCE)
 
 
 class JointPlanarity(GuideTestCase):

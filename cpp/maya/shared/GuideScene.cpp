@@ -3,6 +3,7 @@
 #include "core/ControlShapes.h"
 #include "core/RigTemplateValidation.h"
 #include "maya/nodes/RigControlNode.h"
+#include "maya/nodes/RigDrawNode.h"
 #include "maya/nodes/RigGuideNode.h"
 #include "maya/shared/Utilities.h"
 
@@ -10,6 +11,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <maya/MFnDagNode.h>
@@ -25,6 +27,10 @@
 namespace
 {
 	constexpr const char* kSideNames[3]{ SideNames::Center, SideNames::Left, SideNames::Right };
+
+	// A guide's drawing is sized from the pins' display size: its axes are this fraction of it, so joint axes read smaller than
+	// the pins they hang from.
+	constexpr double kDrawSizeFraction{ 0.6 };
 
 	// The side's value in the node's guideSide enum, which follows kSideNames.
 	short sideIndex(const std::string& side)
@@ -109,6 +115,11 @@ std::string GuideScene::anchorNodeName(const std::string& guideName, int joint)
 std::string GuideScene::solverNodeName(const std::string& guideName)
 {
 	return guideName + "_solver";
+}
+
+std::string GuideScene::drawNodeName(const std::string& guideName)
+{
+	return guideName + "_draw";
 }
 
 MStatus GuideScene::findGuideNodes(MObjectArray& oOutNodes)
@@ -229,7 +240,7 @@ MStatus GuideScene::createGuides(
 	validateGuides(set, report, !oUnder.isNull());
 	for (const Guide& guide : set.guides)
 	{
-		std::vector<std::string> names{ solverNodeName(guide.name) };
+		std::vector<std::string> names{ solverNodeName(guide.name), drawNodeName(guide.name), drawNodeName(guide.name) + "Shape" };
 		for (std::size_t p = 0; p < guide.pins.size(); ++p)
 		{
 			names.push_back(pinNodeName(guide, p));
@@ -283,6 +294,8 @@ MStatus GuideScene::createGuides(
 		std::vector<MObject> pins;
 		std::vector<MObject> anchors;
 		MObject oSolver;
+		MObject oDrawTransform;
+		MObject oDraw;   // the rigDraw shape under it
 	};
 	std::vector<Created> created(set.guides.size());
 	for (const std::size_t i : order)
@@ -310,6 +323,15 @@ MStatus GuideScene::createGuides(
 		nodes.oSolver = dagMod.MDGModifier::createNode(RigGuideNode::id, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(nodes.oSolver, solverNodeName(guide.name).c_str()));
+
+		// The guide's drawing hangs under the set root, so deleting the set deletes it. Its plugs are world space, so where it
+		// hangs does not move what it draws.
+		nodes.oDrawTransform = dagMod.createNode("transform", oRoot, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(nodes.oDrawTransform, drawNodeName(guide.name).c_str()));
+		nodes.oDraw = dagMod.createNode(RigDrawNode::id, nodes.oDrawTransform, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(nodes.oDraw, (drawNodeName(guide.name) + "Shape").c_str()));
 
 		MObject oParent = oUnder.isNull() ? oRoot : oUnder;
 		if (guide.parent)
@@ -420,6 +442,32 @@ MStatus GuideScene::createGuides(
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pAnchorMatrix, MFnDependencyNode(nodes.anchors[j]).findPlug("offsetParentMatrix", false)));
 			CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueLockAndHideTransform(nodes.anchors[j], dagMod));
 		}
+
+		// The drawing: a frame per joint (a marker's one frame is element 0 of jointMatrix too), and the solver's lists.
+		const MObject& oDraw = nodes.oDraw;
+		const unsigned int frameCount = guide.kind == GuideKind::Marker ? 1u : static_cast<unsigned int>(guideJointCount(guide));
+		for (unsigned int f = 0; f < frameCount; ++f)
+		{
+			const MPlug pJointMatrix = MPlug(oSolver, RigGuideNode::aJointMatrix).elementByLogicalIndex(f);
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pJointMatrix, MPlug(oDraw, RigDrawNode::aFrameMatrix).elementByLogicalIndex(f)));
+		}
+		const std::pair<const MObject*, const MObject*> lists[]
+		{
+			{ &RigGuideNode::aFrameParent, &RigDrawNode::aFrameParent },
+			{ &RigGuideNode::aFrameAxesOnly, &RigDrawNode::aFrameAxesOnly },
+			{ &RigGuideNode::aLineEnds, &RigDrawNode::aLineEnds },
+			{ &RigGuideNode::aLineColors, &RigDrawNode::aLineColors },
+			{ &RigGuideNode::aPlanePoints, &RigDrawNode::aPlanePoints },
+			{ &RigGuideNode::aPlaneSizes, &RigDrawNode::aPlaneSizes },
+			{ &RigGuideNode::aRingPoints, &RigDrawNode::aRingPoints },
+			{ &RigGuideNode::aRingColors, &RigDrawNode::aRingColors }
+		};
+		for (const auto& [oFrom, oTo] : lists)
+		{
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(MPlug(oSolver, *oFrom), MPlug(oDraw, *oTo)));
+		}
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(MPlug(oDraw, RigDrawNode::aSize), displaySize * kDrawSizeFraction));
+		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueLockAndHideTransform(nodes.oDrawTransform, dagMod));
 	}
 	status = dagMod.doIt();
 	CHECK_MSTATUS_AND_RETURN_IT(status);

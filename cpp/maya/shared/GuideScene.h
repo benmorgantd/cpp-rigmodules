@@ -20,6 +20,7 @@ struct ValidationReport;
 //   <name>_<pin>        another pin, named by its key in the guide file (pin1, roll, pole)
 //   <name>_anchor<j>    joint j's anchor, a transform driven by the solver. Another guide's first pin is parented under it
 //   <name>_solver       the rigGuide node
+//   <name>_draw         a transform under the set root with the guide's rigDraw shape, <name>_drawShape, fed by the solver
 // The first pin hangs under an anchor of another guide, or under the set root, and the DAG says which: the file's "parent" is
 // read from it.
 class GuideScene
@@ -33,6 +34,8 @@ public:
 	static std::string pinNodeName(const Guide& guide, std::size_t pinIndex);
 	static std::string anchorNodeName(const std::string& guideName, int joint);
 	static std::string solverNodeName(const std::string& guideName);
+	// The transform of the guide's rigDraw node. The shape under it is this name and "Shape".
+	static std::string drawNodeName(const std::string& guideName);
 
 	// Every rigGuide node of the scene.
 	static MStatus findGuideNodes(MObjectArray& oOutNodes);

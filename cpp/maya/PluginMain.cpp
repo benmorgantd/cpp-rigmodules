@@ -11,6 +11,7 @@
 #include "core/ControlShapes.h"
 #include "maya/CommandRegistry.h"
 #include "maya/ModuleRegistry.h"
+#include "maya/nodes/RigDrawNode.h"
 #include "maya/nodes/RigGuideNode.h"
 #include "maya/shared/Utilities.h"
 
@@ -67,6 +68,24 @@ MStatus initializePlugin(MObject obj)
 	status = plugin.registerNode("rigGuide", RigGuideNode::id, RigGuideNode::creator, RigGuideNode::initialize);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
+	// The locator that draws guides, and any debug drawing a rig feeds it.
+	status = plugin.registerNode(
+		"rigDraw",
+		RigDrawNode::id,
+		RigDrawNode::creator,
+		RigDrawNode::initialize,
+		MPxNode::kLocatorNode,
+		&RigDrawNode::drawDbClassification
+	);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	status = MHWRender::MDrawRegistry::registerDrawOverrideCreator(
+		RigDrawNode::drawDbClassification,
+		RigDrawNode::drawRegistrantId,
+		RigDrawOverride::Creator
+	);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
 	// -- REGISTER COMMANDS --
 	for (const CommandDescriptor& descriptor : CommandRegistry::all())
 	{
@@ -112,6 +131,12 @@ MStatus uninitializePlugin(MObject obj)
 	);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
+	status = MHWRender::MDrawRegistry::deregisterDrawOverrideCreator(
+		RigDrawNode::drawDbClassification,
+		RigDrawNode::drawRegistrantId
+	);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
 	// -- Deregister Contexts --
 	const std::vector<ContextDescriptor>& contexts = CommandRegistry::contexts();
 	for (auto it = contexts.rbegin(); it != contexts.rend(); ++it)
@@ -127,6 +152,9 @@ MStatus uninitializePlugin(MObject obj)
 	}
 
 	// 3. Deregister node types (reverse order)
+	status = plugin.deregisterNode(RigDrawNode::id);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
 	status = plugin.deregisterNode(RigGuideNode::id);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 

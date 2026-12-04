@@ -1,5 +1,6 @@
 #include "maya/nodes/RigGuideNode.h"
 #include "core/Constants.h"
+#include "core/GuideDraw.h"
 #include "core/GuideFile.h"
 #include "core/GuideSolve.h"
 #include "core/RigTemplateValidation.h"
@@ -39,10 +40,27 @@ MObject RigGuideNode::aLocalMatrix;
 MObject RigGuideNode::aAnchorMatrix;
 MObject RigGuideNode::aGuideScale;
 MObject RigGuideNode::aWarnings;
+MObject RigGuideNode::aFrameParent;
+MObject RigGuideNode::aFrameAxesOnly;
+MObject RigGuideNode::aLineEnds;
+MObject RigGuideNode::aLineColors;
+MObject RigGuideNode::aPlanePoints;
+MObject RigGuideNode::aPlaneSizes;
+MObject RigGuideNode::aRingPoints;
+MObject RigGuideNode::aRingColors;
 
 namespace
 {
 	constexpr const char* kSideNames[3]{ SideNames::Center, SideNames::Left, SideNames::Right };
+
+	// Every attribute compute() writes: each is affected by every input.
+	std::vector<const MObject*> outputAttributes()
+	{
+		return { &RigGuideNode::aJointMatrix, &RigGuideNode::aLocalMatrix, &RigGuideNode::aAnchorMatrix, &RigGuideNode::aGuideScale,
+			&RigGuideNode::aWarnings, &RigGuideNode::aFrameParent, &RigGuideNode::aFrameAxesOnly, &RigGuideNode::aLineEnds,
+			&RigGuideNode::aLineColors, &RigGuideNode::aPlanePoints, &RigGuideNode::aPlaneSizes, &RigGuideNode::aRingPoints,
+			&RigGuideNode::aRingColors };
+	}
 
 	// Elements that are not connected stay the identity.
 	std::vector<MMatrix> readMatrixArray(MDataBlock& data, const MObject& oAttr, std::size_t count)
@@ -201,12 +219,28 @@ MStatus RigGuideNode::initialize()
 	tAttr.setStorable(false);
 	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aWarnings));
 
+	const auto addDrawOutput = [&](MObject& oAttr, const char* name, MFnData::Type type)
+	{
+		oAttr = tAttr.create(name, name, type, MObject::kNullObj, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		tAttr.setWritable(false);
+		tAttr.setStorable(false);
+		return addAttribute(oAttr);
+	};
+	CHECK_MSTATUS_AND_RETURN_IT(addDrawOutput(aFrameParent, GuideNodeAttr::FrameParent, MFnData::kIntArray));
+	CHECK_MSTATUS_AND_RETURN_IT(addDrawOutput(aFrameAxesOnly, GuideNodeAttr::FrameAxesOnly, MFnData::kIntArray));
+	CHECK_MSTATUS_AND_RETURN_IT(addDrawOutput(aLineEnds, GuideNodeAttr::LineEnds, MFnData::kPointArray));
+	CHECK_MSTATUS_AND_RETURN_IT(addDrawOutput(aLineColors, GuideNodeAttr::LineColors, MFnData::kVectorArray));
+	CHECK_MSTATUS_AND_RETURN_IT(addDrawOutput(aPlanePoints, GuideNodeAttr::PlanePoints, MFnData::kPointArray));
+	CHECK_MSTATUS_AND_RETURN_IT(addDrawOutput(aPlaneSizes, GuideNodeAttr::PlaneSizes, MFnData::kIntArray));
+	CHECK_MSTATUS_AND_RETURN_IT(addDrawOutput(aRingPoints, GuideNodeAttr::RingPoints, MFnData::kPointArray));
+	CHECK_MSTATUS_AND_RETURN_IT(addDrawOutput(aRingColors, GuideNodeAttr::RingColors, MFnData::kVectorArray));
+
 	// AFFECTS RELATIONSHIPS
 	const MObject* inputs[]{ &aGuideName, &aKind, &aSide, &aJointCount, &aPlanar, &aEndOrient, &aFootJoints, &aJointHasChild, &aPinMatrix, &aParentMatrix };
-	const MObject* outputs[]{ &aJointMatrix, &aLocalMatrix, &aAnchorMatrix, &aGuideScale, &aWarnings };
 	for (const MObject* oInput : inputs)
 	{
-		for (const MObject* oOutput : outputs)
+		for (const MObject* oOutput : outputAttributes())
 		{
 			CHECK_MSTATUS_AND_RETURN_IT(attributeAffects(*oInput, *oOutput));
 		}
@@ -217,7 +251,12 @@ MStatus RigGuideNode::initialize()
 MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 {
 	const MObject oAttr = plug.attribute();
-	if (oAttr != aJointMatrix && oAttr != aLocalMatrix && oAttr != aAnchorMatrix && oAttr != aGuideScale && oAttr != aWarnings)
+	const std::vector<const MObject*> outputs = outputAttributes();
+	const bool isOutput = std::any_of(outputs.begin(), outputs.end(), [&](const MObject* oOutput)
+	{
+		return *oOutput == oAttr;
+	});
+	if (!isOutput)
 	{
 		return MStatus::kUnknownParameter;
 	}
@@ -305,5 +344,36 @@ MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 	data.outputValue(aWarnings).setString(warnings.c_str());
 	data.setClean(aGuideScale);
 	data.setClean(aWarnings);
+
+	const GuideDraw::Primitives draw = GuideDraw::build(guide, pins, solved, !report.warnings.empty());
+	const auto writeInts = [&](const MObject& oOutput, const std::vector<int>& values)
+	{
+		MDataHandle hOutput = data.outputValue(oOutput);
+		const MStatus writeStatus = ArrayDataUtils::setInts(hOutput, values);
+		data.setClean(oOutput);
+		return writeStatus;
+	};
+	const auto writePoints = [&](const MObject& oOutput, const std::vector<VectorMath::Vec3>& values)
+	{
+		MDataHandle hOutput = data.outputValue(oOutput);
+		const MStatus writeStatus = ArrayDataUtils::setPoints(hOutput, values);
+		data.setClean(oOutput);
+		return writeStatus;
+	};
+	const auto writeVectors = [&](const MObject& oOutput, const std::vector<VectorMath::Vec3>& values)
+	{
+		MDataHandle hOutput = data.outputValue(oOutput);
+		const MStatus writeStatus = ArrayDataUtils::setVectors(hOutput, values);
+		data.setClean(oOutput);
+		return writeStatus;
+	};
+	CHECK_MSTATUS_AND_RETURN_IT(writeInts(aFrameParent, draw.frameParents));
+	CHECK_MSTATUS_AND_RETURN_IT(writeInts(aFrameAxesOnly, std::vector<int>(draw.frameAxesOnly.begin(), draw.frameAxesOnly.end())));
+	CHECK_MSTATUS_AND_RETURN_IT(writePoints(aLineEnds, draw.lineEnds));
+	CHECK_MSTATUS_AND_RETURN_IT(writeVectors(aLineColors, draw.lineColors));
+	CHECK_MSTATUS_AND_RETURN_IT(writePoints(aPlanePoints, draw.planePoints));
+	CHECK_MSTATUS_AND_RETURN_IT(writeInts(aPlaneSizes, draw.planeSizes));
+	CHECK_MSTATUS_AND_RETURN_IT(writePoints(aRingPoints, draw.ringPoints));
+	CHECK_MSTATUS_AND_RETURN_IT(writeVectors(aRingColors, draw.ringColors));
 	return MStatus::kSuccess;
 }

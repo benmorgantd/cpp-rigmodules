@@ -10,20 +10,25 @@
 #include <maya/MDagPath.h>
 #include <maya/MDagPathArray.h>
 #include <maya/MFn.h>
+#include <maya/MIntArray.h>
 #include <maya/MMatrix.h>
 #include <maya/MObject.h>
 #include <maya/MObjectArray.h>
 #include <maya/MPoint.h>
+#include <maya/MPointArray.h>
 #include <maya/MPxTransform.h>
 #include <maya/MStatus.h>
 #include <maya/MString.h>
 #include <maya/MSyntax.h>
 #include <maya/MVector.h>
+#include <maya/MVectorArray.h>
 
 #include <array>
 #include <string>
 #include <vector>
 
+class MDataHandle;
+class MPlug;
 class MSelectionList;
 struct RigControlScope;
 struct ValidationReport;
@@ -135,6 +140,21 @@ public:
 	{
 		return MVector(mMatrix[3][0], mMatrix[3][1], mMatrix[3][2]);
 	}
+};
+
+// Typed array plugs (points, vectors, ints), which carry lists too long for a plug per element. Vec3 is the Maya-free vector of
+// core/. Colours travel as vectors (r, g, b).
+class ArrayDataUtils
+{
+public:
+	static MStatus setPoints(MDataHandle& hOutput, const std::vector<VectorMath::Vec3>& values);
+	static MStatus setVectors(MDataHandle& hOutput, const std::vector<VectorMath::Vec3>& values);
+	static MStatus setInts(MDataHandle& hOutput, const std::vector<int>& values);
+
+	// An empty array when the plug holds none.
+	static MPointArray getPoints(const MPlug& pArray);
+	static MVectorArray getVectors(const MPlug& pArray);
+	static MIntArray getInts(const MPlug& pArray);
 };
 
 class TimeUtils

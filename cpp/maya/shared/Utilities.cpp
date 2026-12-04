@@ -17,15 +17,19 @@
 #include <maya/MArgList.h>
 #include <maya/MDagModifier.h>
 #include <maya/MDagPath.h>
+#include <maya/MDataHandle.h>
 #include <maya/MDistance.h>
 #include <maya/MEulerRotation.h>
 #include <maya/MFnAttribute.h>
 #include <maya/MFnDagNode.h>
 #include <maya/MFnDependencyNode.h>
+#include <maya/MFnIntArrayData.h>
 #include <maya/MFnMatrixData.h>
 #include <maya/MFnMesh.h>
+#include <maya/MFnPointArrayData.h>
 #include <maya/MFnSingleIndexedComponent.h>
 #include <maya/MFnTransform.h>
+#include <maya/MFnVectorArrayData.h>
 #include <maya/MGlobal.h>
 #include <maya/MIntArray.h>
 #include <maya/MItDependencyGraph.h>
@@ -209,6 +213,85 @@ MMatrix MathUtils::blendMatrices(const MMatrix& a, const MMatrix& b, double t)
 // DAG Utilities
 // ---------------------------------
 // Locks and hides rotation and scale channels on a control object
+namespace
+{
+	MPointArray toPoints(const std::vector<VectorMath::Vec3>& values)
+	{
+		MPointArray result;
+		for (const VectorMath::Vec3& value : values)
+		{
+			result.append(MPoint(value.x, value.y, value.z));
+		}
+		return result;
+	}
+
+	MVectorArray toVectors(const std::vector<VectorMath::Vec3>& values)
+	{
+		MVectorArray result;
+		for (const VectorMath::Vec3& value : values)
+		{
+			result.append(MVector(value.x, value.y, value.z));
+		}
+		return result;
+	}
+}
+
+MStatus ArrayDataUtils::setPoints(MDataHandle& hOutput, const std::vector<VectorMath::Vec3>& values)
+{
+	MStatus status;
+	MFnPointArrayData fnData;
+	const MObject oData = fnData.create(toPoints(values), &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	return hOutput.set(oData);
+}
+
+MStatus ArrayDataUtils::setVectors(MDataHandle& hOutput, const std::vector<VectorMath::Vec3>& values)
+{
+	MStatus status;
+	MFnVectorArrayData fnData;
+	const MObject oData = fnData.create(toVectors(values), &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	return hOutput.set(oData);
+}
+
+MStatus ArrayDataUtils::setInts(MDataHandle& hOutput, const std::vector<int>& values)
+{
+	MStatus status;
+	MIntArray mValues;
+	for (const int value : values)
+	{
+		mValues.append(value);
+	}
+	MFnIntArrayData fnData;
+	const MObject oData = fnData.create(mValues, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	return hOutput.set(oData);
+}
+
+MPointArray ArrayDataUtils::getPoints(const MPlug& pArray)
+{
+	MStatus status;
+	const MObject oData = pArray.asMObject(&status);
+	MFnPointArrayData fnData(oData, &status);
+	return status ? fnData.array() : MPointArray();
+}
+
+MVectorArray ArrayDataUtils::getVectors(const MPlug& pArray)
+{
+	MStatus status;
+	const MObject oData = pArray.asMObject(&status);
+	MFnVectorArrayData fnData(oData, &status);
+	return status ? fnData.array() : MVectorArray();
+}
+
+MIntArray ArrayDataUtils::getInts(const MPlug& pArray)
+{
+	MStatus status;
+	const MObject oData = pArray.asMObject(&status);
+	MFnIntArrayData fnData(oData, &status);
+	return status ? fnData.array() : MIntArray();
+}
+
 double TimeUtils::getSceneFrameRate()
 {
 	return 1.0 / MTime(1.0, MTime::uiUnit()).as(MTime::kSeconds);

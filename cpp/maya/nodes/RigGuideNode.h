@@ -49,4 +49,14 @@ public:
 	static MObject aAnchorMatrix;    // matrix array
 	static MObject aGuideScale;
 	static MObject aWarnings;        // string
+
+	// What the guide draws (core/GuideDraw), for a rigDraw node. Typed arrays: points, colours as vectors, counts as ints.
+	static MObject aFrameParent;     // int array, one per joint in jointMatrix
+	static MObject aFrameAxesOnly;   // int array, nonzero: draw the axes and no sphere or bone
+	static MObject aLineEnds;
+	static MObject aLineColors;
+	static MObject aPlanePoints;
+	static MObject aPlaneSizes;
+	static MObject aRingPoints;
+	static MObject aRingColors;
 };
