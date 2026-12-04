@@ -9,6 +9,9 @@
 //     "guides": [
 //         {"name": "spine_00_M_GDE", "kind": "chain", "side": "Center", "parent": null, "mirror": false, "export": true, "skin": true,
 //          "placement": "pins", "jointCount": 4, "planar": false, "pins": {"pin0": [16 numbers], ..., "roll": [16 numbers]}},
+//         {"name": "finger_00_L_GDE", "kind": "chain", ..., "placement": "curve", "jointCount": 4, "planar": true, "shapeCount": 3,
+//          "stretch": false, "spacing": "even", "segmentLengths": [3, 2, 1.5], "pins": {"pin0": ..., "pin2": ..., "roll": ...}},
+//         (shapeCount, stretch, spacing and segmentLengths are written, and required, only with placement "curve")
 //         {"name": "leg_00_L_GDE", "kind": "limb", "side": "Left", "parent": ["spine_00_M_GDE", 0], "mirror": true, "export": true,
 //          "skin": true, "footJoints": true, "endOrient": "plane", "jointNames": ["thigh", "shin", "foot", "ball", "toeTip"],
 //          "pins": {"start": [16], "mid": [16], "end": [16], "pole": [16], "ball": [16], "toeTip": [16]}}
@@ -46,8 +49,24 @@ enum class GuideEndOrient
 	Pin,     // the end joint takes the full frame of its pin
 };
 
+// How a chain's joints are positioned.
+enum class GuidePlacement
+{
+	Pins,    // a pin per joint
+	Curve,   // shapeCount shape pins define a curve and the joints ride it
+};
+
+// Where a stretched curve chain puts its joints along the curve.
+enum class GuideSpacing
+{
+	Even,   // equal arc length apart
+	Ends,   // closer together at both ends
+};
+
 const char* guideKindName(GuideKind kind);
 const char* guideEndOrientName(GuideEndOrient endOrient);
+const char* guidePlacementName(GuidePlacement placement);
+const char* guideSpacingName(GuideSpacing spacing);
 
 // A pin's name is its key in the file. Chain pins are chainPinName(0) to chainPinName(jointCount - 1) and roll. A point and
 // a marker have chainPinName(0).
@@ -90,6 +109,12 @@ struct Guide
 	bool isSkinned = true;               // JSON key "skin"; not written for a marker
 	int jointCount = 0;                  // a chain
 	bool isPlanar = false;               // JSON key "planar", a chain
+	GuidePlacement placement{ GuidePlacement::Pins };   // a chain
+	// A curve chain's own fields, written to the file only with placement "curve":
+	int shapeCount = 2;                  // shape pins, 2 or more
+	bool isStretched = false;            // JSON key "stretch": joints spread over the whole curve, else each keeps its segment length
+	GuideSpacing spacing{ GuideSpacing::Even };   // when stretched
+	std::vector<double> segmentLengths;   // jointCount - 1 lengths, used when not stretched
 	GuideEndOrient endOrient{ GuideEndOrient::Plane };   // a limb
 	bool hasFootJoints = false;          // JSON key "footJoints", a limb
 	std::vector<std::string> jointNames;   // a limb: three names, five with the foot
@@ -105,6 +130,10 @@ struct GuideSet
 
 // How many joints a guide makes: 1 for a point, jointCount for a chain, 3 or 5 for a limb, 0 for a marker.
 int guideJointCount(const Guide& guide);
+
+// How many pins position a chain's joints (not counting the roll pin): jointCount for pins placement, shapeCount for curve.
+// A point and a marker have 1. Other kinds name their pins and return 0.
+int guideShapePinCount(const Guide& guide);
 
 // The pin names a guide must have, in the order the file writes them.
 std::vector<std::string> guidePinNames(const Guide& guide);

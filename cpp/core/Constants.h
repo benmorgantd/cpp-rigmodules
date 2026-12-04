@@ -253,6 +253,10 @@ namespace GuideFileKey
 	inline constexpr const char* Placement{ "placement" };
 	inline constexpr const char* JointCount{ "jointCount" };
 	inline constexpr const char* Planar{ "planar" };
+	inline constexpr const char* ShapeCount{ "shapeCount" };
+	inline constexpr const char* Stretch{ "stretch" };
+	inline constexpr const char* Spacing{ "spacing" };
+	inline constexpr const char* SegmentLengths{ "segmentLengths" };
 	inline constexpr const char* EndOrient{ "endOrient" };
 	inline constexpr const char* FootJoints{ "footJoints" };
 	inline constexpr const char* JointNames{ "jointNames" };

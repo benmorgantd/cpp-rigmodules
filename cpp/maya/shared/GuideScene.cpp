@@ -240,6 +240,11 @@ MStatus GuideScene::createGuides(
 	validateGuides(set, report, !oUnder.isNull());
 	for (const Guide& guide : set.guides)
 	{
+		if (guide.kind == GuideKind::Chain && guide.placement == GuidePlacement::Curve)
+		{
+			// The core places curve chains already, but the scene has no shape pins or curve attributes yet.
+			report.addError(guide.name, "curve placement is not supported in the scene yet");
+		}
 		std::vector<std::string> names{ solverNodeName(guide.name), drawNodeName(guide.name), drawNodeName(guide.name) + "Shape" };
 		for (std::size_t p = 0; p < guide.pins.size(); ++p)
 		{

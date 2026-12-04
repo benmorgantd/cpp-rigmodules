@@ -1,5 +1,6 @@
 #include "GuideSolve.h"
 #include "Constants.h"
+#include "GuideCurve.h"
 #include "RigTemplateValidation.h"
 
 #include <cmath>
@@ -164,22 +165,35 @@ namespace GuideSolve
 			std::vector<Mat4> solveChain(const Guide& guide, const std::vector<Mat4>& pins)
 			{
 				const std::size_t n = static_cast<std::size_t>(guide.jointCount);
-				const Mat4& roll = pins[n];
-				std::vector<Vec3> p;
-				for (std::size_t i = 0; i < n; ++i)
+				const std::size_t pinCount = static_cast<std::size_t>(guideShapePinCount(guide));
+				const Mat4& roll = pins[pinCount];
+				std::vector<Vec3> pinPoints;
+				for (std::size_t i = 0; i < pinCount; ++i)
 				{
-					p.push_back(origin(pins[i]));
+					pinPoints.push_back(origin(pins[i]));
+				}
+				for (std::size_t i = 0; i + 1 < pinCount; ++i)
+				{
+					if (length(sub(pinPoints[i + 1], pinPoints[i])) < CoincidentTolerance)
+					{
+						warn(guide, "pins " + std::to_string(i) + " and " + std::to_string(i + 1) + " are in the same place");
+					}
+				}
+
+				// The joints are at the pins, or on the curve the pins shape.
+				std::vector<Vec3> p = pinPoints;
+				if (guide.placement == GuidePlacement::Curve)
+				{
+					const GuideCurve::Placement placed = GuideCurve::placeJoints(pinPoints, guide.jointCount, guide.isStretched, guide.spacing, guide.segmentLengths);
+					p = placed.joints;
+					if (placed.isShort)
+					{
+						warn(guide, "its segments are longer than the curve, so the last joints continue straight past its end");
+					}
 				}
 				if (n == 1)
 				{
 					return { withOrigin(orthonormalFrame(roll), p[0]) };
-				}
-				for (std::size_t i = 0; i + 1 < n; ++i)
-				{
-					if (length(sub(p[i + 1], p[i])) < CoincidentTolerance)
-					{
-						warn(guide, "pins " + std::to_string(i) + " and " + std::to_string(i + 1) + " are in the same place");
-					}
 				}
 
 				// The first joint: X toward the next pin, Y from the roll pin's Y made perpendicular to it.
@@ -192,9 +206,12 @@ namespace GuideSolve
 				if (guide.isPlanar)
 				{
 					const Vec3 normal = row(first, 2);
+					for (std::size_t i = 1; i < pinCount; ++i)
+					{
+						warnOffPlane(guide, chainPinName(static_cast<int>(i)).c_str(), pinPoints[i], p[0], normal, "the chain's plane");
+					}
 					for (std::size_t i = 1; i < n; ++i)
 					{
-						warnOffPlane(guide, chainPinName(static_cast<int>(i)).c_str(), p[i], p[0], normal, "the chain's plane");
 						p[i] = projectOntoPlane(p[i], p[0], normal);
 					}
 					for (std::size_t i = 1; i + 1 < n; ++i)

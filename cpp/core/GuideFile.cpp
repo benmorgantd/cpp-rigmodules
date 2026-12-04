@@ -11,8 +11,6 @@
 
 namespace
 {
-	// The only placement built so far. A chain written with another is an error until curve placement exists.
-	constexpr const char* PinsPlacement{ "pins" };
 	constexpr const char* EndKeyword{ "end" };
 
 	constexpr GuideKind AllKinds[]{ GuideKind::Point, GuideKind::Chain, GuideKind::Limb, GuideKind::Marker };
@@ -79,9 +77,34 @@ const char* guideEndOrientName(GuideEndOrient endOrient)
 	return endOrient == GuideEndOrient::Pin ? "pin" : "plane";
 }
 
+const char* guidePlacementName(GuidePlacement placement)
+{
+	return placement == GuidePlacement::Curve ? "curve" : "pins";
+}
+
+const char* guideSpacingName(GuideSpacing spacing)
+{
+	return spacing == GuideSpacing::Ends ? "ends" : "even";
+}
+
 std::string chainPinName(int index)
 {
 	return "pin" + std::to_string(index);
+}
+
+int guideShapePinCount(const Guide& guide)
+{
+	switch (guide.kind)
+	{
+	case GuideKind::Point:
+	case GuideKind::Marker:
+		return 1;
+	case GuideKind::Chain:
+		return guide.placement == GuidePlacement::Curve ? guide.shapeCount : guide.jointCount;
+	case GuideKind::Limb:
+		return 0;
+	}
+	return 0;
 }
 
 int guideJointCount(const Guide& guide)
@@ -110,7 +133,7 @@ std::vector<std::string> guidePinNames(const Guide& guide)
 		names.push_back(chainPinName(0));
 		break;
 	case GuideKind::Chain:
-		for (int i = 0; i < guide.jointCount; ++i)
+		for (int i = 0; i < guideShapePinCount(guide); ++i)
 		{
 			names.push_back(chainPinName(i));
 		}
@@ -182,6 +205,22 @@ void validateGuides(const GuideSet& set, ValidationReport& report, bool hasExter
 		if (guide.kind == GuideKind::Chain && guide.jointCount < 1)
 		{
 			report.addError(where, "jointCount must be 1 or more");
+		}
+		if (guide.kind == GuideKind::Chain && guide.placement == GuidePlacement::Curve)
+		{
+			if (guide.shapeCount < 2)
+			{
+				report.addError(where, "shapeCount must be 2 or more");
+			}
+			const std::size_t expectedLengths = guide.jointCount > 1 ? static_cast<std::size_t>(guide.jointCount - 1) : 0;
+			const bool isEachPositive = std::all_of(guide.segmentLengths.begin(), guide.segmentLengths.end(), [](double length)
+			{
+				return length > 0.0;
+			});
+			if (guide.segmentLengths.size() != expectedLengths || !isEachPositive)
+			{
+				report.addError(where, "segmentLengths must be " + std::to_string(expectedLengths) + " lengths, each more than 0");
+			}
 		}
 		if (guide.kind == GuideKind::Limb)
 		{
@@ -288,9 +327,21 @@ std::string serializeGuides(const GuideSet& set)
 		}
 		if (guide.kind == GuideKind::Chain)
 		{
-			out += keyText(GuideFileKey::Placement) + jsonText(PinsPlacement) + ", ";
+			out += keyText(GuideFileKey::Placement) + jsonText(guidePlacementName(guide.placement)) + ", ";
 			out += keyText(GuideFileKey::JointCount) + std::to_string(guide.jointCount) + ", ";
 			out += keyText(GuideFileKey::Planar) + boolText(guide.isPlanar) + ", ";
+			if (guide.placement == GuidePlacement::Curve)
+			{
+				out += keyText(GuideFileKey::ShapeCount) + std::to_string(guide.shapeCount) + ", ";
+				out += keyText(GuideFileKey::Stretch) + boolText(guide.isStretched) + ", ";
+				out += keyText(GuideFileKey::Spacing) + jsonText(guideSpacingName(guide.spacing)) + ", ";
+				out += keyText(GuideFileKey::SegmentLengths) + "[";
+				for (std::size_t s = 0; s < guide.segmentLengths.size(); ++s)
+				{
+					out += (s == 0 ? "" : ", ") + numberText(guide.segmentLengths[s]);
+				}
+				out += "], ";
+			}
 		}
 		if (guide.kind == GuideKind::Limb)
 		{
@@ -403,11 +454,27 @@ namespace
 				{ GuideFileKey::Mirror, GuideFileKey::Export }, where, report);
 			break;
 		case GuideKind::Chain:
-			RigTemplateValidation::checkKeys(entry,
-				{ GuideFileKey::Name, GuideFileKey::Kind, GuideFileKey::Side, GuideFileKey::Parent, GuideFileKey::Pins, GuideFileKey::Placement,
-					GuideFileKey::JointCount, GuideFileKey::Planar },
-				{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin }, where, report);
+		{
+			// The curve keys are required with placement "curve" and unknown (an error) with "pins".
+			const auto placementIt = entry.find(GuideFileKey::Placement);
+			const bool isCurve = placementIt != entry.end() && *placementIt == guidePlacementName(GuidePlacement::Curve);
+			if (isCurve)
+			{
+				RigTemplateValidation::checkKeys(entry,
+					{ GuideFileKey::Name, GuideFileKey::Kind, GuideFileKey::Side, GuideFileKey::Parent, GuideFileKey::Pins, GuideFileKey::Placement,
+						GuideFileKey::JointCount, GuideFileKey::Planar, GuideFileKey::ShapeCount, GuideFileKey::Stretch, GuideFileKey::Spacing,
+						GuideFileKey::SegmentLengths },
+					{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin }, where, report);
+			}
+			else
+			{
+				RigTemplateValidation::checkKeys(entry,
+					{ GuideFileKey::Name, GuideFileKey::Kind, GuideFileKey::Side, GuideFileKey::Parent, GuideFileKey::Pins, GuideFileKey::Placement,
+						GuideFileKey::JointCount, GuideFileKey::Planar },
+					{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin }, where, report);
+			}
 			break;
+		}
 		case GuideKind::Limb:
 			RigTemplateValidation::checkKeys(entry,
 				{ GuideFileKey::Name, GuideFileKey::Kind, GuideFileKey::Side, GuideFileKey::Parent, GuideFileKey::Pins, GuideFileKey::FootJoints,
@@ -450,9 +517,18 @@ namespace
 		if (guide.kind == GuideKind::Chain)
 		{
 			const nlohmann::json& placement = entry.at(GuideFileKey::Placement);
-			if (!placement.is_string() || placement.get<std::string>() != PinsPlacement)
+			if (placement == guidePlacementName(GuidePlacement::Pins))
 			{
-				report.addError(path(GuideFileKey::Placement), std::string("must be \"") + PinsPlacement + "\"");
+				guide.placement = GuidePlacement::Pins;
+			}
+			else if (placement == guidePlacementName(GuidePlacement::Curve))
+			{
+				guide.placement = GuidePlacement::Curve;
+			}
+			else
+			{
+				report.addError(path(GuideFileKey::Placement), std::string("must be \"") + guidePlacementName(GuidePlacement::Pins) + "\" or \""
+					+ guidePlacementName(GuidePlacement::Curve) + "\"");
 			}
 			const nlohmann::json& count = entry.at(GuideFileKey::JointCount);
 			if (!count.is_number_integer() || count.get<int>() < 1)
@@ -471,6 +547,53 @@ namespace
 			else
 			{
 				guide.isPlanar = planar.get<bool>();
+			}
+			if (guide.placement == GuidePlacement::Curve)
+			{
+				const nlohmann::json& shapeCount = entry.at(GuideFileKey::ShapeCount);
+				if (!shapeCount.is_number_integer() || shapeCount.get<int>() < 2)
+				{
+					report.addError(path(GuideFileKey::ShapeCount), "must be a whole number, 2 or more");
+				}
+				else
+				{
+					guide.shapeCount = shapeCount.get<int>();
+				}
+				const nlohmann::json& stretch = entry.at(GuideFileKey::Stretch);
+				if (!stretch.is_boolean())
+				{
+					report.addError(path(GuideFileKey::Stretch), "must be true or false");
+				}
+				else
+				{
+					guide.isStretched = stretch.get<bool>();
+				}
+				const nlohmann::json& spacing = entry.at(GuideFileKey::Spacing);
+				if (spacing == guideSpacingName(GuideSpacing::Even))
+				{
+					guide.spacing = GuideSpacing::Even;
+				}
+				else if (spacing == guideSpacingName(GuideSpacing::Ends))
+				{
+					guide.spacing = GuideSpacing::Ends;
+				}
+				else
+				{
+					report.addError(path(GuideFileKey::Spacing), std::string("must be \"") + guideSpacingName(GuideSpacing::Even) + "\" or \""
+						+ guideSpacingName(GuideSpacing::Ends) + "\"");
+				}
+				const nlohmann::json& lengths = entry.at(GuideFileKey::SegmentLengths);
+				if (!lengths.is_array() || !std::all_of(lengths.begin(), lengths.end(), [](const nlohmann::json& n)
+					{
+						return n.is_number();
+					}))
+				{
+					report.addError(path(GuideFileKey::SegmentLengths), "must be a list of numbers");
+				}
+				else
+				{
+					guide.segmentLengths = lengths.get<std::vector<double>>();
+				}
 			}
 		}
 		if (guide.kind == GuideKind::Limb)
