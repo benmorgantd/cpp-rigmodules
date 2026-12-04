@@ -58,6 +58,27 @@ private:
 	MDGModifier fDgMod;
 };
 
+// cmds.setRigGuideDisplaySize(displaySize=7.0)
+//   -> the display size the guides have afterwards (with no flag, the size they have now)
+//   Resizes every guide's pin spheres and axes and its drawn joint frames, so a rig built in centimetres can read at its scale.
+//   A guide made afterwards takes this size. The default is 2. Undoable.
+class SetRigGuideDisplaySizeCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MDagModifier fDagMod;
+	bool fChanged{ false };
+};
+
 // Changing a chain's size. Each takes the guide's name and returns the chain's joint count afterwards. A guide that hangs
 // from a joint that moves goes with it, and one that hangs from a removed joint goes to the new last joint. Undoable in one step.
 class RigGuideResizeCmd : public MPxCommand

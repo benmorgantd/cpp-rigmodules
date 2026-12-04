@@ -62,6 +62,14 @@ public:
 	// outError, when the guide or the joint is not in the scene.
 	static bool findAnchorByName(const std::string& text, MObject& oOutAnchor, bool& outIsEnd, std::string& outError);
 
+	// The size the guides of the scene are drawn at: the pins' spheres and axes and the joint frames. DefaultDisplaySize when the
+	// scene has no guide. A guide made after setDisplaySize is made at this size.
+	static double displaySize();
+
+	// Resizes every guide's pins and draw to size, as one undoable step on dagMod. False, with the reason in outError, for a
+	// size of 0 or less.
+	static bool setDisplaySize(double size, MDagModifier& dagMod, std::string& outError);
+
 	// The segment lengths that put jointCount joints evenly over a curve chain's curve as the pins are now, in the file's units.
 	// Empty when the node is not a curve chain.
 	static std::vector<double> evenSegmentLengths(const MObject& oGuideNode, int jointCount);

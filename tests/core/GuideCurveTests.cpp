@@ -159,6 +159,34 @@ CORE_TEST(guideCurveEvenSegmentLengths)
 	CHECK(GuideCurve::evenSegmentLengths(kStraightShape, 1).empty());
 }
 
+// A line resampled to a new count keeps its first and last point and spaces the rest evenly by length, across a bend.
+CORE_TEST(guideCurveResamplePolylineKeepsTheEndsAndSpacesByLength)
+{
+	const std::vector<GuideCurve::Vec3> line{ { 0.0, 0.0, 0.0 }, { 2.0, 0.0, 0.0 }, { 2.0, 2.0, 0.0 } };   // length 4, bent at 2
+	const std::vector<GuideCurve::Resampled> five = GuideCurve::resamplePolyline(line, 5);
+	CHECK(five.size() == 5);
+	if (five.size() == 5)
+	{
+		CHECK_CLOSE(five[0].position.x, 0.0, Tol);
+		CHECK_CLOSE(five[1].position.x, 1.0, Tol);
+		CHECK_CLOSE(five[2].position.x, 2.0, Tol);
+		CHECK_CLOSE(five[2].position.y, 0.0, Tol);
+		CHECK_CLOSE(five[3].position.y, 1.0, Tol);
+		CHECK_CLOSE(five[4].position.y, 2.0, Tol);
+		CHECK(five[1].segment == 0);
+		CHECK(five[3].segment == 1);
+	}
+	const std::vector<GuideCurve::Resampled> two = GuideCurve::resamplePolyline(line, 2);
+	CHECK(two.size() == 2);
+	if (two.size() == 2)
+	{
+		CHECK_CLOSE(two[1].position.y, 2.0, Tol);
+	}
+	CHECK(GuideCurve::resamplePolyline(line, 0).empty());
+	CHECK(GuideCurve::resamplePolyline({ { 1.0, 1.0, 1.0 }, { 1.0, 1.0, 1.0 } }, 3).empty());
+	CHECK(GuideCurve::resamplePolyline({ { 1.0, 1.0, 1.0 } }, 3).empty());
+}
+
 // The solve puts a curve chain's joints on its curve, X points down the chain and the chain has the joint count, not the pin count.
 CORE_TEST(guideSolveCurveChainRidesTheCurve)
 {

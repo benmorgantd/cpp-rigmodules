@@ -146,6 +146,34 @@ namespace GuideCurve
 		return placement;
 	}
 
+	std::vector<Resampled> resamplePolyline(const std::vector<Vec3>& points, int count)
+	{
+		std::vector<double> reach{ 0.0 };
+		for (std::size_t i = 1; i < points.size(); ++i)
+		{
+			reach.push_back(reach.back() + VectorMath::length(VectorMath::sub(points[i], points[i - 1])));
+		}
+		if (count < 1 || points.size() < 2 || reach.back() < VectorMath::kTiny)
+		{
+			return {};
+		}
+		std::vector<Resampled> result;
+		std::size_t segment = 0;
+		for (int i = 0; i < count; ++i)
+		{
+			const double at = count == 1 ? 0.0 : reach.back() * i / (count - 1);
+			while (segment + 2 < points.size() && reach[segment + 1] < at)
+			{
+				++segment;
+			}
+			const double span = reach[segment + 1] - reach[segment];
+			const double t = span < VectorMath::kTiny ? 0.0 : std::min(1.0, std::max(0.0, (at - reach[segment]) / span));
+			const Vec3 position = VectorMath::add(points[segment], VectorMath::scale(VectorMath::sub(points[segment + 1], points[segment]), t));
+			result.push_back({ position, static_cast<int>(segment) });
+		}
+		return result;
+	}
+
 	std::vector<double> evenSegmentLengths(const std::vector<Vec3>& shape, int jointCount)
 	{
 		if (jointCount < 2)

@@ -44,4 +44,16 @@ namespace GuideCurve
 	// The segment lengths that put jointCount joints evenly over the curve through shape: what a new curve guide stores and
 	// what fitRigGuideLengths stores again.
 	std::vector<double> evenSegmentLengths(const std::vector<Vec3>& shape, int jointCount);
+
+	// One point of a resampled line: where it is, and the index of the line's point at or just before it.
+	struct Resampled
+	{
+		Vec3 position;
+		int segment{ 0 };
+	};
+
+	// count points evenly spaced by length along the straight-segment line through points. The first and last stay on the
+	// line's first and last point, so a chain keeps its length when its joint count changes. Empty when count is below 1, the
+	// line has fewer than two points, or it has no length.
+	std::vector<Resampled> resamplePolyline(const std::vector<Vec3>& points, int count);
 }

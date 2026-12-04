@@ -46,7 +46,7 @@ The solve math is Maya-free, in `core/GuideSolve`, and testable without Maya. Th
 | `aim` | `origin`, `target`, `up` | 3 joints: the aim joint and the target and up joints Aim selects (`export` false by default) | Aim |
 | `marker` | 1, a full frame | 1 marker, following the joint anchor it is parented under | A foot's pivots (heel, banks, toe pivots), any marker (D73) |
 
-**Attributes** on a guide's first pin: `name` (the base), `side`, `export`, `skin`, `mirror`, and the kind's own (`jointCount`, `startIndex`, `placement`, `planar`, `stretch`, `endOrient`, `footJoints`). The `rigGuide` node holds the display ones (`showAxes`, `showPlane`, `opacity`, section 8), so the first pin stays short. mayadev's guide panel shows the same attributes (proposed to mayadev).
+**Attributes** on a guide's first pin: `name` (the base), `side`, `export`, `skin`, `mirror`, and the kind's own (`jointCount`, `startIndex`, `placement`, `planar`, `stretch`, `endOrient`, `footJoints`). `setRigGuideDisplaySize(displaySize=)` sizes every guide's pin spheres, axes and joint frames together (default 2, for a rig in metres; a rig in centimetres wants about 7), and a guide made later takes the same size. The `rigGuide` node holds the display ones (`showAxes`, `showPlane`, `opacity`, section 8), so the first pin stays short. mayadev's guide panel shows the same attributes (proposed to mayadev).
 
 **A count is an attribute** (author, 2026-12-04). Typing `jointCount` in the channel box or the panel changes the guide: the `rigGuide` node's attribute-changed callback queues the change as its own undoable step, as a command run on idle, so adding pins never happens inside a callback or during evaluation (D37 asks for callbacks kept few and stable: this is one per guide node, made in its `postConstructor` and removed with it).
 
@@ -56,7 +56,7 @@ The solve math is Maya-free, in `core/GuideSolve`, and testable without Maya. Th
 
 `placement` chooses how a chain's joints are positioned:
 
-- **`pins`:** a pin per joint. Raising `jointCount` adds pins at the end, each one more of the last segment's length along it, and lowering it removes pins from the end. `insertRigGuidePin(guide, index=2)` splits the segment after joint 2 at its middle, and `removeRigGuidePin` removes one.
+- **`pins`:** a pin per joint. Changing `jointCount` keeps the chain's length: the pins are spread evenly by length along the line through the old ones, so the two ends stay and the pins between move (author, 2026-12-04). A guide hung from a joint, and a joint's roll offset, go to the joint nearest their old place. `insertRigGuidePin(guide, index=2)` splits the segment after joint 2 at its middle, and `removeRigGuidePin` removes one.
 - **`curve`:** `shapeCount` shape pins (2 or more) define a curve, and the joints ride it. Changing `jointCount` respreads the joints with nothing else moving. With `stretch` on (a Ribbon's bind joints) the joints spread over the whole curve by arc length, with `spacing` `even` or `ends` (denser at both ends). With `stretch` off (fingers) each segment keeps its stored length, the joints walk along the curve from the start by those lengths, and the curve past the last joint draws dimmed (agreed, author, 2026-12-04). The lengths are the guide's `segmentLengths`, set evenly over the curve when the guide is made, and `fitRigGuideLengths` spreads them over the current curve again.
 
 A chain also has `planar` (section 5, rule 3), on in the finger preset and off in the spine preset.

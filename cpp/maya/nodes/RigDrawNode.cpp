@@ -314,8 +314,8 @@ void RigDrawOverride::addUIDrawables(
 
 	if (pData->planeFills.length() > 0)
 	{
-		// Strong enough to read edge-on and against the bones: the plane says which way the limb bends.
-		drawManager.setColor(withAlpha(pData->jointColor, 0.4f * pData->opacity));
+		// Light, so it does not hide the bones and frames behind it: the edge lines say which way the limb bends.
+		drawManager.setColor(withAlpha(pData->jointColor, 0.12f * pData->opacity));
 		drawManager.mesh(MHWRender::MUIDrawManager::kTriangles, pData->planeFills);
 		drawManager.setColor(withAlpha(pData->jointColor, 1.0f * pData->opacity));
 		drawManager.mesh(MHWRender::MUIDrawManager::kLines, pData->planeEdges);

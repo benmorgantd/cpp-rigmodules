@@ -721,13 +721,13 @@ class ResizeGuides(GuideTestCase):
     def xs(self, guide, count):
         return [round(self.joint_world(guide, j)[12], 4) for j in range(count)]
 
-    def test_a_longer_pins_chain_gets_pins_at_the_end_a_step_apart(self):
+    def test_a_longer_pins_chain_keeps_its_length_and_spreads_the_pins_evenly(self):
         first = self.chain(count=3)
         self.assertEqual(cmds.setRigGuideJointCount(first, jointCount=5), 5)
         for pin in ("pin3", "pin4", "roll"):
             self.assertExists(first + "_" + pin)
         self.assertExists(first + "_anchor4")
-        self.assertEqual(self.xs(first, 5), [0.0, 5.0, 10.0, 15.0, 20.0])
+        self.assertEqual(self.xs(first, 5), [0.0, 2.5, 5.0, 7.5, 10.0])
         self.assertEqual(cmds.getAttr(first + "_drawShape.frameMatrix", size=True), 5)
 
     def test_the_roll_pin_keeps_feeding_the_solver_after_the_count_changes(self):
@@ -744,7 +744,17 @@ class ResizeGuides(GuideTestCase):
         self.assertNotExists(first + "_anchor2")
         self.assertExists(first + "_roll")
         self.assertEqual(cmds.getAttr(first + "_drawShape.frameMatrix", size=True), 2)
-        self.assertEqual(self.xs(first, 2), [0.0, 5.0])
+        self.assertEqual(self.xs(first, 2), [0.0, 15.0])
+
+    def test_a_count_change_spreads_the_joints_by_length_along_a_bent_chain(self):
+        first = self.chain(count=3)
+        cmds.xform(first + "_pin2", worldSpace=True, translation=[5.0, 5.0, 0.0])   # 0, 0 -> 5, 0 -> 5, 5: length 10
+        cmds.setRigGuideJointCount(first, jointCount=5)
+        positions = [self.joint_world(first, j)[12:15] for j in range(5)]
+        for position, expected in zip(positions, [[0, 0, 0], [2.5, 0, 0], [5, 0, 0], [5, 2.5, 0], [5, 5, 0]]):
+            self.assertClose(position, expected)
+        cmds.setRigGuideJointCount(first, jointCount=3)
+        self.assertClose(self.joint_world(first, 2)[12:15], [5.0, 5.0, 0.0])
 
     def test_a_count_change_undoes_in_one_step(self):
         first = self.chain(count=3)
@@ -764,7 +774,7 @@ class ResizeGuides(GuideTestCase):
         cmds.flushIdleQueue()
         self.assertExists(first + "_pin4")
         self.assertEqual(cmds.getAttr(first + "_solver.jointCount"), 5)
-        self.assertEqual(self.xs(first, 5), [0.0, 5.0, 10.0, 15.0, 20.0])
+        self.assertEqual(self.xs(first, 5), [0.0, 2.5, 5.0, 7.5, 10.0])
 
     def test_a_typed_joint_count_that_is_refused_is_put_back(self):
         first = self.chain(count=4, placement="curve", shapeCount=3)
@@ -817,6 +827,22 @@ class ResizeGuides(GuideTestCase):
         cmds.undo()
         self.assertEqual(self.xs(first, 4), [0.0, 5.0, 10.0, 15.0])
         self.assertExists(first + "_pin3")
+
+    def test_the_display_size_resizes_every_pin_and_draw_and_new_guides_take_it(self):
+        first = self.chain(count=3)
+        self.assertEqual(cmds.setRigGuideDisplaySize(), 2.0)
+        self.assertEqual(cmds.setRigGuideDisplaySize(displaySize=10.0), 10.0)
+        self.assertAlmostEqual(cmds.getAttr(first + "_drawShape.size"), 9.0)
+        self.assertAlmostEqual(self.shape_scale(first + "_pin1"), 2.0)
+        second = self.chain(name="other", count=2)
+        self.assertAlmostEqual(cmds.getAttr(second + "_drawShape.size"), 9.0)
+        cmds.setRigGuideDisplaySize(displaySize=4.0)
+        cmds.undo()
+        self.assertEqual(cmds.setRigGuideDisplaySize(), 10.0)
+        self.assertMayaError(lambda: cmds.setRigGuideDisplaySize(displaySize=0.0), "display size")
+
+    def shape_scale(self, pin):
+        return cmds.getAttr(pin + ".shapeTransform")[0]
 
     def test_a_curve_chain_respreads_its_joints_when_the_count_changes(self):
         first = self.chain(name="tail", side="Left", count=4, placement="curve")
@@ -891,7 +917,8 @@ class JointRollPins(GuideTestCase):
         self.assertClose(self.up(first, 1), [0.0, -1.0, 0.0])
         self.assertClose(self.up(first, 2), [0.0, 0.0, 1.0])
 
-    def test_a_longer_chain_keeps_the_offsets_and_its_new_joints_have_none(self):
+    def test_a_longer_chain_moves_each_offset_to_the_joint_nearest_its_old_place(self):
+        # Five joints become seven spread over the same length, so old joint 2 (the middle) is new joint 3 (the middle).
         first = self.chain(count=5)
         cmds.setAttr(first + "_roll2.rotateX", 90.0)
         cmds.setRigGuideJointCount(first, jointCount=7)
@@ -901,13 +928,13 @@ class JointRollPins(GuideTestCase):
                 cmds.listConnections("%s_solver.pinMatrix[%d]" % (first, 8 + joint), source=True, destination=False),
                 ["%s_roll%d" % (first, joint)],
             )
-        self.assertClose(self.up(first, 2), [0.0, 0.0, 1.0])
-        for joint in (1, 3, 4, 5):
+        self.assertClose(self.up(first, 3), [0.0, 0.0, 1.0])
+        for joint in (0, 1, 2, 4, 5, 6):
             self.assertClose(self.up(first, joint), [0.0, 1.0, 0.0])
 
     def test_a_shorter_chain_loses_the_roll_pins_of_the_joints_it_drops(self):
         first = self.chain(count=5)
-        cmds.setAttr(first + "_roll1.rotateX", 90.0)
+        cmds.setAttr(first + "_roll2.rotateX", 90.0)   # the middle joint, which stays the middle of three
         cmds.setRigGuideJointCount(first, jointCount=3)
         self.assertExists(first + "_roll2")
         self.assertNotExists(first + "_roll3")
@@ -1128,7 +1155,8 @@ class LiveMirror(GuideTestCase):
         self.assertEqual(cmds.listRelatives("hand_00_R_GDE", parent=True), ["arm_00_R_GDE_anchor2"])
         cmds.undo()
         self.assertExists("arm_00_R_GDE_anchor5")
-        self.assertEqual(cmds.listRelatives("hand_00_R_GDE", parent=True), ["arm_00_R_GDE_anchor3"])
+        # The hand hung from the last joint of four, which the six joints' last joint took over.
+        self.assertEqual(cmds.listRelatives("hand_00_R_GDE", parent=True), ["arm_00_R_GDE_anchor5"])
 
     def test_a_follower_has_no_pins_to_resize(self):
         arm = self.chain(name="arm", count=4, mirror=True)

@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <map>
 #include <set>
 #include <string>
@@ -1509,6 +1510,65 @@ bool GuideScene::refuseFollower(const MObject& oGuideNode, std::string& outError
 	return true;
 }
 
+double GuideScene::displaySize()
+{
+	MObjectArray oNodes;
+	for (unsigned int n = 0; findGuideNodes(oNodes) && n < oNodes.length(); ++n)
+	{
+		const MObject oDraw = drawNodeOf(oNodes[n]);
+		if (!oDraw.isNull())
+		{
+			return MPlug(oDraw, RigDrawNode::aSize).asDouble() / kDrawSizeFraction;
+		}
+	}
+	return DefaultDisplaySize;
+}
+
+bool GuideScene::setDisplaySize(double size, MDagModifier& dagMod, std::string& outError)
+{
+	if (!(size > 0.0))
+	{
+		outError = "the display size must be more than 0";
+		return false;
+	}
+	MObjectArray oNodes;
+	if (!findGuideNodes(oNodes))
+	{
+		return true;
+	}
+	for (unsigned int n = 0; n < oNodes.length(); ++n)
+	{
+		const MObject oDraw = drawNodeOf(oNodes[n]);
+		if (!oDraw.isNull())
+		{
+			dagMod.newPlugValueDouble(MPlug(oDraw, RigDrawNode::aSize), size * kDrawSizeFraction);
+		}
+		// A follower has no pins of its own: its plugs are fed from the Left guide's.
+		const MPlug pPins = plugOf(oNodes[n], GuideNodeAttr::PinMatrix);
+		for (unsigned int e = 0; e < pPins.numElements(); ++e)
+		{
+			const MObject oPin = sourceNode(pPins.elementByPhysicalIndex(e));
+			if (oPin.isNull() || !oPin.hasFn(MFn::kTransform))
+			{
+				continue;
+			}
+			const bool isFrame = MPlug(oPin, RigControlNode::aShapeType).asShort() == static_cast<short>(ShapeType::Axis);
+			const double pinSize = isFrame ? size : size * kPointFraction;
+			MMatrix mSize;
+			mSize(0, 0) = pinSize;
+			mSize(1, 1) = pinSize;
+			mSize(2, 2) = pinSize;
+			MPlug pShapeTransform(oPin, RigControlNode::aShapeTransform);
+			if (DagUtils::setMatrixPlug(pShapeTransform, mSize, dagMod) != MStatus::kSuccess)
+			{
+				outError = "a pin could not be resized";
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 bool GuideScene::setJointCount(const MObject& oGuideNode, int jointCount, MDagModifier& dagMod, std::string& outError)
 {
 	if (refuseFollower(oGuideNode, outError))
@@ -1559,8 +1619,37 @@ bool GuideScene::setJointCount(const MObject& oGuideNode, int jointCount, MDagMo
 	}
 	else
 	{
-		// Each new pin is one more step along the last segment.
 		const std::size_t old = pins.size();
+		// The chain keeps its length: the new pins are spread evenly by length along the line through the old ones, so the ends
+		// stay and the pins in between move. The first pin is the origin of the others' space.
+		std::vector<VectorMath::Vec3> line{ {} };
+		for (std::size_t p = 1; p < old; ++p)
+		{
+			line.push_back({ pins[p][12], pins[p][13], pins[p][14] });
+		}
+		const std::vector<GuideCurve::Resampled> spread = GuideCurve::resamplePolyline(line, jointCount);
+		if (!spread.empty())
+		{
+			const int oldJoints = guide.jointCount;
+			for (int p = 1; p < jointCount; ++p)
+			{
+				const GuideCurve::Resampled& at = spread[static_cast<std::size_t>(p)];
+				// Pin 0's matrix is in its parent's space, so a pin on the first segment takes pin 1's turn.
+				const std::array<double, 16>& base = pins[static_cast<std::size_t>(std::max(at.segment, 1))];
+				resize.pinValues.emplace_back(p, withTranslation(base, at.position.x, at.position.y, at.position.z));
+			}
+			// What hangs from a joint, and a joint's roll, go to the nearest joint of the new spread.
+			for (int j = 0; j < oldJoints; ++j)
+			{
+				resize.jointMap[static_cast<std::size_t>(j)] = (jointCount > 1 && oldJoints > 1) ? static_cast<int>(std::lround(static_cast<double>(j) * (jointCount - 1) / (oldJoints - 1))) : 0;
+			}
+			for (int j = 0; guideHasJointRollPins(guide) && j < jointCount; ++j)
+			{
+				resize.rollCopies.emplace_back(j, (jointCount > 1 && oldJoints > 1) ? static_cast<int>(std::lround(static_cast<double>(j) * (oldJoints - 1) / (jointCount - 1))) : 0);
+			}
+			return resizeGuide(oGuideNode, guide, resize, dagMod, outError);
+		}
+		// Each new pin is one more step along the last segment.
 		const std::array<double, 16>& last = pins[old - 1];
 		double step[3]{ DefaultPinSpacing, 0.0, 0.0 };
 		if (old >= 2)

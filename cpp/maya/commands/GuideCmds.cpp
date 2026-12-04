@@ -402,7 +402,7 @@ MStatus CreateRigGuideCmd::doIt(const MArgList& args)
 	{
 		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kMirrorFlag, 0, guide.isMirrored));
 	}
-	double displaySize = GuideScene::DefaultDisplaySize;
+	double displaySize = GuideScene::displaySize();
 	if (argData.isFlagSet(kDisplaySizeFlag))
 	{
 		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kDisplaySizeFlag, 0, displaySize));
@@ -519,6 +519,63 @@ MStatus FitRigGuideLengthsCmd::redoIt()
 MStatus FitRigGuideLengthsCmd::undoIt()
 {
 	return fDgMod.undoIt();
+}
+
+// setRigGuideDisplaySize --------------------------------------------------------------------------
+const char* SetRigGuideDisplaySizeCmd::aCommandString = "setRigGuideDisplaySize";
+
+void* SetRigGuideDisplaySizeCmd::creator()
+{
+	return new SetRigGuideDisplaySizeCmd();
+}
+
+bool SetRigGuideDisplaySizeCmd::isUndoable() const
+{
+	return fChanged;
+}
+
+MSyntax SetRigGuideDisplaySizeCmd::newSyntax()
+{
+	MSyntax syntax;
+	CHECK_MSTATUS(syntax.addFlag("-ds", kDisplaySizeFlag, MSyntax::kDouble));
+	return syntax;
+}
+
+MStatus SetRigGuideDisplaySizeCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	if (!status)
+	{
+		MGlobal::displayError(MString("Error parsing ") + aCommandString + " arguments.");
+		return status;
+	}
+	// With no flag it only reports the size the guides have.
+	if (argData.isFlagSet(kDisplaySizeFlag))
+	{
+		double size = 0.0;
+		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kDisplaySizeFlag, 0, size));
+		std::string error;
+		if (!GuideScene::setDisplaySize(size, fDagMod, error))
+		{
+			MGlobal::displayError(MString(aCommandString) + ": " + error.c_str() + ".");
+			return MStatus::kInvalidParameter;
+		}
+		CHECK_MSTATUS_AND_RETURN_IT(fDagMod.doIt());
+		fChanged = true;
+	}
+	setResult(GuideScene::displaySize());
+	return MStatus::kSuccess;
+}
+
+MStatus SetRigGuideDisplaySizeCmd::redoIt()
+{
+	return fDagMod.doIt();
+}
+
+MStatus SetRigGuideDisplaySizeCmd::undoIt()
+{
+	return fDagMod.undoIt();
 }
 
 // setRigGuideJointCount, insertRigGuidePin and removeRigGuidePin ---------------------------------
@@ -943,7 +1000,7 @@ MStatus LoadRigGuidesCmd::doIt(const MArgList& args)
 	{
 		return status;
 	}
-	double displaySize = GuideScene::DefaultDisplaySize;
+	double displaySize = GuideScene::displaySize();
 	if (argData.isFlagSet(kDisplaySizeFlag))
 	{
 		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kDisplaySizeFlag, 0, displaySize));

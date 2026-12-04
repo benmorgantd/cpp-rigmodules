@@ -46,6 +46,7 @@ LEFT = [
 ]
 SIDE_TOKEN = {"Center": "M", "Left": "L", "Right": "R"}
 POLE_DISTANCE_FRACTION = 0.5  # of the start-to-end length
+DISPLAY_HEIGHT_FRACTION = 0.04  # of the pelvis-to-head height: the pin spheres and axes read at the skeleton's scale
 
 
 def read_worlds(path):
@@ -104,7 +105,7 @@ def place_pins(guide, kind, positions, has_foot):
             cmds.xform(node, worldSpace=True, translation=point)
 
 
-def make_guide(joints, entry, side):
+def make_guide(joints, entry, side, size=None):
     kind, base, joint_bases, parent, extra = entry
     count = len(joint_bases)
     # A guide skins when most of its joints do (the skin flag is per guide, not per joint).
@@ -120,6 +121,8 @@ def make_guide(joints, entry, side):
     if kind == "limb":
         flags["jointNames"] = joint_bases[:3] + (["ball", "toeTip"] if extra.get("footJoints") else [])
     flags.update(extra)
+    if size:
+        flags["displaySize"] = size
     if any(skins) and not all(skins):
         print("note: %s_00_%s_GDE skins %d of its %d joints; the guide gets one flag" % (base, SIDE_TOKEN[side], sum(skins), len(skins)))
 
@@ -158,9 +161,18 @@ def joint_names(entry, side):
     return ["%s_%02d_%s_JNT" % (b, first + joint_bases[:i].count(b), SIDE_TOKEN[side]) for i, b in enumerate(joint_bases)]
 
 
+def display_size(joints):
+    """A display size for the skeleton's scale, from its pelvis-to-head height, or None when it has neither joint."""
+    if "pelvis_00_M_JNT" not in joints or "head_00_M_JNT" not in joints:
+        return None
+    pelvis, head = joints["pelvis_00_M_JNT"][0][12:15], joints["head_00_M_JNT"][0][12:15]
+    return math.dist(pelvis, head) * DISPLAY_HEIGHT_FRACTION
+
+
 def build(path):
     """Make the guides for the skeleton at `path`. Returns the guide names made."""
     joints = read_worlds(path)
+    size = display_size(joints)
     made = []
     for side, entries in (("Center", CENTER), ("Left", LEFT)):
         for entry in entries:
@@ -172,7 +184,7 @@ def build(path):
             if guide_parent and guide_parent not in made:
                 print("note: %s has no parent, '%s' was not made" % (entry[1], guide_parent))
                 entry = entry[:3] + (None,) + entry[4:]
-            made.append(make_guide(joints, entry, side))
+            made.append(make_guide(joints, entry, side, size))
     for guide in made:
         warnings = cmds.getAttr(guide + "_solver.warnings")
         if warnings:
