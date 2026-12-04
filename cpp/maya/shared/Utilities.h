@@ -208,6 +208,10 @@ public:
 	// Queues locking visibility and taking it out of the channel box, leaving it on. For a control whose display a module drives through
 	// `shown`: it had no visibility channel while the module drove visibility, and keeps none.
 	static MStatus queueLockAndHideVisibility(const MObject& oTransform, MDagModifier& dagMod);
+
+	// Queues a transform's translate, rotate and scale to the parts of this matrix, which is its matrix relative to its parent
+	// (its world when it has none). The rotate order is taken as xyz, which a new transform has. Shear is dropped.
+	static MStatus queueSetLocalTransform(const MObject& oTransform, const MMatrix& mLocal, MDagModifier& dagMod);
 };
 
 // One mesh and the vertices a selection or a list of names picks on it.

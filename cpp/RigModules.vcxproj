@@ -205,6 +205,7 @@
     <ClCompile Include="maya\commands\RigInverseCmds.cpp" />
     <ClCompile Include="maya\commands\RigPoseCmds.cpp" />
     <ClCompile Include="maya\commands\MarkerCmds.cpp" />
+    <ClCompile Include="maya\commands\GuideCmds.cpp" />
     <ClCompile Include="maya\commands\PushOutCmds.cpp" />
     <ClCompile Include="maya\commands\SkeletonCmds.cpp" />
     <ClCompile Include="maya\commands\SkinWeightCmds.cpp" />
@@ -220,6 +221,7 @@
     <ClCompile Include="maya\nodes\Constraints.cpp" />
     <ClCompile Include="maya\nodes\PushOut.cpp" />
     <ClCompile Include="maya\nodes\RigControlNode.cpp" />
+    <ClCompile Include="maya\nodes\RigGuideNode.cpp" />
     <ClCompile Include="maya\nodes\LookRoot.cpp" />
     <ClCompile Include="maya\nodes\RigRoot.cpp" />
     <ClCompile Include="maya\shared\ControlShapeScene.cpp" />
@@ -241,6 +243,7 @@
     <ClCompile Include="maya\shared\TwoBoneIkSolve.cpp" />
     <ClCompile Include="maya\shared\SelectionSetScene.cpp" />
     <ClCompile Include="maya\shared\MarkerScene.cpp" />
+    <ClCompile Include="maya\shared\GuideScene.cpp" />
     <ClCompile Include="maya\shared\PushOutScene.cpp" />
     <ClCompile Include="maya\shared\SkeletonScene.cpp" />
     <ClCompile Include="maya\shared\LookScene.cpp" />
@@ -336,6 +339,7 @@
     <ClInclude Include="maya\commands\RigInverseCmds.h" />
     <ClInclude Include="maya\commands\RigPoseCmds.h" />
     <ClInclude Include="maya\commands\MarkerCmds.h" />
+    <ClInclude Include="maya\commands\GuideCmds.h" />
     <ClInclude Include="maya\commands\PushOutCmds.h" />
     <ClInclude Include="maya\commands\SkeletonCmds.h" />
     <ClInclude Include="maya\commands\SkinWeightCmds.h" />
@@ -354,6 +358,7 @@
     <ClInclude Include="maya\nodes\Constraints.h" />
     <ClInclude Include="maya\nodes\PushOut.h" />
     <ClInclude Include="maya\nodes\RigControlNode.h" />
+    <ClInclude Include="maya\nodes\RigGuideNode.h" />
     <ClInclude Include="maya\nodes\LookRoot.h" />
     <ClInclude Include="maya\nodes\RigRoot.h" />
     <ClInclude Include="maya\shared\Colors.h" />
@@ -373,6 +378,7 @@
     <ClInclude Include="maya\shared\Side.h" />
     <ClInclude Include="maya\shared\SelectionSetScene.h" />
     <ClInclude Include="maya\shared\MarkerScene.h" />
+    <ClInclude Include="maya\shared\GuideScene.h" />
     <ClInclude Include="maya\shared\PushOutScene.h" />
     <ClInclude Include="maya\shared\SkeletonScene.h" />
     <ClInclude Include="maya\shared\LookScene.h" />

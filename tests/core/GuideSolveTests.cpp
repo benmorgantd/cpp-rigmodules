@@ -519,6 +519,46 @@ CORE_TEST(guideSolveParentAnchorsFollowTheParentGuide)
 	CHECK(solved.guides[1].joints[0].parent.guide == 2 && solved.guides[1].joints[0].parent.joint == 1);
 }
 
+// A node that has its pins' world matrices from the scene gets the same joints solve() gives the guide, left and right.
+CORE_TEST(guideSolveFromWorldsMatchesTheSetSolve)
+{
+	for (const char* side : { "Left", "Right" })
+	{
+		const Guide leg = makeLimb(std::string("leg_00_") + side[0] + "_GDE", side, true, GuideEndOrient::Plane, LimbPoints());
+		const Solved solved = solveOk(makeSet({ leg }));
+
+		std::vector<Mat4> pinWorlds;
+		for (std::size_t p = 0; p < leg.pins.size(); ++p)
+		{
+			const Mat4 local = VectorMath::fromRowMajor(leg.pins[p].matrix.data());
+			pinWorlds.push_back(p == 0 ? local : VectorMath::multiply(local, pinWorlds[0]));
+		}
+		ValidationReport report;
+		const std::vector<char> hasChild(5, 0);
+		const SolvedGuide fromWorlds = GuideSolve::solveGuideFromWorlds(leg, pinWorlds, nullptr, hasChild, report);
+
+		CHECK(fromWorlds.joints.size() == solved.guides[0].joints.size());
+		for (std::size_t j = 0; j < fromWorlds.joints.size(); ++j)
+		{
+			checkMat(fromWorlds.joints[j].world, solved.guides[0].joints[j].world);
+			checkVec(fromWorlds.joints[j].jointOrient, solved.guides[0].joints[j].jointOrient);
+		}
+		CHECK(fromWorlds.joints[0].parent.guide == -1);
+		CHECK(fromWorlds.joints[1].parent.joint == 0);
+	}
+}
+
+// A marker needs its parent joint for its offset: the world matrix relative to it.
+CORE_TEST(guideSolveFromWorldsGivesAMarkerItsOffset)
+{
+	const Guide heel = makePoint("heel_00_L_GDE", "Left", GuideKind::Marker, at({ 1.0, 2.0, 3.0 }));
+	const Mat4 parent = at({ 1.0, 0.0, 0.0 });
+	ValidationReport report;
+	const SolvedGuide solved = GuideSolve::solveGuideFromWorlds(heel, { at({ 1.0, 2.0, 3.0 }) }, &parent, {}, report);
+	CHECK(solved.marker.has_value());
+	checkVec(VectorMath::origin(solved.marker->offsetLocal), { 0.0, 2.0, 3.0 });
+}
+
 // The planarity math, on any skeleton: zero for a Z-only bend, the X and Y parts otherwise. And the Euler read-back it rests on.
 CORE_TEST(guidePlanarityReadsTheXAndYParts)
 {

@@ -1,0 +1,52 @@
+#pragma once
+
+#include <maya/MDataBlock.h>
+#include <maya/MPlug.h>
+#include <maya/MPxNode.h>
+#include <maya/MTypeId.h>
+
+// One guide's solver (design/skeleton-guides.md section 3). It reads the world matrices of the guide's pins and of what the
+// first pin hangs under, runs core/GuideSolve on them and writes every joint's place. It is authoring data: it never exists
+// in a built rig, so it has no evaluation cost to keep down.
+//
+// The pins are rigControlNodes in the scene, their worldMatrix connected to pinMatrix in guidePinNames order. The anchors,
+// one transform per joint, take anchorMatrix as their offsetParentMatrix and are children of the first pin, so another guide's
+// first pin parented under an anchor sits where the solved joint is.
+class RigGuideNode : public MPxNode
+{
+public:
+	RigGuideNode();
+	~RigGuideNode() override;
+
+	static void* creator();
+	static MStatus initialize();
+	MStatus compute(const MPlug& plug, MDataBlock& data) override;
+
+	static MTypeId id;
+
+	// Settings. Enum values follow GuideKind and GuideEndOrient, and the sides are Center, Left, Right.
+	static MObject aGuideName;
+	static MObject aKind;
+	static MObject aSide;
+	static MObject aMirror;
+	static MObject aExport;
+	static MObject aSkin;
+	static MObject aJointCount;
+	static MObject aPlanar;
+	static MObject aEndOrient;
+	static MObject aFootJoints;
+	static MObject aJointNames;
+	static MObject aParentIsEnd;
+	static MObject aJointHasChild;   // bool array: another guide hangs under this joint, so it is not a leaf
+
+	// Inputs
+	static MObject aPinMatrix;       // matrix array
+	static MObject aParentMatrix;
+
+	// Outputs
+	static MObject aJointMatrix;     // matrix array
+	static MObject aLocalMatrix;     // matrix array
+	static MObject aAnchorMatrix;    // matrix array
+	static MObject aGuideScale;
+	static MObject aWarnings;        // string
+};

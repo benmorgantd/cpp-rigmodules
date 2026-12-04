@@ -121,7 +121,9 @@ void sortGuides(GuideSet& set);
 // Everything a guide set must satisfy to be solved or saved, every problem at once: unique names, a valid side, each kind's
 // own fields and exactly its pins, a parent that exists, is not a marker and has the joint, no cycle, and a marker with a
 // parent to follow. Guides stay light (D93): nothing else is checked, so any joint may parent any other.
-void validateGuides(const GuideSet& set, ValidationReport& report);
+// hasExternalParent: the caller hangs the guides that have no parent here from a joint outside the set (a partial load or
+// createRigGuide under a joint of the scene), so a root marker is not missing its joint.
+void validateGuides(const GuideSet& set, ValidationReport& report, bool hasExternalParent = false);
 
 // The file text above, with the guides sorted.
 std::string serializeGuides(const GuideSet& set);

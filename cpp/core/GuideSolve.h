@@ -68,6 +68,19 @@ namespace GuideSolve
 	// place, a pole on the line from start to end (the start pin's -Y stands in for it).
 	bool solve(const GuideSet& set, std::vector<SolvedGuide>& outGuides, ValidationReport& report);
 
+	// Solves one guide from its pins' world frames, for a node that has them from the scene. pinWorlds are aligned with
+	// guide.pins and carry the guide's scale; parentWorld is the joint the guide hangs from (null for none, a marker needs
+	// one); jointHasChild is per joint, true when another guide hangs under it (rule 7). The result is the same one solve()
+	// gives that guide. Joint refs are not filled in except inside the guide: joint j's parent is {0, j - 1}, and the first
+	// joint's and a marker's are left as none. Warnings go into the report.
+	SolvedGuide solveGuideFromWorlds(
+		const Guide& guide,
+		const std::vector<Mat4>& pinWorlds,
+		const Mat4* parentWorld,
+		const std::vector<char>& jointHasChild,
+		ValidationReport& report
+	);
+
 	// Rule 6: the frame reflected across X = 0 with its three axes then negated. Its own inverse.
 	Mat4 mirrorBehaviour(const Mat4& frame);
 

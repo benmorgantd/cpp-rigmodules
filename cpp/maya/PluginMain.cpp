@@ -11,6 +11,7 @@
 #include "core/ControlShapes.h"
 #include "maya/CommandRegistry.h"
 #include "maya/ModuleRegistry.h"
+#include "maya/nodes/RigGuideNode.h"
 #include "maya/shared/Utilities.h"
 
 // Plugin Registration
@@ -60,6 +61,10 @@ MStatus initializePlugin(MObject obj)
 		RigControlNode::drawRegistrantId,
 		RigControlDrawOverride::Creator
 	);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	// Guide solver node: authoring data, not a rig module, so it is not in the ModuleRegistry.
+	status = plugin.registerNode("rigGuide", RigGuideNode::id, RigGuideNode::creator, RigGuideNode::initialize);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
 	// -- REGISTER COMMANDS --
@@ -122,6 +127,9 @@ MStatus uninitializePlugin(MObject obj)
 	}
 
 	// 3. Deregister node types (reverse order)
+	status = plugin.deregisterNode(RigGuideNode::id);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
 	status = plugin.deregisterNode(RigControlNode::id);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 

@@ -1,6 +1,6 @@
 # Skeleton guides: placement rigs that make a skeleton
 
-**Status:** direction decided (D93, author, 2026-12-04), and the orientation rules of section 5 and the answers of the 2026-12-04 review agreed (D93 amendments). Sections 4 and 6 to 11 are proposals awaiting sign-off, and section 15 lists what is still open. Nothing is built. Each guide kind's command is designed one at a time after this page is signed off.
+**Status:** direction decided (D93, author, 2026-12-04), and the orientation rules of section 5 and the answers of the 2026-12-04 review agreed (D93 amendments). Sections 4 and 6 to 11 are proposals awaiting sign-off, and section 15 lists what is still open. Phase 1 is built (`core/GuideSolve`, `core/GuideFile`, core tests) and phase 2 is in progress; the rest is not built. Each guide kind's command is designed one at a time after this page is signed off.
 
 A concept drawing of a guide scene (viewport, outliner, channel box, the leg plane with its computed `jointOrient`, an interactive finger curve, a preset load and the workflow) is `skeleton-guides-concept.html` beside this page: open it in a browser. Its geometry is illustrative, and its joint frames are computed by the rules of section 5.
 

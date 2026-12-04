@@ -160,7 +160,7 @@ void sortGuides(GuideSet& set)
 	});
 }
 
-void validateGuides(const GuideSet& set, ValidationReport& report)
+void validateGuides(const GuideSet& set, ValidationReport& report, bool hasExternalParent)
 {
 	std::set<std::string> seen;
 	for (const Guide& guide : set.guides)
@@ -212,7 +212,7 @@ void validateGuides(const GuideSet& set, ValidationReport& report)
 
 		if (!guide.parent)
 		{
-			if (guide.kind == GuideKind::Marker)
+			if (guide.kind == GuideKind::Marker && !hasExternalParent)
 			{
 				report.addError(where, "a marker needs a parent: the joint it follows");
 			}

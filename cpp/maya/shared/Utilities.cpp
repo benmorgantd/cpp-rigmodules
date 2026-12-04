@@ -13,9 +13,12 @@
 #include <unordered_set>
 #include <vector>
 
+#include <maya/MAngle.h>
 #include <maya/MArgList.h>
 #include <maya/MDagModifier.h>
 #include <maya/MDagPath.h>
+#include <maya/MDistance.h>
+#include <maya/MEulerRotation.h>
 #include <maya/MFnAttribute.h>
 #include <maya/MFnDagNode.h>
 #include <maya/MFnDependencyNode.h>
@@ -42,6 +45,7 @@
 #include <maya/MString.h>
 #include <maya/MStringArray.h>
 #include <maya/MTime.h>
+#include <maya/MTransformationMatrix.h>
 #include <maya/MVector.h>
 
 // ---------------------------------
@@ -521,6 +525,42 @@ MStatus DagUtils::queueLockAndHideVisibility(const MObject& oTransform, MDagModi
 
 	return dagMod.commandToExecute(MString("setAttr -lock true -keyable false -channelBox false ")
 		+ MelUtils::quoted(fnTransform.fullPathName() + ".visibility"));
+}
+
+MStatus DagUtils::queueSetLocalTransform(const MObject& oTransform, const MMatrix& mLocal, MDagModifier& dagMod)
+{
+	MStatus status;
+	const MFnDependencyNode fnNode(oTransform, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	const MTransformationMatrix transform(mLocal);
+	const MVector translation = transform.getTranslation(MSpace::kTransform, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	const MEulerRotation rotation = transform.eulerRotation();
+	double scale[3]{ 1.0, 1.0, 1.0 };
+	status = transform.getScale(scale, MSpace::kTransform);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	const char* const translateNames[3]{ "translateX", "translateY", "translateZ" };
+	const char* const rotateNames[3]{ "rotateX", "rotateY", "rotateZ" };
+	const char* const scaleNames[3]{ "scaleX", "scaleY", "scaleZ" };
+	const double rotations[3]{ rotation.x, rotation.y, rotation.z };
+	for (unsigned int axis = 0; axis < 3; ++axis)
+	{
+		MPlug pTranslate = fnNode.findPlug(translateNames[axis], false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = dagMod.newPlugValueMDistance(pTranslate, MDistance(translation[axis], MDistance::internalUnit()));
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		MPlug pRotate = fnNode.findPlug(rotateNames[axis], false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = dagMod.newPlugValueMAngle(pRotate, MAngle(rotations[axis], MAngle::kRadians));
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		MPlug pScale = fnNode.findPlug(scaleNames[axis], false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = dagMod.newPlugValueDouble(pScale, scale[axis]);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+	}
+	return MStatus::kSuccess;
 }
 
 // ---------------------------------

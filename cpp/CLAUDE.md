@@ -58,7 +58,7 @@ cpp/                 the C++ root and include root: RigModules.vcxproj + .filter
 
 ## Node types and MTypeIds
 
-`rigRootModule` 0x00218, `fkChainModule` 0x00218B, `layoutModule` 0x00218C, `aimModule` 0x00218D, `rigConstraint` 0x00218E, `twoBoneIkModule` 0x00218F, `lookRoot` 0x002190, `ribbonModule` 0x002191, `fkHierarchyModule` 0x002193, `reverseFootModule` 0x002194, `rigPushOut` 0x002196, `singleJointModule` 0x002197, `rigControlNode` 0x0013B5C0. 0x002195 is `rigCollision`, parked on the `collision` branch (D79): do not reuse it. Check this list before picking an id for a new node. Retired, never reuse: 0x00219 (`assetRootModule`, merged into the rig root by D54) and 0x002192 (`limbModule`, removed by D80).
+`rigRootModule` 0x00218, `fkChainModule` 0x00218B, `layoutModule` 0x00218C, `aimModule` 0x00218D, `rigConstraint` 0x00218E, `twoBoneIkModule` 0x00218F, `lookRoot` 0x002190, `ribbonModule` 0x002191, `fkHierarchyModule` 0x002193, `reverseFootModule` 0x002194, `rigPushOut` 0x002196, `singleJointModule` 0x002197, `rigGuide` 0x002198, `rigControlNode` 0x0013B5C0. 0x002195 is `rigCollision`, parked on the `collision` branch (D79): do not reuse it. Check this list before picking an id for a new node. Retired, never reuse: 0x00219 (`assetRootModule`, merged into the rig root by D54) and 0x002192 (`limbModule`, removed by D80).
 
 ## Commands
 

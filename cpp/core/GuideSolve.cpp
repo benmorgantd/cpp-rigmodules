@@ -57,53 +57,95 @@ namespace GuideSolve
 			return std::atan2(dot(d, row(base, 1)), dot(d, row(base, 0)));
 		}
 
-		class Solver
+		// One guide from its pin worlds: the rules of the header, with no idea where the pins came from.
+		class PinSolver
 		{
 		public:
-			Solver(const GuideSet& guideSet, std::vector<SolvedGuide>& outGuides, ValidationReport& validationReport)
-				: set(guideSet)
-				, out(outGuides)
-				, report(validationReport)
+			explicit PinSolver(ValidationReport& validationReport)
+				: report(validationReport)
 			{
 			}
 
-			void run()
+			// pins are world frames aligned with guide.pins (scale included). parentWorld is the joint the guide hangs
+			// from, null for none. hasChild is per joint of this guide: some other guide hangs under it. The first
+			// joint's parent ref is left for the caller, a later joint's is {guideIndex, previous joint}.
+			SolvedGuide solve(const Guide& guide, std::vector<Mat4> pins, const Mat4* parentWorld, const std::vector<char>& hasChild, int guideIndex)
 			{
-				const std::size_t count = set.guides.size();
-				out.assign(count, SolvedGuide());
-				done.assign(count, 0);
-				guideScale.assign(count, 1.0);
-				hasChild.assign(count, {});
-				for (std::size_t i = 0; i < count; ++i)
+				for (std::size_t p = 0; p < pins.size(); ++p)
 				{
-					hasChild[i].assign(static_cast<std::size_t>(guideJointCount(set.guides[i])), 0);
-				}
-				for (const Guide& guide : set.guides)
-				{
-					if (guide.parent && guide.kind != GuideKind::Marker)
+					if (guide.side == SideNames::Center)
 					{
-						const int parentIndex = findGuide(set, guide.parent->guide);
-						hasChild[static_cast<std::size_t>(parentIndex)][static_cast<std::size_t>(parentJoint(parentIndex, *guide.parent))] = 1;
+						if (std::fabs(pins[p].m[3][0]) > PlaneTolerance)
+						{
+							warn(guide, "pin '" + guide.pins[p].name + "' is off the X = 0 plane and is projected onto it");
+						}
+						pins[p].m[3][0] = 0.0;
+					}
+					if (guide.side == SideNames::Right)
+					{
+						pins[p] = mirrorBehaviour(pins[p]);
 					}
 				}
-				for (std::size_t i = 0; i < count; ++i)
+
+				std::vector<Mat4> worlds;
+				switch (guide.kind)
 				{
-					solveGuide(static_cast<int>(i));
+				case GuideKind::Point:
+				case GuideKind::Marker:
+					worlds = { orthonormalFrame(pins[0]) };
+					break;
+				case GuideKind::Chain:
+					worlds = solveChain(guide, pins);
+					break;
+				case GuideKind::Limb:
+					worlds = solveLimb(guide, pins);
+					break;
 				}
+				if (guide.side == SideNames::Right)
+				{
+					for (Mat4& world : worlds)
+					{
+						world = mirrorBehaviour(world);
+					}
+				}
+
+				SolvedGuide solved;
+				if (guide.kind == GuideKind::Marker)
+				{
+					SolvedMarker marker;
+					marker.world = worlds[0];
+					marker.offsetLocal = parentWorld ? multiply(marker.world, inverseAffine(*parentWorld)) : marker.world;
+					solved.marker = marker;
+					return solved;
+				}
+
+				for (std::size_t j = 0; j < worlds.size(); ++j)
+				{
+					SolvedJoint joint;
+					joint.world = worlds[j];
+					const Mat4* above = parentWorld;
+					if (j > 0)
+					{
+						joint.parent = { guideIndex, static_cast<int>(j) - 1 };
+						above = &solved.joints[j - 1].world;
+					}
+
+					// Rule 7: a leaf copies its parent's rotation, or the world's when it has no parent.
+					const bool isLeaf = j + 1 == worlds.size() && !hasChild[j];
+					if (isLeaf)
+					{
+						const Mat4 rotation = above ? *above : Mat4();
+						joint.world = makeFrame(row(rotation, 0), row(rotation, 1), row(rotation, 2), origin(joint.world));
+					}
+					joint.local = above ? multiply(joint.world, inverseAffine(*above)) : joint.world;
+					joint.jointOrient = eulerXyzDegrees(joint.local);
+					solved.joints.push_back(joint);
+				}
+				return solved;
 			}
 
 		private:
-			const GuideSet& set;
-			std::vector<SolvedGuide>& out;
 			ValidationReport& report;
-			std::vector<char> done;
-			std::vector<double> guideScale;           // each guide's first pin scale, its parents' included
-			std::vector<std::vector<char>> hasChild;   // per joint: some other guide hangs under it
-
-			int parentJoint(int parentIndex, const GuideParent& parent) const
-			{
-				return parent.joint == kEndJoint ? guideJointCount(set.guides[static_cast<std::size_t>(parentIndex)]) - 1 : parent.joint;
-			}
 
 			void warn(const Guide& guide, const std::string& text)
 			{
@@ -238,6 +280,56 @@ namespace GuideSolve
 				return frames;
 			}
 
+		};
+
+		class Solver
+		{
+		public:
+			Solver(const GuideSet& guideSet, std::vector<SolvedGuide>& outGuides, ValidationReport& validationReport)
+				: set(guideSet)
+				, out(outGuides)
+				, pinSolver(validationReport)
+			{
+			}
+
+			void run()
+			{
+				const std::size_t count = set.guides.size();
+				out.assign(count, SolvedGuide());
+				done.assign(count, 0);
+				guideScale.assign(count, 1.0);
+				hasChild.assign(count, {});
+				for (std::size_t i = 0; i < count; ++i)
+				{
+					hasChild[i].assign(static_cast<std::size_t>(guideJointCount(set.guides[i])), 0);
+				}
+				for (const Guide& guide : set.guides)
+				{
+					if (guide.parent && guide.kind != GuideKind::Marker)
+					{
+						const int parentIndex = findGuide(set, guide.parent->guide);
+						hasChild[static_cast<std::size_t>(parentIndex)][static_cast<std::size_t>(parentJoint(parentIndex, *guide.parent))] = 1;
+					}
+				}
+				for (std::size_t i = 0; i < count; ++i)
+				{
+					solveGuide(static_cast<int>(i));
+				}
+			}
+
+		private:
+			const GuideSet& set;
+			std::vector<SolvedGuide>& out;
+			PinSolver pinSolver;
+			std::vector<char> done;
+			std::vector<double> guideScale;           // each guide's first pin scale, its parents' included
+			std::vector<std::vector<char>> hasChild;   // per joint: some other guide hangs under it
+
+			int parentJoint(int parentIndex, const GuideParent& parent) const
+			{
+				return parent.joint == kEndJoint ? guideJointCount(set.guides[static_cast<std::size_t>(parentIndex)]) - 1 : parent.joint;
+			}
+
 			void solveGuide(int index)
 			{
 				const std::size_t i = static_cast<std::size_t>(index);
@@ -270,83 +362,29 @@ namespace GuideSolve
 				}
 				guideScale[i] = length(row(pins[0], 0));
 
-				for (std::size_t p = 0; p < pins.size(); ++p)
+				SolvedGuide solved = pinSolver.solve(guide, pins, parentWorld, hasChild[i], index);
+				if (solved.marker)
 				{
-					if (guide.side == SideNames::Center)
-					{
-						if (std::fabs(pins[p].m[3][0]) > PlaneTolerance)
-						{
-							warn(guide, "pin '" + guide.pins[p].name + "' is off the X = 0 plane and is projected onto it");
-						}
-						pins[p].m[3][0] = 0.0;
-					}
-					if (guide.side == SideNames::Right)
-					{
-						pins[p] = mirrorBehaviour(pins[p]);
-					}
+					solved.marker->joint = parentRef;
 				}
-
-				std::vector<Mat4> worlds;
-				switch (guide.kind)
+				else
 				{
-				case GuideKind::Point:
-				case GuideKind::Marker:
-					worlds = { orthonormalFrame(pins[0]) };
-					break;
-				case GuideKind::Chain:
-					worlds = solveChain(guide, pins);
-					break;
-				case GuideKind::Limb:
-					worlds = solveLimb(guide, pins);
-					break;
+					solved.joints[0].parent = parentRef;
 				}
-				if (guide.side == SideNames::Right)
-				{
-					for (Mat4& world : worlds)
-					{
-						world = mirrorBehaviour(world);
-					}
-				}
-
-				SolvedGuide& solved = out[i];
-				if (guide.kind == GuideKind::Marker)
-				{
-					SolvedMarker marker;
-					marker.joint = parentRef;
-					marker.world = worlds[0];
-					marker.offsetLocal = multiply(marker.world, inverseAffine(*parentWorld));
-					solved.marker = marker;
-					return;
-				}
-
-				for (std::size_t j = 0; j < worlds.size(); ++j)
-				{
-					SolvedJoint joint;
-					joint.world = worlds[j];
-					const Mat4* above = parentWorld;
-					if (j > 0)
-					{
-						joint.parent = { index, static_cast<int>(j) - 1 };
-						above = &solved.joints[j - 1].world;
-					}
-					else
-					{
-						joint.parent = parentRef;
-					}
-
-					// Rule 7: a leaf copies its parent's rotation, or the world's when it has no parent.
-					const bool isLeaf = j + 1 == worlds.size() && !hasChild[i][j];
-					if (isLeaf)
-					{
-						const Mat4 rotation = above ? *above : Mat4();
-						joint.world = makeFrame(row(rotation, 0), row(rotation, 1), row(rotation, 2), origin(joint.world));
-					}
-					joint.local = above ? multiply(joint.world, inverseAffine(*above)) : joint.world;
-					joint.jointOrient = eulerXyzDegrees(joint.local);
-					solved.joints.push_back(joint);
-				}
+				out[i] = std::move(solved);
 			}
 		};
+	}
+
+	SolvedGuide solveGuideFromWorlds(
+		const Guide& guide,
+		const std::vector<Mat4>& pinWorlds,
+		const Mat4* parentWorld,
+		const std::vector<char>& jointHasChild,
+		ValidationReport& report
+	)
+	{
+		return PinSolver(report).solve(guide, pinWorlds, parentWorld, jointHasChild, 0);
 	}
 
 	Mat4 mirrorBehaviour(const Mat4& frame)

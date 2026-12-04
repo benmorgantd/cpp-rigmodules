@@ -259,6 +259,34 @@ namespace GuideFileKey
 	inline constexpr const char* Pins{ "pins" };
 }
 
+// Attribute names of the rigGuide node, see RigGuideNode.h. Public API: saved scenes and the guide commands read them.
+namespace GuideNodeAttr
+{
+	// Settings
+	inline constexpr const char* GuideName{ "guideName" };
+	inline constexpr const char* Kind{ "guideKind" };
+	inline constexpr const char* Side{ "guideSide" };
+	inline constexpr const char* Mirror{ "mirror" };
+	inline constexpr const char* Export{ "export" };
+	inline constexpr const char* Skin{ "skin" };
+	inline constexpr const char* JointCount{ "jointCount" };
+	inline constexpr const char* Planar{ "planar" };
+	inline constexpr const char* EndOrient{ "endOrient" };
+	inline constexpr const char* FootJoints{ "footJoints" };
+	inline constexpr const char* JointNames{ "jointNames" };      // a JSON array of names
+	inline constexpr const char* ParentIsEnd{ "parentIsEnd" };    // the guide hangs from its parent's last joint, whatever the count
+	inline constexpr const char* JointHasChild{ "jointHasChild" };  // per joint: another guide hangs under it
+	// Inputs
+	inline constexpr const char* PinMatrix{ "pinMatrix" };        // each pin's world matrix, in guidePinNames order
+	inline constexpr const char* ParentMatrix{ "parentMatrix" };  // the world matrix of what the first pin hangs under
+	// Outputs
+	inline constexpr const char* JointMatrix{ "jointMatrix" };    // each joint's world matrix, orthonormal. A marker's frame at element 0
+	inline constexpr const char* LocalMatrix{ "localMatrix" };    // each joint's rest relative to its parent joint. A marker's offset
+	inline constexpr const char* AnchorMatrix{ "anchorMatrix" };  // each joint's place scaled by the guide's scale, relative to the first pin
+	inline constexpr const char* GuideScale{ "guideScale" };
+	inline constexpr const char* Warnings{ "warnings" };          // the solve's warnings, one per line
+}
+
 // A transform's rotateOrder, in Maya's enum order. Skeleton files store the names.
 namespace RotateOrders
 {
