@@ -808,7 +808,7 @@ namespace RibbonMath
 
 			const Setup& setup = *detail.pSetup;
 			int corner = 0;
-			for (int k = 1; k < setup.controlCount; ++k)
+			for (int k = 1; side != 0 && k < setup.controlCount; ++k)
 			{
 				corner = std::fabs(setup.knotU[k] - cornerU) < std::fabs(setup.knotU[corner] - cornerU) ? k : corner;
 			}

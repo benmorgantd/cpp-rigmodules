@@ -73,7 +73,7 @@ Unchanged in its arguments, controls, channels and sockets. It gains Limb's `ikT
 
 | Key | Plain Ribbon (today) | Anchored Ribbon |
 |---|---|---|
-| `joints` | the bind joints, 2 to 64 | the bind joints, 5 to 64, root to tip, all leaves: the first at the start anchor, the last at the end anchor, exactly one at the mid anchor (Limb's rules) |
+| `joints` | the bind joints, 2 to 64 | the bind joints, 5 to 64, root to tip, all leaves: the first at the start anchor, the last at the end anchor, exactly one at the mid anchor (Limb's rules; one or two since D92) |
 | `anchorJoints` | not allowed | **new, required for this form**: `[[side, usage] x 3]`, start, mid and end. Read, not claimed |
 | `controlCount` | ik controls, 2 to 8, default 3 | **the interior ik controls, 0 to 6, default 3.** The first is always at the mid anchor, so the default has a mid (elbow) control and one on each side of it. The rest are divided between the two segments by length (Limb's `limbControlParameters`). 0 means tweakers only |
 | `controlName` | default: first bind joint's usage without `_NN` | the same |

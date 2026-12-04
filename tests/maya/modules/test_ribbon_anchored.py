@@ -505,7 +505,7 @@ PAIR_SKELETON = "limb_arm_pair"
 
 
 class AnchoredPairContract(AnchoredArmRoundTripRules, ModuleContract, RigTestCase):
-    """The anchored ribbon with a bind joint for each bone at the elbow (D92, design/stacked-mid-joints.md): the contract's builds, mirror
+    """The anchored ribbon with a bind joint for each bone at the elbow (design/stacked-mid-joints.md): the contract's builds, mirror
     and round trip hold for ten bind joints, two of them in one place."""
     TEMPLATE = PAIR_TEMPLATE
     SKELETON = PAIR_SKELETON
@@ -564,7 +564,7 @@ class AnchoredPairBehaviour(RigTestCase):
         self.assertLess(angles[1][1], angles[0][1] - 1.0)
 
     def test_the_mid_control_turns_half_the_bend(self):
-        """The mid ik control takes the bisector of the corner's two tangents (D92): the forearm's 40 degrees turn it 20."""
+        """The mid ik control takes the bisector of the corner's two tangents: the forearm's 40 degrees turn it 20."""
         self.assertWorldRotation(rig_name(RIBBON_IK[1]), [0, 0, 20], 1e-2)
 
     def test_a_pair_listed_the_wrong_way_round_fails_the_build(self):
