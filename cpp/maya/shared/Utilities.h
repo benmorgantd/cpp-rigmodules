@@ -198,6 +198,8 @@ public:
 	// keyed channel behaves like setAttr: the value holds until the animator keys it or the frame changes.
 	static bool isChannelWritable(const MPlug& pChannel);
 	static MMatrix getMatrixFromPlug(const MPlug& pMatrixPlug);
+	// A transform's world matrix plug (element 0), for connecting its world matrix to a node.
+	static MPlug worldMatrixPlug(const MObject& oTransform);
 	static MStatus setMatrixPlug(MPlug& matrixPlug, MMatrix matrix, MDagModifier& dagMod);
 
 	// The node's namespace as an absolute path for MNamespace calls: ":rig", or ":" for the root namespace.

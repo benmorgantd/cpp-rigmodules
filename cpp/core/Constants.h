@@ -265,26 +265,27 @@ namespace GuideFileKey
 }
 
 // Attribute names of the rigGuide node, see RigGuideNode.h. Public API: saved scenes and the guide commands read them.
+// A setting a guide file also stores is the file's key, so the two are one name.
 namespace GuideNodeAttr
 {
 	// Settings
 	inline constexpr const char* GuideName{ "guideName" };
 	inline constexpr const char* Kind{ "guideKind" };
 	inline constexpr const char* Side{ "guideSide" };
-	inline constexpr const char* Mirror{ "mirror" };
-	inline constexpr const char* Export{ "export" };
-	inline constexpr const char* Skin{ "skin" };
-	inline constexpr const char* Placement{ "placement" };
-	inline constexpr const char* JointCount{ "jointCount" };
-	inline constexpr const char* Planar{ "planar" };
-	inline constexpr const char* StartIndex{ "startIndex" };  // a chain: the number its first joint's name takes
-	inline constexpr const char* ShapeCount{ "shapeCount" };      // a curve chain: how many pins shape the curve
-	inline constexpr const char* Stretch{ "stretch" };
-	inline constexpr const char* Spacing{ "spacing" };
-	inline constexpr const char* SegmentLengths{ "segmentLengths" };  // a JSON array, jointCount - 1 lengths
-	inline constexpr const char* EndOrient{ "endOrient" };
-	inline constexpr const char* FootJoints{ "footJoints" };
-	inline constexpr const char* JointNames{ "jointNames" };      // a JSON array of names
+	inline constexpr const char* Mirror{ GuideFileKey::Mirror };
+	inline constexpr const char* Export{ GuideFileKey::Export };
+	inline constexpr const char* Skin{ GuideFileKey::Skin };
+	inline constexpr const char* Placement{ GuideFileKey::Placement };
+	inline constexpr const char* JointCount{ GuideFileKey::JointCount };
+	inline constexpr const char* Planar{ GuideFileKey::Planar };
+	inline constexpr const char* StartIndex{ GuideFileKey::StartIndex };  // a chain: the number its first joint's name takes
+	inline constexpr const char* ShapeCount{ GuideFileKey::ShapeCount };      // a curve chain: how many pins shape the curve
+	inline constexpr const char* Stretch{ GuideFileKey::Stretch };
+	inline constexpr const char* Spacing{ GuideFileKey::Spacing };
+	inline constexpr const char* SegmentLengths{ GuideFileKey::SegmentLengths };  // a JSON array, jointCount - 1 lengths
+	inline constexpr const char* EndOrient{ GuideFileKey::EndOrient };
+	inline constexpr const char* FootJoints{ GuideFileKey::FootJoints };
+	inline constexpr const char* JointNames{ GuideFileKey::JointNames };      // a JSON array of names
 	inline constexpr const char* ParentIsEnd{ "parentIsEnd" };    // the guide hangs from its parent's last joint, whatever the count
 	inline constexpr const char* JointHasChild{ "jointHasChild" };  // per joint: another guide hangs under it
 	inline constexpr const char* ShowPlane{ "showPlane" };        // draw the limb or planar chain's plane
@@ -909,6 +910,7 @@ namespace SideNames
 	inline constexpr const char* Center{ "Center" };
 	inline constexpr const char* Left{ "Left" };
 	inline constexpr const char* Right{ "Right" };
+	inline constexpr std::array<const char*, 3> All{ Center, Left, Right };   // in the order of a guide's side enum
 }
 
 namespace RigNaming

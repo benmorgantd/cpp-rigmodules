@@ -33,11 +33,12 @@
 #include <maya/MObjectHandle.h>
 #include <maya/MPlug.h>
 #include <maya/MPlugArray.h>
+#include <maya/MPxTransform.h>
 #include <maya/MSelectionList.h>
 
 namespace
 {
-	constexpr const char* kSideNames[3]{ SideNames::Center, SideNames::Left, SideNames::Right };
+	constexpr const auto& kSideNames{ SideNames::All };
 
 	// A guide's drawing is sized from the pins' display size: its axes are this fraction of it, so joint axes read smaller than
 	// the pins they hang from.
@@ -187,7 +188,7 @@ namespace
 		for (std::size_t j = 0; j < anchors.size(); ++j)
 		{
 			const MPlug pAnchorMatrix = MPlug(oSolver, RigGuideNode::aAnchorMatrix).elementByLogicalIndex(static_cast<unsigned int>(j));
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pAnchorMatrix, MFnDependencyNode(anchors[j]).findPlug("offsetParentMatrix", false)));
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pAnchorMatrix, MPlug(anchors[j], MPxTransform::offsetParentMatrix)));
 			CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueLockAndHideTransform(anchors[j], dagMod));
 		}
 		return MStatus::kSuccess;
@@ -279,10 +280,10 @@ namespace
 		CHECK_MSTATUS_AND_RETURN_IT(queueSolverSettings(nodes.oSolver, guide, false, dagMod));
 		for (std::size_t p = 0; p < sourcePins.size(); ++p)
 		{
-			const MPlug pWorld = MFnDagNode(sourcePins[p]).findPlug("worldMatrix", false).elementByLogicalIndex(0);
+			const MPlug pWorld = DagUtils::worldMatrixPlug(sourcePins[p]);
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pWorld, MPlug(nodes.oSolver, RigGuideNode::aMirrorInput).elementByLogicalIndex(static_cast<unsigned int>(p))));
 		}
-		const MPlug pParentMatrix = MFnDagNode(nodes.oRoot).findPlug("parentMatrix", false).elementByLogicalIndex(0);
+		const MPlug pParentMatrix = MPlug(nodes.oRoot, MPxTransform::parentMatrix).elementByLogicalIndex(0);
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pParentMatrix, MPlug(nodes.oSolver, RigGuideNode::aParentMatrix)));
 		for (int j = 0; j < guideJointCount(source); ++j)
 		{
@@ -399,7 +400,7 @@ bool GuideScene::findAnchorOwner(const MObject& oAnchor, MObject& oOutGuideNode,
 	{
 		return false;
 	}
-	const MPlug pSource = MFnDependencyNode(oAnchor).findPlug("offsetParentMatrix", false).source();
+	const MPlug pSource = MPlug(oAnchor, MPxTransform::offsetParentMatrix).source();
 	if (pSource.isNull() || !pSource.isElement() || MFnDependencyNode(pSource.node()).typeId() != RigGuideNode::id)
 	{
 		return false;
@@ -649,9 +650,10 @@ MStatus GuideScene::createGuides(
 	// The nodes exist: their values, the wiring, and the children's flags on their parents' joints.
 	if (isNewRoot)
 	{
-		for (const char* scaleName : { "scaleX", "scaleY", "scaleZ" })
+		const MPlug pScale(oRoot, MPxTransform::scale);
+		for (unsigned int axis = 0; axis < 3; ++axis)
 		{
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(MFnDependencyNode(oRoot).findPlug(scaleName, false), set.scale));
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(pScale.child(axis), set.scale));
 		}
 		// Only the scale is the user's: the solve works in the root's space, with the root at the origin.
 		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueLockAndHideTransform(oRoot, dagMod, { "sx", "sy", "sz" }));
@@ -712,11 +714,11 @@ MStatus GuideScene::createGuides(
 			CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueSetLocalTransform(oPin, MathUtils::toMMatrix(guide.pins[p].matrix), dagMod));
 			CHECK_MSTATUS_AND_RETURN_IT(queuePinDisplay(oPin, guidePinUsesRotation(guide, p), displaySize, dagMod));
 
-			const MPlug pWorld = MFnDagNode(oPin).findPlug("worldMatrix", false).elementByLogicalIndex(0);
+			const MPlug pWorld = DagUtils::worldMatrixPlug(oPin);
 			const MPlug pPinMatrix = MPlug(oSolver, RigGuideNode::aPinMatrix).elementByLogicalIndex(static_cast<unsigned int>(p));
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pWorld, pPinMatrix));
 		}
-		const MPlug pParentMatrix = MFnDagNode(nodes.pins[0]).findPlug("parentMatrix", false).elementByLogicalIndex(0);
+		const MPlug pParentMatrix = MPlug(nodes.pins[0], MPxTransform::parentMatrix).elementByLogicalIndex(0);
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pParentMatrix, MPlug(oSolver, RigGuideNode::aParentMatrix)));
 
 		if (guide.kind == GuideKind::Limb)
@@ -726,10 +728,10 @@ MStatus GuideScene::createGuides(
 			const std::size_t planePins[]{ 0, 2, 3 };
 			for (std::size_t k = 0; k < 3; ++k)
 			{
-				const MPlug pWorld = MFnDagNode(nodes.pins[planePins[k]]).findPlug("worldMatrix", false).elementByLogicalIndex(0);
+				const MPlug pWorld = DagUtils::worldMatrixPlug(nodes.pins[planePins[k]]);
 				CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pWorld, MPlug(oSolver, RigGuideNode::aPlaneInput).elementByLogicalIndex(static_cast<unsigned int>(k))));
 			}
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(MPlug(oSolver, RigGuideNode::aPlaneMatrix), MFnDependencyNode(nodes.oPlane).findPlug("offsetParentMatrix", false)));
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(MPlug(oSolver, RigGuideNode::aPlaneMatrix), MPlug(nodes.oPlane, MPxTransform::offsetParentMatrix)));
 			CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueLockAndHideTransform(nodes.oPlane, dagMod));
 		}
 
@@ -824,7 +826,7 @@ MStatus GuideScene::readGuides(GuideSet& outSet, ValidationReport& report, bool 
 	MObject oRoot;
 	if (DagUtils::getMObjectFromName(SetRootName, oRoot) && !oRoot.isNull())
 	{
-		set.scale = MFnDependencyNode(oRoot).findPlug("scaleX", false).asDouble();
+		set.scale = MPlug(oRoot, MPxTransform::scale).child(0).asDouble();
 	}
 
 	MObjectArray oNodes;
@@ -972,7 +974,7 @@ namespace
 	MObject guideNodeOfPin(const MObject& oPin)
 	{
 		MPlugArray destinations;
-		MFnDagNode(oPin).findPlug("parentMatrix", false).elementByLogicalIndex(0).destinations(destinations);
+		MPlug(oPin, MPxTransform::parentMatrix).elementByLogicalIndex(0).destinations(destinations);
 		for (unsigned int i = 0; i < destinations.length(); ++i)
 		{
 			if (MFnDependencyNode(destinations[i].node()).typeId() == RigGuideNode::id && destinations[i].attribute() == RigGuideNode::aParentMatrix)
@@ -1116,7 +1118,7 @@ namespace
 		for (int j = oldJoint; j < newJoint; ++j)
 		{
 			const unsigned int joint = static_cast<unsigned int>(j);
-			dagMod.connect(MPlug(oSolver, RigGuideNode::aAnchorMatrix).elementByLogicalIndex(joint), MFnDependencyNode(anchors[joint]).findPlug("offsetParentMatrix", false));
+			dagMod.connect(MPlug(oSolver, RigGuideNode::aAnchorMatrix).elementByLogicalIndex(joint), MPlug(anchors[joint], MPxTransform::offsetParentMatrix));
 			DagUtils::queueLockAndHideTransform(anchors[joint], dagMod);
 			dagMod.connect(pSourceHasChild.elementByLogicalIndex(joint), pHasChild.elementByLogicalIndex(joint));
 			if (!oDraw.isNull())
@@ -1287,19 +1289,19 @@ namespace
 		{
 			return pPins.elementByLogicalIndex(static_cast<unsigned int>(index));
 		};
-		const MPlug pRollWorld = MFnDagNode(oRoll).findPlug("worldMatrix", false).elementByLogicalIndex(0);
+		const MPlug pRollWorld = DagUtils::worldMatrixPlug(oRoll);
 		// First, so no plug is asked to take a second source: the joint roll pins that stay move up or down with the shape pins.
 		// The ones the resize deleted took their connections with them.
 		for (int j = 0; hasRolls && oldShape != resize.shapeCount && j < std::min(oldJoint, resize.jointCount); ++j)
 		{
-			dagMod.disconnect(MFnDagNode(rolls[static_cast<std::size_t>(j)]).findPlug("worldMatrix", false).elementByLogicalIndex(0), pinPlug(oldShape + 1 + j));
+			dagMod.disconnect(DagUtils::worldMatrixPlug(rolls[static_cast<std::size_t>(j)]), pinPlug(oldShape + 1 + j));
 		}
 		if (resize.shapeCount != oldShape)
 		{
 			dagMod.disconnect(pRollWorld, pinPlug(oldShape));
 			for (int p = oldShape; p < resize.shapeCount; ++p)
 			{
-				dagMod.connect(MFnDagNode(pins[static_cast<std::size_t>(p)]).findPlug("worldMatrix", false).elementByLogicalIndex(0), pinPlug(p));
+				dagMod.connect(DagUtils::worldMatrixPlug(pins[static_cast<std::size_t>(p)]), pinPlug(p));
 			}
 			dagMod.connect(pRollWorld, pinPlug(resize.shapeCount));
 		}
@@ -1308,7 +1310,7 @@ namespace
 			// The joint roll pins' plugs follow the shared roll pin, so they move with the shape pins and come and go with the joints.
 			const auto rollWorld = [&](int joint)
 			{
-				return MFnDagNode(rolls[static_cast<std::size_t>(joint)]).findPlug("worldMatrix", false).elementByLogicalIndex(0);
+				return DagUtils::worldMatrixPlug(rolls[static_cast<std::size_t>(joint)]);
 			};
 			for (int j = 0; j < resize.jointCount; ++j)
 			{
@@ -1335,7 +1337,7 @@ namespace
 		{
 			const MObject& oAnchor = anchors[static_cast<std::size_t>(j)];
 			const MPlug pAnchorMatrix = MPlug(oSolver, RigGuideNode::aAnchorMatrix).elementByLogicalIndex(static_cast<unsigned int>(j));
-			dagMod.connect(pAnchorMatrix, MFnDependencyNode(oAnchor).findPlug("offsetParentMatrix", false));
+			dagMod.connect(pAnchorMatrix, MPlug(oAnchor, MPxTransform::offsetParentMatrix));
 			DagUtils::queueLockAndHideTransform(oAnchor, dagMod);
 			if (!oDraw.isNull())
 			{

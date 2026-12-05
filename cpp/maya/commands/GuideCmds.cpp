@@ -28,6 +28,7 @@
 #include <maya/MGlobal.h>
 #include <maya/MObjectArray.h>
 #include <maya/MPlug.h>
+#include <maya/MPxTransform.h>
 #include <maya/MStringArray.h>
 
 namespace
@@ -1492,8 +1493,7 @@ MStatus GetRigJointPlanarityCmd::doIt(const MArgList& args)
 	MDoubleArray result;
 	for (unsigned int i = 0; i < joints.length(); ++i)
 	{
-		const MPlug pMatrix = MFnDependencyNode(joints[i].node()).findPlug("matrix", false, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
+		const MPlug pMatrix = MPlug(joints[i].node(), MPxTransform::matrix);
 		using namespace VectorMath;
 		const Mat4 local = MathUtils::toMat4(DagUtils::getMatrixFromPlug(pMatrix));
 		// Scale is not part of the question: only which way the three axes point.

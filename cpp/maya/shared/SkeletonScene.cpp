@@ -412,9 +412,8 @@ namespace
 				joint.markup = markup;
 			}
 			readParentSelector(oJoint, joint);
-			const MFnDependencyNode fnJoint(oJoint);
 			joint.rotateOrder = MPlug(oJoint, MPxTransform::rotateOrder).asShort();
-			const MMatrix mLocal = DagUtils::getMatrixFromPlug(fnJoint.findPlug("matrix", false));
+			const MMatrix mLocal = DagUtils::getMatrixFromPlug(MPlug(oJoint, MPxTransform::matrix));
 			for (unsigned int row = 0; row < 4; ++row)
 			{
 				for (unsigned int column = 0; column < 4; ++column)

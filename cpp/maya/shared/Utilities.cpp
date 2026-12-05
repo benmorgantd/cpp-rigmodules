@@ -456,6 +456,11 @@ MMatrix DagUtils::getMatrixFromPlug(const MPlug& pMatrixPlug)
 }
 
 
+MPlug DagUtils::worldMatrixPlug(const MObject& oTransform)
+{
+	return MPlug(oTransform, MPxTransform::worldMatrix).elementByLogicalIndex(0);
+}
+
 MStatus DagUtils::setMatrixPlug(MPlug& matrixPlug, MMatrix matrix, MDagModifier& dagMod)
 {
 	if (!matrixPlug.isNull() && !matrixPlug.isArray())

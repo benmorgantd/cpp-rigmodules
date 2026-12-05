@@ -64,15 +64,17 @@ MObject RigGuideNode::aRingColors;
 
 namespace
 {
-	constexpr const char* kSideNames[3]{ SideNames::Center, SideNames::Left, SideNames::Right };
+	constexpr const auto& kSideNames{ SideNames::All };
 
 	// Every attribute compute() writes: each is affected by every input.
-	std::vector<const MObject*> outputAttributes()
+	// A function-local constant, so compute() does not build the list on every solve.
+	const std::array<const MObject*, 13>& outputAttributes()
 	{
-		return { &RigGuideNode::aJointMatrix, &RigGuideNode::aLocalMatrix, &RigGuideNode::aAnchorMatrix, &RigGuideNode::aGuideScale,
+		static const std::array<const MObject*, 13> outputs{ &RigGuideNode::aJointMatrix, &RigGuideNode::aLocalMatrix, &RigGuideNode::aAnchorMatrix, &RigGuideNode::aGuideScale,
 			&RigGuideNode::aWarnings, &RigGuideNode::aFrameParent, &RigGuideNode::aFrameAxesOnly, &RigGuideNode::aLineEnds,
 			&RigGuideNode::aLineColors, &RigGuideNode::aPlanePoints, &RigGuideNode::aPlaneSizes, &RigGuideNode::aRingPoints,
 			&RigGuideNode::aRingColors };
+		return outputs;
 	}
 
 	// Elements that are not connected stay the identity.
@@ -379,6 +381,10 @@ MStatus RigGuideNode::computePlaneMatrix(MDataBlock& data)
 	return MStatus::kSuccess;
 }
 
+// This builds a core Guide and its result with vectors and strings on every solve. That is deliberate: the guide's size is
+// variable (pins, joints, warnings) and the solve lives in Maya-free core/, which takes and returns plain containers. A guide
+// is authoring data that is deleted before the rig is built, so it never runs in an animated rig and is not on the
+// evaluation-cost path the rule protects.
 MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 {
 	const MObject oAttr = plug.attribute();
@@ -386,7 +392,7 @@ MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 	{
 		return computePlaneMatrix(data);
 	}
-	const std::vector<const MObject*> outputs = outputAttributes();
+	const std::array<const MObject*, 13>& outputs = outputAttributes();
 	const bool isOutput = std::any_of(outputs.begin(), outputs.end(), [&](const MObject* oOutput)
 	{
 		return *oOutput == oAttr;
