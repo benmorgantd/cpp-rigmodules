@@ -1223,6 +1223,94 @@ class DuplicateGuide(GuideTestCase):
         self.assertNotExists("arm_01_L_GDE")
 
 
+class GuideEdits(GuideTestCase):
+
+    def test_deleting_a_guide_leaves_the_others_and_the_scene_readable(self):
+        cmds.createRigGuide(kind="chain", name="spine", side="Center", jointCount=3)
+        arm = self.chain(name="arm", count=3, parent="spine_00_M_GDE.1")
+        cmds.createRigGuide(kind="point", name="hand", side="Left", parent=arm + ".end")
+        # The arm's pins, anchors and the hand under them go with it. Its solver, a node of its own, goes with them here.
+        cmds.delete(arm, arm + "_solver")
+        self.assertEqual(sorted(self.guides()), ["spine_00_M_GDE"])
+        self.assertEqual(self.save()["guides"][0]["name"], "spine_00_M_GDE")
+        self.assertFalse(self.guides()["spine_00_M_GDE"]["warnings"])
+
+    def test_a_guides_children_and_solver_go_with_its_pins_but_its_draw_node_stays_until_deleted(self):
+        # The draw node hangs under the set's root, not under the pins: deleting the pins in the viewport leaves it, and a
+        # new guide with the same name is refused until it is deleted too.
+        first = self.chain(name="tail", count=3)
+        cmds.createRigGuide(kind="point", name="hand", side="Left", parent=first + ".end")
+        cmds.delete(first)
+        self.assertNotExists("hand_00_L_GDE")
+        self.assertNotExists(first + "_solver")
+        self.assertMayaError(lambda: self.chain(name="tail", count=3), "already exists")
+        cmds.delete(first + "_draw", "hand_00_L_GDE_draw")
+        self.assertEqual(self.guides(), {})
+        self.assertEqual(self.chain(name="tail", count=3), first)
+
+    def test_turning_planar_on_for_an_existing_chain_makes_it_bend_on_z_only(self):
+        first = self.chain(count=4)
+        cmds.setAttr(first + "_pin2.translateY", 4.0)
+        cmds.setAttr(first + "_pin2.translateZ", 3.0)
+        cmds.setAttr(first + "_solver.planar", True)
+        # The joints are projected onto the plane the first joint makes, so no joint leaves it.
+        normal = self.joint_world(first, 0)[8:11]
+        for joint in range(4):
+            point = self.joint_world(first, joint)[12:15]
+            self.assertAlmostEqual(sum(a * b for a, b in zip(point, normal)), 0.0, delta=1e-3)
+        data = self.save()
+        self.assertTrue(data["guides"][0]["planar"])
+
+    def test_turning_planar_off_for_a_planar_chain_is_reported_and_turning_it_back_on_recovers(self):
+        # A planar chain has no joint roll pins and nothing makes them when the attribute is typed off, so the scene is
+        # reported unreadable, naming the missing pins, until it is planar again. A chain made non-planar stays so.
+        first = self.chain(count=3, planar=True)
+        cmds.setAttr(first + "_solver.planar", False)
+        self.assertMayaError(lambda: cmds.getRigGuides(), "roll0", "not connected to a pin transform")
+        cmds.setAttr(first + "_solver.planar", True)
+        self.assertEqual(self.guides()[first]["jointCount"], 3)
+        self.assertTrue(self.save()["guides"][0]["planar"])
+
+
+class GuidesFromSkeleton(GuideTestCase):
+    """tools/guides_from_skeleton.py: reads a skeleton file's rest worlds and places guides' pins on them."""
+
+    def write_skeleton(self):
+        def joint(name, markup, parent, y, skin=True):
+            matrix = [1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0.0, y, 0.0, 1.0]
+            return {"name": name, "markup": markup, "parent": parent, "restLocal": matrix, "skin": skin}
+
+        joints = [joint("pelvis_00_M_JNT", ["pelvis", "Center"], None, 100.0)]
+        previous = ["pelvis", "Center"]
+        for i in range(5):
+            markup = ["spine%d" % i, "Center"]
+            joints.append(joint("spine_%02d_M_JNT" % i, markup, previous, 10.0))
+            previous = markup
+        joints.append(joint("neck_00_M_JNT", ["neck", "Center"], previous, 10.0))
+        joints.append(joint("head_00_M_JNT", ["head0", "Center"], ["neck", "Center"], 10.0))
+        joints.append(joint("head_01_M_JNT", ["head1", "Center"], ["head0", "Center"], 20.0))
+        path = os.path.join(config.WORK_DIR, "skeleton.json").replace("\\", "/")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump({"joints": joints}, handle)
+        return path
+
+    def test_it_makes_the_guides_whose_joints_the_skeleton_has_and_skips_the_rest(self):
+        import sys
+        tools = os.path.join(config.REPO_DIR, "tools")
+        if tools not in sys.path:
+            sys.path.insert(0, tools)
+        import guides_from_skeleton
+        made = guides_from_skeleton.build(self.write_skeleton())
+        self.assertEqual(made, ["pelvis_00_M_GDE", "spine_00_M_GDE", "neck_00_M_GDE", "head_00_M_GDE"])
+        self.assertEqual(sorted(self.guides()), sorted(made))
+        # The pins sit on the joints' rest positions: the spine's joints are at 110 to 150, the neck at 160, the head at 170.
+        self.assertClose(self.world("spine_00_M_GDE_pin2"), [0.0, 130.0, 0.0])
+        self.assertClose(self.joint_world("spine_00_M_GDE", 4)[12:15], [0.0, 150.0, 0.0])
+        self.assertClose(self.world("neck_00_M_GDE"), [0.0, 160.0, 0.0])
+        self.assertClose(self.world("head_00_M_GDE_pin1"), [0.0, 190.0, 0.0])
+        self.assertEqual(cmds.listRelatives("spine_00_M_GDE", parent=True), ["pelvis_00_M_GDE_anchor0"])
+
+
 class JointPlanarity(GuideTestCase):
 
     def joints(self):
