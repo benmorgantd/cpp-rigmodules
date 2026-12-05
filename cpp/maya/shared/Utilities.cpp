@@ -13,16 +13,23 @@
 #include <unordered_set>
 #include <vector>
 
+#include <maya/MAngle.h>
 #include <maya/MArgList.h>
 #include <maya/MDagModifier.h>
 #include <maya/MDagPath.h>
+#include <maya/MDataHandle.h>
+#include <maya/MDistance.h>
+#include <maya/MEulerRotation.h>
 #include <maya/MFnAttribute.h>
 #include <maya/MFnDagNode.h>
 #include <maya/MFnDependencyNode.h>
+#include <maya/MFnIntArrayData.h>
 #include <maya/MFnMatrixData.h>
 #include <maya/MFnMesh.h>
+#include <maya/MFnPointArrayData.h>
 #include <maya/MFnSingleIndexedComponent.h>
 #include <maya/MFnTransform.h>
+#include <maya/MFnVectorArrayData.h>
 #include <maya/MGlobal.h>
 #include <maya/MIntArray.h>
 #include <maya/MItDependencyGraph.h>
@@ -42,6 +49,7 @@
 #include <maya/MString.h>
 #include <maya/MStringArray.h>
 #include <maya/MTime.h>
+#include <maya/MTransformationMatrix.h>
 #include <maya/MVector.h>
 
 // ---------------------------------
@@ -205,6 +213,100 @@ MMatrix MathUtils::blendMatrices(const MMatrix& a, const MMatrix& b, double t)
 // DAG Utilities
 // ---------------------------------
 // Locks and hides rotation and scale channels on a control object
+namespace
+{
+	MPointArray toPoints(const std::vector<VectorMath::Vec3>& values)
+	{
+		MPointArray result;
+		for (const VectorMath::Vec3& value : values)
+		{
+			result.append(MPoint(value.x, value.y, value.z));
+		}
+		return result;
+	}
+
+	MVectorArray toVectors(const std::vector<VectorMath::Vec3>& values)
+	{
+		MVectorArray result;
+		for (const VectorMath::Vec3& value : values)
+		{
+			result.append(MVector(value.x, value.y, value.z));
+		}
+		return result;
+	}
+}
+
+MStatus ArrayDataUtils::setPoints(MDataHandle& hOutput, const std::vector<VectorMath::Vec3>& values)
+{
+	MStatus status;
+	MFnPointArrayData fnData;
+	const MObject oData = fnData.create(toPoints(values), &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	return hOutput.set(oData);
+}
+
+MStatus ArrayDataUtils::setVectors(MDataHandle& hOutput, const std::vector<VectorMath::Vec3>& values)
+{
+	MStatus status;
+	MFnVectorArrayData fnData;
+	const MObject oData = fnData.create(toVectors(values), &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	return hOutput.set(oData);
+}
+
+MStatus ArrayDataUtils::setInts(MDataHandle& hOutput, const std::vector<int>& values)
+{
+	MStatus status;
+	MIntArray mValues;
+	for (const int value : values)
+	{
+		mValues.append(value);
+	}
+	MFnIntArrayData fnData;
+	const MObject oData = fnData.create(mValues, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	return hOutput.set(oData);
+}
+
+MPointArray ArrayDataUtils::getPoints(const MPlug& pArray)
+{
+	MStatus status;
+	const MObject oData = pArray.asMObject(&status);
+	MFnPointArrayData fnData(oData, &status);
+	MPointArray result;
+	if (status)
+	{
+		fnData.copyTo(result);
+	}
+	return result;
+}
+
+MVectorArray ArrayDataUtils::getVectors(const MPlug& pArray)
+{
+	MStatus status;
+	const MObject oData = pArray.asMObject(&status);
+	MFnVectorArrayData fnData(oData, &status);
+	MVectorArray result;
+	if (status)
+	{
+		fnData.copyTo(result);
+	}
+	return result;
+}
+
+MIntArray ArrayDataUtils::getInts(const MPlug& pArray)
+{
+	MStatus status;
+	const MObject oData = pArray.asMObject(&status);
+	MFnIntArrayData fnData(oData, &status);
+	MIntArray result;
+	if (status)
+	{
+		fnData.copyTo(result);
+	}
+	return result;
+}
+
 double TimeUtils::getSceneFrameRate()
 {
 	return 1.0 / MTime(1.0, MTime::uiUnit()).as(MTime::kSeconds);
@@ -354,6 +456,11 @@ MMatrix DagUtils::getMatrixFromPlug(const MPlug& pMatrixPlug)
 }
 
 
+MPlug DagUtils::worldMatrixPlug(const MObject& oTransform)
+{
+	return MPlug(oTransform, MPxTransform::worldMatrix).elementByLogicalIndex(0);
+}
+
 MStatus DagUtils::setMatrixPlug(MPlug& matrixPlug, MMatrix matrix, MDagModifier& dagMod)
 {
 	if (!matrixPlug.isNull() && !matrixPlug.isArray())
@@ -436,6 +543,16 @@ MString DagUtils::getAbsoluteName(const MString& namespaceName, const MString& s
 		return MString(":") + shortName;
 	}
 	return MString(":") + namespaceName + ":" + shortName;
+}
+
+MString DagUtils::toAbsoluteNamespace(const MString& namespaceName)
+{
+	return namespaceName.length() == 0 ? MString(":") : MString(":") + namespaceName;
+}
+
+std::string DagUtils::getShortName(const MObject& oNode)
+{
+	return MNamespace::stripNamespaceFromName(MFnDependencyNode(oNode).name()).asChar();
 }
 
 MString DagUtils::getPartialPathName(const MObject& oDagNode)
@@ -521,6 +638,42 @@ MStatus DagUtils::queueLockAndHideVisibility(const MObject& oTransform, MDagModi
 
 	return dagMod.commandToExecute(MString("setAttr -lock true -keyable false -channelBox false ")
 		+ MelUtils::quoted(fnTransform.fullPathName() + ".visibility"));
+}
+
+MStatus DagUtils::queueSetLocalTransform(const MObject& oTransform, const MMatrix& mLocal, MDagModifier& dagMod)
+{
+	MStatus status;
+	const MFnDependencyNode fnNode(oTransform, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	const MTransformationMatrix transform(mLocal);
+	const MVector translation = transform.getTranslation(MSpace::kTransform, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	const MEulerRotation rotation = transform.eulerRotation();
+	double scale[3]{ 1.0, 1.0, 1.0 };
+	status = transform.getScale(scale, MSpace::kTransform);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	const char* const translateNames[3]{ "translateX", "translateY", "translateZ" };
+	const char* const rotateNames[3]{ "rotateX", "rotateY", "rotateZ" };
+	const char* const scaleNames[3]{ "scaleX", "scaleY", "scaleZ" };
+	const double rotations[3]{ rotation.x, rotation.y, rotation.z };
+	for (unsigned int axis = 0; axis < 3; ++axis)
+	{
+		MPlug pTranslate = fnNode.findPlug(translateNames[axis], false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = dagMod.newPlugValueMDistance(pTranslate, MDistance(translation[axis], MDistance::internalUnit()));
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		MPlug pRotate = fnNode.findPlug(rotateNames[axis], false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = dagMod.newPlugValueMAngle(pRotate, MAngle(rotations[axis], MAngle::kRadians));
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		MPlug pScale = fnNode.findPlug(scaleNames[axis], false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = dagMod.newPlugValueDouble(pScale, scale[axis]);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+	}
+	return MStatus::kSuccess;
 }
 
 // ---------------------------------
@@ -738,6 +891,17 @@ MStatus CommandUtils::readDoubleList(const MArgDatabase& argData, const char* fl
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		outValues.push_back(flagArgs.asDouble(0));
 	}
+	return MStatus::kSuccess;
+}
+
+MStatus CommandUtils::readNamespace(const MArgDatabase& argData, const char* flag, MString& outNamespace)
+{
+	MString namespaceName = MNamespace::currentNamespace();
+	if (argData.isFlagSet(flag))
+	{
+		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(flag, 0, namespaceName));
+	}
+	outNamespace = StringUtils::trim(namespaceName.asChar(), ':').c_str();
 	return MStatus::kSuccess;
 }
 

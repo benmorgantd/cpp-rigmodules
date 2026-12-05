@@ -236,6 +236,94 @@ namespace MarkerFileKey
 	inline constexpr const char* World{ "world" };   // in getRigMarkers' result and the rig root's markers, see ResolvedMarker
 }
 
+// Keys in a guides file, see GuideFile.h. Public API: guide files and presets depend on them.
+namespace GuideFileKey
+{
+	inline constexpr const char* FormatVersion{ "formatVersion" };
+	inline constexpr const char* SkeletonHash{ "skeletonHash" };
+	inline constexpr const char* Scale{ "scale" };
+	inline constexpr const char* Guides{ "guides" };
+	inline constexpr const char* Name{ "name" };
+	inline constexpr const char* Kind{ "kind" };
+	inline constexpr const char* Side{ "side" };
+	inline constexpr const char* Parent{ "parent" };
+	inline constexpr const char* Mirror{ "mirror" };
+	inline constexpr const char* Export{ "export" };
+	inline constexpr const char* Skin{ "skin" };
+	inline constexpr const char* Placement{ "placement" };
+	inline constexpr const char* JointCount{ "jointCount" };
+	inline constexpr const char* Planar{ "planar" };
+	inline constexpr const char* StartIndex{ "startIndex" };
+	inline constexpr const char* ShapeCount{ "shapeCount" };
+	inline constexpr const char* Stretch{ "stretch" };
+	inline constexpr const char* Spacing{ "spacing" };
+	inline constexpr const char* SegmentLengths{ "segmentLengths" };
+	inline constexpr const char* EndOrient{ "endOrient" };
+	inline constexpr const char* FootJoints{ "footJoints" };
+	inline constexpr const char* JointNames{ "jointNames" };
+	inline constexpr const char* Pins{ "pins" };
+}
+
+// Attribute names of the rigGuide node, see RigGuideNode.h. Public API: saved scenes and the guide commands read them.
+// A setting a guide file also stores is the file's key, so the two are one name.
+namespace GuideNodeAttr
+{
+	// Settings
+	inline constexpr const char* GuideName{ "guideName" };
+	inline constexpr const char* Kind{ "guideKind" };
+	inline constexpr const char* Side{ "guideSide" };
+	inline constexpr const char* Mirror{ GuideFileKey::Mirror };
+	inline constexpr const char* Export{ GuideFileKey::Export };
+	inline constexpr const char* Skin{ GuideFileKey::Skin };
+	inline constexpr const char* Placement{ GuideFileKey::Placement };
+	inline constexpr const char* JointCount{ GuideFileKey::JointCount };
+	inline constexpr const char* Planar{ GuideFileKey::Planar };
+	inline constexpr const char* StartIndex{ GuideFileKey::StartIndex };  // a chain: the number its first joint's name takes
+	inline constexpr const char* ShapeCount{ GuideFileKey::ShapeCount };      // a curve chain: how many pins shape the curve
+	inline constexpr const char* Stretch{ GuideFileKey::Stretch };
+	inline constexpr const char* Spacing{ GuideFileKey::Spacing };
+	inline constexpr const char* SegmentLengths{ GuideFileKey::SegmentLengths };  // a JSON array, jointCount - 1 lengths
+	inline constexpr const char* EndOrient{ GuideFileKey::EndOrient };
+	inline constexpr const char* FootJoints{ GuideFileKey::FootJoints };
+	inline constexpr const char* JointNames{ GuideFileKey::JointNames };      // a JSON array of names
+	inline constexpr const char* ParentIsEnd{ "parentIsEnd" };    // the guide hangs from its parent's last joint, whatever the count
+	inline constexpr const char* JointHasChild{ "jointHasChild" };  // per joint: another guide hangs under it
+	inline constexpr const char* ShowPlane{ "showPlane" };        // draw the limb or planar chain's plane
+	// Inputs
+	inline constexpr const char* PinMatrix{ "pinMatrix" };        // each pin's world matrix, in guidePinNames order
+	inline constexpr const char* ParentMatrix{ "parentMatrix" };  // the world matrix of what the first pin hangs under
+	inline constexpr const char* PlaneInput{ "planeInput" };      // a limb's start, end and pole world matrices: not pinMatrix, so the pins in the plane's frame can hang from planeMatrix with no loop
+	inline constexpr const char* MirrorInput{ "mirrorInput" };    // a following Right guide: the pin world matrices of the Left guide it mirrors. Connected, the guide has no pins of its own
+	// Outputs
+	inline constexpr const char* PlaneMatrix{ "planeMatrix" };    // a limb's plane frame (scaled by the guide's scale) relative to the first pin: the parent frame of its mid, ball and toeTip pins
+	inline constexpr const char* JointMatrix{ "jointMatrix" };    // each joint's world matrix, orthonormal. A marker's frame at element 0
+	inline constexpr const char* LocalMatrix{ "localMatrix" };    // each joint's rest relative to its parent joint. A marker's offset
+	inline constexpr const char* AnchorMatrix{ "anchorMatrix" };  // each joint's place scaled by the guide's scale, relative to the first pin
+	inline constexpr const char* GuideScale{ "guideScale" };
+	inline constexpr const char* Warnings{ "warnings" };          // the solve's warnings, one per line
+	// What the guide draws, for a rigDraw node (DrawNodeAttr): the output of core/GuideDraw, one plug per primitive list
+	inline constexpr const char* FrameParent{ "frameParent" };
+	inline constexpr const char* FrameAxesOnly{ "frameAxesOnly" };
+	inline constexpr const char* LineEnds{ "lineEnds" };
+	inline constexpr const char* LineColors{ "lineColors" };
+	inline constexpr const char* PlanePoints{ "planePoints" };
+	inline constexpr const char* PlaneSizes{ "planeSizes" };
+	inline constexpr const char* RingPoints{ "ringPoints" };
+	inline constexpr const char* RingColors{ "ringColors" };
+}
+
+// The rigDraw node: a locator that draws what its plugs hold, in world space. It knows nothing of guides: a guide's solver
+// feeds it, and a rig can feed it for debug drawing. The plugs of the primitives are named as GuideNodeAttr names them, so a
+// connection is name to name.
+namespace DrawNodeAttr
+{
+	inline constexpr const char* FrameMatrix{ "frameMatrix" };
+	inline constexpr const char* ShowAxes{ "showAxes" };
+	inline constexpr const char* ShowFills{ "showFills" };
+	inline constexpr const char* Opacity{ "opacity" };
+	inline constexpr const char* Size{ "size" };   // an axis's length: spheres, bone width and rings are fractions of it
+}
+
 // A transform's rotateOrder, in Maya's enum order. Skeleton files store the names.
 namespace RotateOrders
 {
@@ -822,6 +910,7 @@ namespace SideNames
 	inline constexpr const char* Center{ "Center" };
 	inline constexpr const char* Left{ "Left" };
 	inline constexpr const char* Right{ "Right" };
+	inline constexpr std::array<const char*, 3> All{ Center, Left, Right };   // in the order of a guide's side enum
 }
 
 namespace RigNaming

@@ -1,11 +1,13 @@
 #pragma once
 
+#include "core/GuideBuild.h"
 #include "core/SkeletonFile.h"
 
 #include <maya/MDagModifier.h>
 #include <maya/MDagPathArray.h>
 #include <maya/MObjectArray.h>
 #include <maya/MStatus.h>
+#include <maya/MString.h>
 
 struct ValidationReport;
 
@@ -43,4 +45,27 @@ public:
 	// Fails, with everything it made undone, when a joint can't have its name because a node in the namespace has it:
 	// Maya would rename the joint, and a renamed joint is another skeleton.
 	static MStatus createSkeleton(const Skeleton& skeleton, MDagModifier& dagMod, MObjectArray& oOutJoints);
+
+	// How the joints already in the namespace (no colons at its ends, "" for the root) differ from this skeleton, matched
+	// by name (GuideBuild::compareSkeletons): joints to create, to move, to change and to leave unguided. Read-only.
+	// A joint in the namespace with a (side, usage) the skeleton needs under another name, and a node that is not a joint
+	// with a name the skeleton needs, are errors in report: either would make a bad skeleton.
+	static void compareToScene(const Skeleton& skeleton, const MString& namespaceName, GuideBuild::Changes& outChanges, ValidationReport& report);
+
+	// Makes the namespace's joints the skeleton, keeping every joint that already has a name the skeleton makes: the same
+	// node, so its id and connections survive. Only its rest (translate, jointOrient and scale set, rotate zeroed), markup
+	// and parent change, and a missing joint is created. A joint the skeleton lacks stays, with its children, unless
+	// removeUnguided is true: then it is deleted and what hangs under it moves up to its parent. A root joint keeps its parent.
+	// The caller holds a ScopedRigNamespace for namespaceName. oOutJoints follows skeleton.joints; outChanges is what
+	// compareToScene reported before the change. Runs dagMod.doIt() itself, as createSkeleton does, and fails with
+	// everything undone on an error in report.
+	static MStatus updateSkeleton(
+		const Skeleton& skeleton,
+		const MString& namespaceName,
+		bool removeUnguided,
+		MDagModifier& dagMod,
+		MObjectArray& oOutJoints,
+		GuideBuild::Changes& outChanges,
+		ValidationReport& report
+	);
 };

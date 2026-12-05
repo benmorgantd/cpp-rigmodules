@@ -10,20 +10,25 @@
 #include <maya/MDagPath.h>
 #include <maya/MDagPathArray.h>
 #include <maya/MFn.h>
+#include <maya/MIntArray.h>
 #include <maya/MMatrix.h>
 #include <maya/MObject.h>
 #include <maya/MObjectArray.h>
 #include <maya/MPoint.h>
+#include <maya/MPointArray.h>
 #include <maya/MPxTransform.h>
 #include <maya/MStatus.h>
 #include <maya/MString.h>
 #include <maya/MSyntax.h>
 #include <maya/MVector.h>
+#include <maya/MVectorArray.h>
 
 #include <array>
 #include <string>
 #include <vector>
 
+class MDataHandle;
+class MPlug;
 class MSelectionList;
 struct RigControlScope;
 struct ValidationReport;
@@ -137,6 +142,21 @@ public:
 	}
 };
 
+// Typed array plugs (points, vectors, ints), which carry lists too long for a plug per element. Vec3 is the Maya-free vector of
+// core/. Colours travel as vectors (r, g, b).
+class ArrayDataUtils
+{
+public:
+	static MStatus setPoints(MDataHandle& hOutput, const std::vector<VectorMath::Vec3>& values);
+	static MStatus setVectors(MDataHandle& hOutput, const std::vector<VectorMath::Vec3>& values);
+	static MStatus setInts(MDataHandle& hOutput, const std::vector<int>& values);
+
+	// An empty array when the plug holds none.
+	static MPointArray getPoints(const MPlug& pArray);
+	static MVectorArray getVectors(const MPlug& pArray);
+	static MIntArray getInts(const MPlug& pArray);
+};
+
 class TimeUtils
 {
 public:
@@ -178,6 +198,8 @@ public:
 	// keyed channel behaves like setAttr: the value holds until the animator keys it or the frame changes.
 	static bool isChannelWritable(const MPlug& pChannel);
 	static MMatrix getMatrixFromPlug(const MPlug& pMatrixPlug);
+	// A transform's world matrix plug (element 0), for connecting its world matrix to a node.
+	static MPlug worldMatrixPlug(const MObject& oTransform);
 	static MStatus setMatrixPlug(MPlug& matrixPlug, MMatrix matrix, MDagModifier& dagMod);
 
 	// The node's namespace as an absolute path for MNamespace calls: ":rig", or ":" for the root namespace.
@@ -186,6 +208,12 @@ public:
 	// The absolute name of shortName in a namespace given without colons at its ends: ":rig:name", or ":name"
 	// when the namespace is "", the root.
 	static MString getAbsoluteName(const MString& namespaceName, const MString& shortName);
+
+	// A namespace given without colons at its ends as an absolute path for MNamespace calls: ":rig", or ":" for the root.
+	static MString toAbsoluteNamespace(const MString& namespaceName);
+
+	// The node's name without its namespace.
+	static std::string getShortName(const MObject& oNode);
 
 	// The shortest name that is unique in the scene for a DAG node, which is what commands return and messages show.
 	static MString getPartialPathName(const MObject& oDagNode);
@@ -208,6 +236,10 @@ public:
 	// Queues locking visibility and taking it out of the channel box, leaving it on. For a control whose display a module drives through
 	// `shown`: it had no visibility channel while the module drove visibility, and keeps none.
 	static MStatus queueLockAndHideVisibility(const MObject& oTransform, MDagModifier& dagMod);
+
+	// Queues a transform's translate, rotate and scale to the parts of this matrix, which is its matrix relative to its parent
+	// (its world when it has none). The rotate order is taken as xyz, which a new transform has. Shear is dropped.
+	static MStatus queueSetLocalTransform(const MObject& oTransform, const MMatrix& mLocal, MDagModifier& dagMod);
 };
 
 // One mesh and the vertices a selection or a list of names picks on it.
@@ -290,6 +322,10 @@ public:
 	// commands that document it read the selection). Selected nodes that aren't meshes are skipped; a named one that
 	// isn't a mesh is an error, and so is an empty result.
 	static MStatus readMeshesOrSelection(const MArgDatabase& argData, const char* commandName, MDagPathArray& outMeshes);
+
+	// The string argument of a namespace flag, or the current namespace when it isn't set, with the colons at its ends dropped:
+	// ":rig", "rig:" and "rig" are one namespace, and "" is the root.
+	static MStatus readNamespace(const MArgDatabase& argData, const char* flag, MString& outNamespace);
 
 	// The whole file as text. Reports "Could not read the <kind> file: <path>".
 	static MStatus readTextFile(const MString& path, const char* kind, std::string& outText);

@@ -11,6 +11,9 @@
 #include "core/ControlShapes.h"
 #include "maya/CommandRegistry.h"
 #include "maya/ModuleRegistry.h"
+#include "maya/nodes/RigDrawNode.h"
+#include "maya/nodes/RigGuideNode.h"
+#include "maya/shared/GuideScene.h"
 #include "maya/shared/Utilities.h"
 
 // Plugin Registration
@@ -62,6 +65,28 @@ MStatus initializePlugin(MObject obj)
 	);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
+	// Guide solver node: authoring data, not a rig module, so it is not in the ModuleRegistry.
+	status = plugin.registerNode("rigGuide", RigGuideNode::id, RigGuideNode::creator, RigGuideNode::initialize);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	// The locator that draws guides, and any debug drawing a rig feeds it.
+	status = plugin.registerNode(
+		"rigDraw",
+		RigDrawNode::id,
+		RigDrawNode::creator,
+		RigDrawNode::initialize,
+		MPxNode::kLocatorNode,
+		&RigDrawNode::drawDbClassification
+	);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	status = MHWRender::MDrawRegistry::registerDrawOverrideCreator(
+		RigDrawNode::drawDbClassification,
+		RigDrawNode::drawRegistrantId,
+		RigDrawOverride::Creator
+	);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
 	// -- REGISTER COMMANDS --
 	for (const CommandDescriptor& descriptor : CommandRegistry::all())
 	{
@@ -89,6 +114,9 @@ MStatus initializePlugin(MObject obj)
 	status = ActiveSelection::start();
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
+	// Can't fail the load: ActiveSelection's callback is already registered.
+	GuideScene::startParentWatch();
+
 	return status;
 }
 
@@ -99,11 +127,18 @@ MStatus uninitializePlugin(MObject obj)
 
 	// First, before any early return: a callback left registered would call into the unloaded .mll.
 	ActiveSelection::stop();
+	GuideScene::stopParentWatch();
 
 	// 1. Deregister VP2 Draw Override FIRST (before node type is removed) to avoid crashes.
 	status = MHWRender::MDrawRegistry::deregisterDrawOverrideCreator(
 		RigControlNode::drawDbClassification,
 		RigControlNode::drawRegistrantId
+	);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	status = MHWRender::MDrawRegistry::deregisterDrawOverrideCreator(
+		RigDrawNode::drawDbClassification,
+		RigDrawNode::drawRegistrantId
 	);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
@@ -122,6 +157,12 @@ MStatus uninitializePlugin(MObject obj)
 	}
 
 	// 3. Deregister node types (reverse order)
+	status = plugin.deregisterNode(RigDrawNode::id);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	status = plugin.deregisterNode(RigGuideNode::id);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
 	status = plugin.deregisterNode(RigControlNode::id);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 

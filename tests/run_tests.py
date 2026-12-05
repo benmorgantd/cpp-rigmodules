@@ -50,6 +50,7 @@ TIERS = [
         "commands.test_joint_markup_cmd",
         "commands.test_skeleton_cmds",      # saveRigSkeleton, loadRigSkeleton and the skeleton hash
         "commands.test_marker_cmds",        # markers: the five commands, the build flag, the stamps, the stale status
+        "commands.test_guide_cmds",         # skeleton guides: the rigGuide node, createRigGuide, save and load, getRigGuides, planarity
         "concepts.test_control_shapes",     # rigControlNode shapes and bounds, no rig
         "concepts.test_template_loading",
         "concepts.test_template_validation",

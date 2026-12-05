@@ -29,6 +29,8 @@ A module that needs a point no bind joint marks selects a marker with a `[side, 
 
 An offset is in the joint's own space, in absolute lengths. Markers belong to an asset, and a file copied to another asset with the same marked joints is a starting point to adjust by hand, not a shared set.
 
+Marker guides make the locators too: [`createRigMarkersFromGuides`](commands.md#createrigmarkersfromguides) places them on the joints of a namespace, ready for `saveRigMarkers` ([guides.md](guides.md)).
+
 ## The markers hash
 
 `markersHash` (16 hex digits) covers the marker count, then for each marker in sorted order its side, usage, joint side and usage, `export`, name and the 16 offset values rounded to steps of 0.0001. It uses the same 64-bit hash as the skeleton hash. The stored value is never trusted: loading recomputes it, and a difference is a warning.

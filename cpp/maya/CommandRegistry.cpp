@@ -2,6 +2,7 @@
 #include "maya/CommandRegistry.h"
 #include "maya/commands/ConstraintCmds.h"
 #include "maya/commands/CreateRigCmd.h"
+#include "maya/commands/GuideCmds.h"
 #include "maya/commands/JointMarkupCmd.h"
 #include "maya/commands/MarkerCmds.h"
 #include "maya/commands/PushOutCmds.h"
@@ -72,7 +73,21 @@ const std::vector<CommandDescriptor>& CommandRegistry::all()
 		{ GetRigMarkersCmd::aCommandString, GetRigMarkersCmd::creator, GetRigMarkersCmd::newSyntax },
 		{ ShowRigPushOutsCmd::aCommandString, ShowRigPushOutsCmd::creator, ShowRigPushOutsCmd::newSyntax },
 		{ HideRigPushOutsCmd::aCommandString, HideRigPushOutsCmd::creator, HideRigPushOutsCmd::newSyntax },
-		{ GetRigPushOutCapsuleCmd::aCommandString, GetRigPushOutCapsuleCmd::creator, GetRigPushOutCapsuleCmd::newSyntax }
+		{ GetRigPushOutCapsuleCmd::aCommandString, GetRigPushOutCapsuleCmd::creator, GetRigPushOutCapsuleCmd::newSyntax },
+		{ CreateRigGuideCmd::aCommandString, CreateRigGuideCmd::creator, CreateRigGuideCmd::newSyntax },
+		{ SetRigGuideJointCountCmd::aCommandString, SetRigGuideJointCountCmd::creator, SetRigGuideJointCountCmd::newSyntax },
+		{ InsertRigGuidePinCmd::aCommandString, InsertRigGuidePinCmd::creator, InsertRigGuidePinCmd::newSyntax },
+		{ RemoveRigGuidePinCmd::aCommandString, RemoveRigGuidePinCmd::creator, RemoveRigGuidePinCmd::newSyntax },
+		{ SetRigGuideMirrorCmd::aCommandString, SetRigGuideMirrorCmd::creator, SetRigGuideMirrorCmd::newSyntax },
+		{ DuplicateRigGuideCmd::aCommandString, DuplicateRigGuideCmd::creator, DuplicateRigGuideCmd::newSyntax },
+		{ FitRigGuideLengthsCmd::aCommandString, FitRigGuideLengthsCmd::creator, FitRigGuideLengthsCmd::newSyntax },
+		{ SetRigGuideDisplaySizeCmd::aCommandString, SetRigGuideDisplaySizeCmd::creator, SetRigGuideDisplaySizeCmd::newSyntax },
+		{ SaveRigGuidesCmd::aCommandString, SaveRigGuidesCmd::creator, SaveRigGuidesCmd::newSyntax },
+		{ LoadRigGuidesCmd::aCommandString, LoadRigGuidesCmd::creator, LoadRigGuidesCmd::newSyntax },
+		{ GetRigGuidesCmd::aCommandString, GetRigGuidesCmd::creator, GetRigGuidesCmd::newSyntax },
+		{ CreateRigSkeletonFromGuidesCmd::aCommandString, CreateRigSkeletonFromGuidesCmd::creator, CreateRigSkeletonFromGuidesCmd::newSyntax },
+		{ CreateRigMarkersFromGuidesCmd::aCommandString, CreateRigMarkersFromGuidesCmd::creator, CreateRigMarkersFromGuidesCmd::newSyntax },
+		{ GetRigJointPlanarityCmd::aCommandString, GetRigJointPlanarityCmd::creator, GetRigJointPlanarityCmd::newSyntax }
 	};
 	return descriptors;
 }

@@ -1,6 +1,6 @@
 # Skeleton guides: placement rigs that make a skeleton
 
-**Status:** direction decided (D93, author, 2026-12-04), and the orientation rules of section 5 and the answers of the 2026-12-04 review agreed (D93 amendments). Sections 4 and 6 to 11 are proposals awaiting sign-off, and section 15 lists what is still open. Nothing is built. Each guide kind's command is designed one at a time after this page is signed off.
+**Status:** direction decided (D93, author, 2026-12-04), and the orientation rules of section 5 and the answers of the 2026-12-04 review agreed (D93 amendments). Sections 4 and 6 to 11 are proposals awaiting sign-off, and section 15 lists what is still open. Phase 1 is built (`core/GuideSolve`, `core/GuideFile`, core tests) and phase 2 is in progress; the rest is not built. Each guide kind's command is designed one at a time after this page is signed off.
 
 A concept drawing of a guide scene (viewport, outliner, channel box, the leg plane with its computed `jointOrient`, an interactive finger curve, a preset load and the workflow) is `skeleton-guides-concept.html` beside this page: open it in a browser. Its geometry is illustrative, and its joint frames are computed by the rules of section 5.
 
@@ -46,7 +46,7 @@ The solve math is Maya-free, in `core/GuideSolve`, and testable without Maya. Th
 | `aim` | `origin`, `target`, `up` | 3 joints: the aim joint and the target and up joints Aim selects (`export` false by default) | Aim |
 | `marker` | 1, a full frame | 1 marker, following the joint anchor it is parented under | A foot's pivots (heel, banks, toe pivots), any marker (D73) |
 
-**Attributes** on a guide's first pin: `name` (the base), `side`, `export`, `skin`, `mirror`, and the kind's own (`jointCount`, `placement`, `planar`, `stretch`, `endOrient`, `footJoints`). The `rigGuide` node holds the display ones (`showAxes`, `showPlane`, `opacity`, section 8), so the first pin stays short. mayadev's guide panel shows the same attributes (proposed to mayadev).
+**Attributes** on a guide's first pin: `name` (the base), `side`, `export`, `skin`, `mirror`, and the kind's own (`jointCount`, `startIndex`, `placement`, `planar`, `stretch`, `endOrient`, `footJoints`). `setRigGuideDisplaySize(displaySize=)` sizes every guide's pin spheres, axes and joint frames together (default 2, for a rig in metres; a rig in centimetres wants about 7), and a guide made later takes the same size. The `rigGuide` node holds the display ones (`showAxes`, `showPlane`, `opacity`, section 8), so the first pin stays short. mayadev's guide panel shows the same attributes (proposed to mayadev).
 
 **A count is an attribute** (author, 2026-12-04). Typing `jointCount` in the channel box or the panel changes the guide: the `rigGuide` node's attribute-changed callback queues the change as its own undoable step, as a command run on idle, so adding pins never happens inside a callback or during evaluation (D37 asks for callbacks kept few and stable: this is one per guide node, made in its `postConstructor` and removed with it).
 
@@ -56,10 +56,12 @@ The solve math is Maya-free, in `core/GuideSolve`, and testable without Maya. Th
 
 `placement` chooses how a chain's joints are positioned:
 
-- **`pins`:** a pin per joint. Raising `jointCount` adds pins at the end, each one more of the last segment's length along it, and lowering it removes pins from the end. `insertRigGuidePin(guide, index=2)` splits the segment after joint 2 at its middle, and `removeRigGuidePin` removes one.
+- **`pins`:** a pin per joint. Changing `jointCount` keeps the chain's length: the pins are spread evenly by length along the line through the old ones, so the two ends stay and the pins between move (author, 2026-12-04). A guide hung from a joint, and a joint's roll offset, go to the joint nearest their old place. `insertRigGuidePin(guide, index=2)` splits the segment after joint 2 at its middle, and `removeRigGuidePin` removes one.
 - **`curve`:** `shapeCount` shape pins (2 or more) define a curve, and the joints ride it. Changing `jointCount` respreads the joints with nothing else moving. With `stretch` on (a Ribbon's bind joints) the joints spread over the whole curve by arc length, with `spacing` `even` or `ends` (denser at both ends). With `stretch` off (fingers) each segment keeps its stored length, the joints walk along the curve from the start by those lengths, and the curve past the last joint draws dimmed (agreed, author, 2026-12-04). The lengths are the guide's `segmentLengths`, set evenly over the curve when the guide is made, and `fitRigGuideLengths` spreads them over the current curve again.
 
 A chain also has `planar` (section 5, rule 3), on in the finger preset and off in the spine preset.
+
+A chain's `startIndex` (default 0) is the number its first joint's name takes, and it is also the number in the guide's own name (`armRibbon_03_L_GDE`). A limb's ribbon is two chains: `armRibbon` from the shoulder (joints 00 to 02) and `armRibbon` with `startIndex` 3 from the elbow (03 to 05), so the lower pins and joints follow the middle joint, as the skeleton parents them. One chain has one parent, so a ribbon cannot be one guide. Keep the joint count even by convention. The file writes `startIndex` only when it is not 0.
 
 ### Limb
 
@@ -122,10 +124,10 @@ The `rigGuide` node draws what it will make and why:
 
 ## 9. Presets
 
-A preset is a guide file holding a few guides (a finger, a hand, a spine, an arm, a leg with its foot pivots) in the same format as an asset's `guides.json`, so there is no second format. Loading one places it under a guide in the scene and renames it on the way in:
+A preset is a guide file holding a few guides (a finger, a hand, a spine, an arm, a leg with its foot pivots) in the same format as an asset's `guides.json`, so there is no second format. Loading one places it under a guide in the scene. Renaming on the way in (`name`, `side` flags) is not built; the file's names are kept:
 
 ```python
-cmds.loadRigGuides(file="finger", parent="hand_00_L_GDE.end", name="middle", side="Left")
+cmds.loadRigGuides(file="finger", parent="hand_00_L_GDE.end")
 ```
 
 - **Where they live:** a new top-level folder in this repo for content, source data that is not code (author, 2026-12-04): `content/guides/` (author, 2026-12-04), beside `cpp/`, `python/` and `RigTemplates/`. A `file` given as a bare name is looked up there, and a path is read as a path. `RigModules.mod` puts the folder on an environment variable so the plugin finds it wherever the module is installed. The folder name is open (question 1).
@@ -227,3 +229,7 @@ Guides could later help write templates in a friendlier way: a guide set knows w
 ## 15. Open questions
 
 None. Sections 4 and 6 to 11 await sign-off.
+
+## 16. Later (author, from GUI testing, 2026-12-04)
+
+- **The solved joints should read stronger than the guide's own pins.** On a chain the pins' red, green and blue axes stand out more than the solved joints' axes, though only the pins' positions are used (the joints' orientation is solved). Make the solved-chain drawing the more prominent of the two, and let a pin that only gives a position draw as a point or small sphere, with the full axes kept for a pin whose rotation counts (a point or marker frame, the roll pin, a limb's end pin with `endOrient` `pin`). Touches the pin's `rigControlNode` shape in `GuideScene` and the draw sizes. Done (2026-12-04): position-only pins are small white spheres (`guidePinUsesRotation`), the solved joints' axes are opaque at line width 3.5 and the draw size is 0.9 of the display size. The sizes are guesses until a viewport check.

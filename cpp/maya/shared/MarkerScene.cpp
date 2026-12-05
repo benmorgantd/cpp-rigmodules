@@ -5,6 +5,7 @@
 #include "maya/nodes/RigControlNode.h"
 #include "maya/shared/Utilities.h"
 
+#include <cmath>
 #include <map>
 #include <set>
 #include <utility>
@@ -13,9 +14,11 @@
 #include <maya/MDagPath.h>
 #include <maya/MDistance.h>
 #include <maya/MEulerRotation.h>
+#include <maya/MFnDagNode.h>
 #include <maya/MFnDependencyNode.h>
 #include <maya/MFnTypedAttribute.h>
 #include <maya/MGlobal.h>
+#include <maya/MItDag.h>
 #include <maya/MNamespace.h>
 #include <maya/MPlug.h>
 #include <maya/MPxTransform.h>
@@ -268,4 +271,236 @@ MMatrix MarkerScene::mirrorWorld(const MMatrix& mWorld)
 	MMatrix mReflect;
 	mReflect(0, 0) = -1.0;
 	return mReflect * mWorld * mReflect;
+}
+
+namespace
+{
+	// The locators a create matches or leaves alone: the marker names' nodes, and every other marker locator of the namespace.
+	struct ExistingMarkers
+	{
+		std::map<std::string, MObject> nodes;   // by name without namespace
+		std::vector<std::string> unguided;      // marker locators the set has no name for
+	};
+
+	void collectExistingMarkers(const MarkerSet& set, const MString& namespaceName, ExistingMarkers& outExisting, ValidationReport& report)
+	{
+		std::set<std::string> names;
+		std::map<std::pair<std::string, std::string>, std::string> markups;
+		for (const Marker& marker : set.markers)
+		{
+			names.insert(marker.name);
+			markups[std::make_pair(marker.markup.side, marker.markup.usage)] = marker.name;
+			MObject oNode;
+			if (DagUtils::getMObjectFromName(DagUtils::getAbsoluteName(namespaceName, marker.name.c_str()), oNode) != MStatus::kSuccess)
+			{
+				continue;
+			}
+			if (!MFnDependencyNode(oNode).hasAttribute(RigAttr::MarkerMarkup))
+			{
+				report.addError(marker.name, "a node named '" + marker.name + "' that is not a marker locator already exists in the namespace '"
+					+ namespaceName.asChar() + "'");
+				continue;
+			}
+			outExisting.nodes[marker.name] = oNode;
+		}
+
+		MStatus status;
+		const MString absoluteNamespace = DagUtils::toAbsoluteNamespace(namespaceName);
+		for (MItDag itDag(MItDag::kBreadthFirst, MFn::kPluginTransformNode, &status); status && !itDag.isDone(); itDag.next())
+		{
+			MDagPath nodePath;
+			itDag.getPath(nodePath);
+			const MObject oNode = nodePath.node();
+			if (nodePath.instanceNumber() != 0 || !MFnDependencyNode(oNode).hasAttribute(RigAttr::MarkerMarkup)
+				|| DagUtils::getAbsoluteNamespace(oNode) != absoluteNamespace)
+			{
+				continue;
+			}
+			const std::string name = DagUtils::getShortName(oNode);
+			if (names.count(name) != 0)
+			{
+				continue;
+			}
+			outExisting.unguided.push_back(name);
+			outExisting.nodes[name] = oNode;
+			bool hasMarkup = false;
+			Marker marker;
+			std::string error;
+			if (MarkerScene::readMarkup(oNode, hasMarkup, marker, error) != MStatus::kSuccess || !hasMarkup)
+			{
+				continue;
+			}
+			const auto needed = markups.find(std::make_pair(marker.markup.side, marker.markup.usage));
+			if (needed != markups.end())
+			{
+				report.addError(name, "has the markup " + formatJointSelector(marker.markup) + " that the guide marker " + needed->second
+					+ " needs. Rename, re-mark or delete it");
+			}
+		}
+	}
+
+	bool sameWorld(const MMatrix& mWorld, const std::array<double, 16>& world, double tolerance)
+	{
+		for (unsigned int row = 0; row < 4; ++row)
+		{
+			for (unsigned int column = 0; column < 4; ++column)
+			{
+				if (std::abs(mWorld(row, column) - world[row * 4 + column]) > tolerance)
+				{
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+}
+
+void MarkerScene::compareToScene(
+	const MarkerSet& set,
+	const MarkedJointSet& joints,
+	const MString& namespaceName,
+	GuideBuild::Changes& outChanges,
+	ValidationReport& report)
+{
+	outChanges = GuideBuild::Changes();
+	ExistingMarkers existing;
+	collectExistingMarkers(set, namespaceName, existing, report);
+	for (const Marker& marker : set.markers)
+	{
+		std::array<double, 16> world;
+		std::string error;
+		if (!placeMarker(marker, joints, world, error))
+		{
+			report.addError(marker.name, error);
+			continue;
+		}
+		const auto found = existing.nodes.find(marker.name);
+		if (found == existing.nodes.end())
+		{
+			outChanges.created.push_back(marker.name);
+			continue;
+		}
+		MDagPath nodePath;
+		MFnDagNode(found->second).getPath(nodePath);
+		if (!sameWorld(nodePath.inclusiveMatrix(), world, SkeletonFileFormat::RestGrid))
+		{
+			outChanges.moved.push_back(marker.name);
+		}
+	}
+	outChanges.unguided = existing.unguided;
+}
+
+MStatus MarkerScene::updateMarkerNodes(
+	const MarkerSet& set,
+	const MarkedJointSet& joints,
+	double displaySize,
+	const MString& namespaceName,
+	bool removeUnguided,
+	MDagModifier& dagMod,
+	MObjectArray& oOutNodes,
+	GuideBuild::Changes& outChanges,
+	ValidationReport& report)
+{
+	MStatus status;
+	const std::size_t errorCount = report.errors.size();
+	compareToScene(set, joints, namespaceName, outChanges, report);
+	if (report.errors.size() != errorCount)
+	{
+		return MStatus::kFailure;
+	}
+	ExistingMarkers existing;
+	collectExistingMarkers(set, namespaceName, existing, report);
+
+	const std::size_t count = set.markers.size();
+	std::vector<MObject> oNodes(count);
+	std::vector<char> isNew(count, 0);
+	for (std::size_t i = 0; i < count; ++i)
+	{
+		const auto found = existing.nodes.find(set.markers[i].name);
+		if (found != existing.nodes.end())
+		{
+			oNodes[i] = found->second;
+			continue;
+		}
+		oNodes[i] = dagMod.createNode(RigControlNode::id, MObject::kNullObj, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = dagMod.renameNode(oNodes[i], set.markers[i].name.c_str());
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		isNew[i] = 1;
+	}
+	status = dagMod.doIt();
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	// renameNode makes a clashing name unique, and a renamed marker is another marker, so a clash undoes everything.
+	for (std::size_t i = 0; i < count; ++i)
+	{
+		if (isNew[i] != 0 && DagUtils::getShortName(oNodes[i]) != set.markers[i].name)
+		{
+			CHECK_MSTATUS(dagMod.undoIt());
+			report.addError(set.markers[i].name, "a node with this name already exists in the namespace '" + std::string(namespaceName.asChar()) + "'");
+			return MStatus::kFailure;
+		}
+	}
+
+	MMatrix mDisplaySize;
+	mDisplaySize(0, 0) = displaySize;
+	mDisplaySize(1, 1) = displaySize;
+	mDisplaySize(2, 2) = displaySize;
+	for (std::size_t i = 0; i < count; ++i)
+	{
+		std::array<double, 16> world;
+		std::string error;
+		placeMarker(set.markers[i], joints, world, error);
+		status = queueSetWorld(oNodes[i], MathUtils::toMMatrix(world), dagMod);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		if (isNew[i] != 0)
+		{
+			status = dagMod.newPlugValueShort(MPlug(oNodes[i], RigControlNode::aShapeType), static_cast<short>(kEditingShape));
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+			MPlug pShapeTransform(oNodes[i], RigControlNode::aShapeTransform);
+			status = DagUtils::setMatrixPlug(pShapeTransform, mDisplaySize, dagMod);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+			MObject oMarkupAttr;
+			status = queueAddMarkupAttribute(oNodes[i], dagMod, oMarkupAttr);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+		}
+	}
+	if (removeUnguided)
+	{
+		for (const std::string& name : outChanges.unguided)
+		{
+			const MObject oNode = existing.nodes.at(name);
+			const MFnDagNode fnNode(oNode);
+			for (unsigned int c = 0; c < fnNode.childCount(); ++c)
+			{
+				const MObject oChild = fnNode.child(c);
+				if (oChild.hasFn(MFn::kTransform))
+				{
+					status = dagMod.reparentNode(oChild, MObject::kNullObj);
+					CHECK_MSTATUS_AND_RETURN_IT(status);
+				}
+			}
+			status = dagMod.deleteNode(oNode);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+		}
+	}
+	status = dagMod.doIt();
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	for (std::size_t i = 0; i < count; ++i)
+	{
+		const MPlug pMarkup = MFnDependencyNode(oNodes[i]).findPlug(RigAttr::MarkerMarkup, false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = dagMod.newPlugValueString(pMarkup, serializeMarkerMarkup(set.markers[i]).c_str());
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+	}
+	status = dagMod.doIt();
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	oOutNodes.clear();
+	for (const MObject& oNode : oNodes)
+	{
+		oOutNodes.append(oNode);
+	}
+	return MStatus::kSuccess;
 }
