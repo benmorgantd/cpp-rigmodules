@@ -138,6 +138,11 @@ namespace RibbonSolve
 	// constraint with the end as driver and the mid as parent). mRest and mWorld are by anchor.
 	void anchorFrames(const MMatrix* mRest, const MMatrix* mWorld, short startRotation, short endRotation, MMatrix* outFrames);
 
+	// Gives an anchored ribbon's controls and bind joints the scale of the space its anchors sit in. The anchor frames and the curve's
+	// frames have unit axes, so a scaled parent (a Layout) moves the positions but leaves every axis at scale 1. The axes of each OPM
+	// are scaled, then each world and socket are rebuilt from the local (a control moved in its own, larger, space moves that far).
+	void scaleAnchoredAxes(const RibbonMath::Setup& setup, const MMatrix* mLocal, double scale, Result& result);
+
 	// The anchors' part of an anchored setup: their rests are the fk chain the curve passes through, with a corner at the mid. compute()
 	// sets it on the setup it reads back, and the inverse on the one it rebuilds, so both run the one rule. False when two anchors sit on
 	// each other.

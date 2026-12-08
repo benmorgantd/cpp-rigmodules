@@ -140,6 +140,38 @@ public:
 	{
 		return MVector(mMatrix[3][0], mMatrix[3][1], mMatrix[3][2]);
 	}
+
+	// The uniform scale a space carries: the length of its first axis. A parent's delta from rest is 1 for a space that is not
+	// scaled, and a Layout scaled by 2 gives 2. Only a uniform scale is meant to be read this way.
+	static inline double uniformScaleOf(const MMatrix& mMatrix)
+	{
+		return MVector(mMatrix[0][0], mMatrix[0][1], mMatrix[0][2]).length();
+	}
+
+	// The matrix with its three axes multiplied by scale and its translation left where it is: a frame at a place, given a size.
+	static inline MMatrix scaleAxes(const MMatrix& mMatrix, double scale)
+	{
+		MMatrix result = mMatrix;
+		for (unsigned int r = 0; r < 3; ++r)
+		{
+			for (unsigned int c = 0; c < 3; ++c)
+			{
+				result[r][c] *= scale;
+			}
+		}
+		return result;
+	}
+
+	// The matrix with its three axes and its translation multiplied by scale (the matrix times a uniform scale about the origin).
+	// A rest offset given this, then put in a scaled frame, lands where the scaled rig has it.
+	static inline MMatrix scaleRows(const MMatrix& mMatrix, double scale)
+	{
+		MMatrix result = scaleAxes(mMatrix, scale);
+		result[3][0] *= scale;
+		result[3][1] *= scale;
+		result[3][2] *= scale;
+		return result;
+	}
 };
 
 // Typed array plugs (points, vectors, ints), which carry lists too long for a plug per element. Vec3 is the Maya-free vector of

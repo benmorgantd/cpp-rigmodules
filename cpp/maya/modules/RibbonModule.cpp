@@ -523,6 +523,8 @@ MStatus RibbonModuleNode::computeAnchored(const MPlug& plug, MDataBlock& data, M
 
 	RibbonSolve::Result solve;
 	RibbonSolve::evaluate(setup, paramsFromChannels(channelValues), mRest, mLocal, MMatrix::identity, MMatrix::identity, solve, mFrames);
+	// The start anchor's plug carries the space's scale (a Layout's), which the curve's unit-axis frames leave out.
+	RibbonSolve::scaleAnchoredAxes(setup, mLocal, MathUtils::uniformScaleOf(MathUtils::computeDeltaFromRest(mAnchorRest[0], mAnchorWorld[0])), solve);
 
 	SolvedOutputs outputs = openSolvedOutputs(data, aJointOPM, status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -818,8 +820,11 @@ ModuleInverseResult RibbonModuleNode::anchoredInverse(const ModuleInverseContext
 
 	// 3. The interior ik controls have no joint, so they keep the fallback (the sidecar's value, else the rest). The tweakers carry what is
 	// left, so a bind joint that is present comes back exactly whatever the ik controls hold.
+	// The forward solve gives the controls and bind joints their anchors' scale, so the restore does too (the same factor compute() reads).
+	const double spaceScale = MathUtils::uniformScaleOf(input.parentDelta[firstPlug]);
 	RibbonSolve::Result solve;
 	RibbonSolve::evaluate(setup, params, mRest, mLocal, MMatrix::identity, MMatrix::identity, solve, mFrames);
+	RibbonSolve::scaleAnchoredAxes(setup, mLocal, spaceScale, solve);
 	bool hasEveryBindJoint = true;
 	for (int i = 0; i < bindCount; ++i)
 	{
@@ -837,6 +842,7 @@ ModuleInverseResult RibbonModuleNode::anchoredInverse(const ModuleInverseContext
 
 	// 4. The sockets, with the tweakers as they now are.
 	RibbonSolve::evaluate(setup, params, mRest, mLocal, MMatrix::identity, MMatrix::identity, solve, mFrames);
+	RibbonSolve::scaleAnchoredAxes(setup, mLocal, spaceScale, solve);
 	for (int j = 0; j < interiorCount; ++j)
 	{
 		result.socketWorld[static_cast<std::size_t>(j)] = solve.mWorld[j + 1];

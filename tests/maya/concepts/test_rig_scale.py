@@ -1,13 +1,10 @@
-"""Scaling a layout control must scale the whole rig with it. A known bug (D94): this is an expected failure until the fix lands,
-then it moves to concepts/ and loses its decorator.
+"""Scaling a layout control must scale the whole rig with it (D94).
 
 Found on the viking character (2026-12): scaling the layout control left the ribbons wrong. Each case builds a fixture rig,
 scales one layout control uniformly, and compares every joint's world matrix with the rest world scaled about that control's
 origin (positions and axes both scale). The message of a failure names each joint that is off, so the joints say which
 module does not follow its parent's scale.
 """
-import unittest
-
 from maya import cmds
 import maya.api.OpenMaya as om
 
@@ -65,7 +62,6 @@ class RigScale(RigTestCase):
                 found += 1
         return found
 
-    @unittest.expectedFailure
     def test_scaling_a_layout_control_scales_every_joint(self):
         for template, skeleton, markers in CASES:
             for layout in LAYOUT_CONTROLS:

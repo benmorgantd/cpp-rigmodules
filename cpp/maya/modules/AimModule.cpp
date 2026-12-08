@@ -59,10 +59,12 @@ namespace
 
 	// The aim joint's world from the three part worlds (the aim part's own, as its control step left it): +X toward the
 	// target, +Z toward up, then the rest offset so it equals the joint's rest matrix at rest. compute() and the inverse
-	// both build the aim joint here, so the two can't drift.
+	// both build the aim joint here, so the two can't drift. The aim matrix has unit axes, so the scale of the aim part's space (a
+	// scaled Layout) goes into the rest offset, which puts it on the joint's axes and on the offset's own translation.
 	MMatrix computeAimJointWorld(const MMatrix& mAimWorld, const MMatrix& mTargetWorld, const MMatrix& mUpWorld, const MMatrix& mAimRestOffset)
 	{
-		return mAimRestOffset * MathUtils::computeAimMatrix(position(mAimWorld), position(mTargetWorld), position(mUpWorld), mAimWorld);
+		return MathUtils::scaleRows(mAimRestOffset, MathUtils::uniformScaleOf(mAimWorld))
+			* MathUtils::computeAimMatrix(position(mAimWorld), position(mTargetWorld), position(mUpWorld), mAimWorld);
 	}
 
 	// Offset so the aim joint keeps its original rest orientation (bind pose safe): jointRest * aimSolvedRest^-1.

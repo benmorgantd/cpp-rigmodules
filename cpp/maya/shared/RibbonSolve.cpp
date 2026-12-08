@@ -236,6 +236,17 @@ void RibbonSolve::anchorFrames(const MMatrix* mRest, const MMatrix* mWorld, shor
 	}
 }
 
+void RibbonSolve::scaleAnchoredAxes(const RibbonMath::Setup& setup, const MMatrix* mLocal, double scale, Result& result)
+{
+	const int slotCount = setup.controlCount + setup.bindCount;
+	for (int slot = 0; slot < slotCount; ++slot)
+	{
+		result.mControlOPM[slot] = MathUtils::scaleAxes(result.mControlOPM[slot], scale);
+		result.mWorld[slot] = mLocal[slot] * result.mControlOPM[slot];
+		result.mSocketWorld[slot] = result.mWorld[slot];
+	}
+}
+
 bool RibbonSolve::setAnchors(RibbonMath::Setup& setup, const MMatrix* mAnchorRest)
 {
 	setup.fkAnchors = true;

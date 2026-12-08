@@ -181,8 +181,11 @@ void TwoBoneIkSolve::evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& o
 	input.root = vRoot;
 	input.handle = MathUtils::translationOf(mReach);
 	input.pole = MathUtils::translationOf(poleStep.mWorld);
-	input.length1 = eval.rest.length1;
-	input.length2 = eval.rest.length2;
+	// The handle and the root are world positions, so a scaled parent (a Layout) scales the rest bone lengths and the joints' rest
+	// offsets with it. Without it the limb stops at its unscaled reach and its joints come out unscaled.
+	const double scale = MathUtils::uniformScaleOf(eval.mUpperDelta);
+	input.length1 = eval.rest.length1 * scale;
+	input.length2 = eval.rest.length2 * scale;
 	input.stretch = eval.stretch;
 	input.soft = eval.soft;
 	input.pin = eval.pin;
@@ -195,7 +198,7 @@ void TwoBoneIkSolve::evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& o
 	computeLimbFrames(computeTwoBoneIk(input), vRoot, mReach, mFrames);
 	for (unsigned int slot = 0; slot < TwoBoneIkSlot::LimbCount; ++slot)
 	{
-		outResult.mJointWorld[slot] = MathUtils::blendMatrices(mFkWorld[slot], eval.rest.ikRestOffset[slot] * mFrames[slot], eval.blend);
+		outResult.mJointWorld[slot] = MathUtils::blendMatrices(mFkWorld[slot], MathUtils::scaleRows(eval.rest.ikRestOffset[slot], scale) * mFrames[slot], eval.blend);
 	}
 }
 

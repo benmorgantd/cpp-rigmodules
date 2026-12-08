@@ -856,8 +856,10 @@ ModuleInverseResult TwoBoneIkNode::inverse(const ModuleInverseContext& context, 
 	ikInput.root = vRoot;
 	ikInput.mid = vMid;
 	ikInput.end = vEnd;
-	ikInput.length1 = eval.rest.length1;
-	ikInput.length2 = eval.rest.length2;
+	// The joints are in the scaled space, so the bone lengths are too, as in the forward solve.
+	const double limbScale = MathUtils::uniformScaleOf(eval.mUpperDelta);
+	ikInput.length1 = eval.rest.length1 * limbScale;
+	ikInput.length2 = eval.rest.length2 * limbScale;
 	ikInput.stretch = eval.stretch;
 	ikInput.soft = eval.soft;
 	ikInput.pin = eval.pin;
@@ -873,7 +875,7 @@ ModuleInverseResult TwoBoneIkNode::inverse(const ModuleInverseContext& context, 
 	// The handle has no scale channel, so in the scene it carries its space's scale (a Layout's): the reach is given that scale, so the
 	// handle's local comes out rigid and the scene's handle is the one placed here. Only the foot's case needs it: F turns about pivots
 	// away from the handle, so a scaled handle would move the reach, where without a foot only the reach's position is read.
-	const double scale = MVector(eval.mIkDelta[0][0], eval.mIkDelta[0][1], eval.mIkDelta[0][2]).length();
+	const double scale = MathUtils::uniformScaleOf(eval.mIkDelta);
 	MMatrix mScaledReach = orthonormalFrame(mEndFrame, ik.handle);
 	for (int r = 0; r < 3; ++r)
 	{
@@ -913,8 +915,8 @@ ModuleInverseResult TwoBoneIkNode::inverse(const ModuleInverseContext& context, 
 	check.root = vRoot;
 	check.handle = ik.handle;
 	check.pole = ik.pole;
-	check.length1 = eval.rest.length1;
-	check.length2 = eval.rest.length2;
+	check.length1 = ikInput.length1;
+	check.length2 = ikInput.length2;
 	check.stretch = eval.stretch;
 	check.soft = eval.soft;
 	check.pin = eval.pin;
@@ -923,7 +925,7 @@ ModuleInverseResult TwoBoneIkNode::inverse(const ModuleInverseContext& context, 
 	check.restBendNormal = eval.rest.restBendNormal;
 	check.restAxis = ikInput.restAxis;
 	const TwoBoneIkResult forward = TwoBoneIkSolve::computeTwoBoneIk(check);
-	const double tolerance = kMaxIkMismatch * (eval.rest.length1 + eval.rest.length2);
+	const double tolerance = kMaxIkMismatch * (ikInput.length1 + ikInput.length2);
 	if ((forward.mid - vMid).length() > tolerance || (forward.end - vEnd).length() > tolerance)
 	{
 		result.warnings.push_back("IK can't make the joints' pose: their bone lengths differ from the rig's with stretch and pin off, or the limb is past its reach. "
