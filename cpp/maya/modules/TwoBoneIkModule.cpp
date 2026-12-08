@@ -390,9 +390,12 @@ namespace Part
 			CHECK_MSTATUS_AND_RETURN_IT(status);
 			for (unsigned int slot = 0; slot < TwoBoneIkSlot::LimbCount; ++slot)
 			{
-				status = hRestOffset.jumpToElement(slot);
-				CHECK_MSTATUS_AND_RETURN_IT(status);
-				eval.rest.ikRestOffset[slot] = hRestOffset.inputValue().asMatrix();
+				// A saved scene drops an element that still holds its default (an identity offset), so a reopened rig has no
+				// element for it: a missing one reads as the identity the struct starts with.
+				if (hRestOffset.jumpToElement(slot) == MStatus::kSuccess)
+				{
+					eval.rest.ikRestOffset[slot] = hRestOffset.inputValue().asMatrix();
+				}
 			}
 		}
 

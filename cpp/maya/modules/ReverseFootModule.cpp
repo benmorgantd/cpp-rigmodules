@@ -310,19 +310,29 @@ bool ReverseFootModuleNode::readPivots(MDataBlock& data, std::array<FootSolve::P
 	CHECK_MSTATUS_AND_RETURN(status, false);
 	MArrayDataHandle hPositions = data.inputArrayValue(aPivotPositions, &status);
 	CHECK_MSTATUS_AND_RETURN(status, false);
-	bool isWhole = hRoles.elementCount() == hPositions.elementCount() && hRoles.elementCount() <= outPivots.size();
-	for (unsigned int i = 0; isWhole && i < hRoles.elementCount(); ++i)
+	// The positions say how many pivots there are. A saved scene drops a role that still holds its default (the heel is 0), so a
+	// reopened rig has no element for it: a role with no element reads as the default.
+	if (hPositions.elementCount() > outPivots.size())
 	{
-		isWhole = hRoles.jumpToElement(i) == MStatus::kSuccess && hPositions.jumpToElement(i) == MStatus::kSuccess;
-		if (isWhole)
-		{
-			const MMatrix mPosition = hPositions.inputValue().asMatrix();
-			outPivots[outCount].role = static_cast<FootSolve::Role>(hRoles.inputValue().asInt());
-			outPivots[outCount].position = { mPosition(3, 0), mPosition(3, 1), mPosition(3, 2) };
-			++outCount;
-		}
+		return false;
 	}
-	return isWhole && outCount > 0;
+	for (unsigned int e = 0; e < hPositions.elementCount(); ++e)
+	{
+		if (hPositions.jumpToArrayElement(e) != MStatus::kSuccess)
+		{
+			return false;
+		}
+		const MMatrix mPosition = hPositions.inputValue().asMatrix();
+		int role = 0;
+		if (hRoles.jumpToElement(hPositions.elementIndex()) == MStatus::kSuccess)
+		{
+			role = hRoles.inputValue().asInt();
+		}
+		outPivots[outCount].role = static_cast<FootSolve::Role>(role);
+		outPivots[outCount].position = { mPosition(3, 0), mPosition(3, 1), mPosition(3, 2) };
+		++outCount;
+	}
+	return outCount > 0;
 }
 
 FootSolve::Channels ReverseFootModuleNode::readChannels(MDataBlock& data)

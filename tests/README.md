@@ -105,7 +105,7 @@ tests/
     golden/                      golden interface snapshots
     modules/                     one file per rig module
     commands/                    one file per Maya command
-    concepts/                    naming, sockets, undo/redo, validation, loading, plugin, doc examples
+    concepts/                    naming, sockets, undo/redo, save/reopen, validation, loading, plugin, doc examples
     known/                       known bugs as expected failures
 ```
 

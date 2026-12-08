@@ -408,7 +408,9 @@ MStatus RibbonModuleNode::compute(const MPlug& plug, MDataBlock& data)
 	MStatus status;
 	MArrayDataHandle hAnchorRest = data.inputArrayValue(aAnchorRest, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
-	if (hAnchorRest.elementCount() == RibbonSolve::AnchorCount)
+	// A plain ribbon has no anchor rests. A saved scene drops an identity element (an anchor at the world origin), so an anchored
+	// ribbon reopens with fewer than AnchorCount elements: any element at all means anchored, and a missing one reads as identity.
+	if (hAnchorRest.elementCount() > 0)
 	{
 		return computeAnchored(plug, data, hAnchorRest);
 	}

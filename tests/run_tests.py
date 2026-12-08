@@ -74,6 +74,7 @@ TIERS = [
         "concepts.test_sockets",
         "concepts.test_naming",
         "concepts.test_undo_redo",
+        "concepts.test_save_reopen",        # a saved and reopened scene gives the same joint worlds, at rest and posed, per module type
         "commands.test_rig_control_cmds",   # control markup, traversal and shape files on a built rig
         "commands.test_rig_info",           # getRigInfo and the rigmodules Python query
         "commands.test_skin_weight_cmds",   # weight files; binding at rest needs a built rig
