@@ -96,6 +96,7 @@ namespace
 				guide.shapeCount = plugOf(oGuideNode, GuideNodeAttr::ShapeCount).asInt();
 				guide.isStretched = plugOf(oGuideNode, GuideNodeAttr::Stretch).asBool();
 				guide.spacing = plugOf(oGuideNode, GuideNodeAttr::Spacing).asShort() == static_cast<short>(GuideSpacing::Ends) ? GuideSpacing::Ends : GuideSpacing::Even;
+				guide.fit = plugOf(oGuideNode, GuideNodeAttr::Fit).asShort() == static_cast<short>(GuideFit::Cv) ? GuideFit::Cv : GuideFit::Through;
 				guide.segmentLengths = guideSegmentLengthsFromText(plugOf(oGuideNode, GuideNodeAttr::SegmentLengths).asString().asChar());
 			}
 		}
@@ -240,6 +241,7 @@ namespace
 				CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueInt(MPlug(oSolver, RigGuideNode::aShapeCount), guide.shapeCount));
 				CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oSolver, RigGuideNode::aStretch), guide.isStretched));
 				CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oSolver, RigGuideNode::aSpacing), static_cast<short>(guide.spacing)));
+				CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oSolver, RigGuideNode::aFit), static_cast<short>(guide.fit)));
 				CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(MPlug(oSolver, RigGuideNode::aSegmentLengths), guideSegmentLengthsText(guide.segmentLengths).c_str()));
 			}
 		}
@@ -386,7 +388,7 @@ namespace
 		}
 		// What shapes the joints and how the guide draws follow the source, so a resize or a typed change on the Left reaches here.
 		const MObject* followed[]{ &RigGuideNode::aParentIsEnd, &RigGuideNode::aShowPlane, &RigGuideNode::aJointCount, &RigGuideNode::aPlanar, &RigGuideNode::aStartIndex,
-			&RigGuideNode::aPlacement, &RigGuideNode::aShapeCount, &RigGuideNode::aStretch, &RigGuideNode::aSpacing, &RigGuideNode::aSegmentLengths,
+			&RigGuideNode::aPlacement, &RigGuideNode::aShapeCount, &RigGuideNode::aStretch, &RigGuideNode::aSpacing, &RigGuideNode::aFit, &RigGuideNode::aSegmentLengths,
 			&RigGuideNode::aEndOrient, &RigGuideNode::aFootJoints, &RigGuideNode::aJointFlags };
 		for (const MObject* oAttr : followed)
 		{
@@ -554,7 +556,7 @@ std::vector<double> GuideScene::evenSegmentLengths(const MObject& oGuideNode, in
 	}
 	// The pins are in scene units: the file's lengths are the set's scale smaller.
 	const double scale = VectorMath::length(VectorMath::row(MathUtils::toMat4(DagUtils::getMatrixFromPlug(pPins.elementByLogicalIndex(0))), 0));
-	std::vector<double> lengths = GuideCurve::evenSegmentLengths(shape, jointCount);
+	std::vector<double> lengths = GuideCurve::evenSegmentLengths(shape, guide.fit, jointCount);
 	for (double& length : lengths)
 	{
 		length /= scale;

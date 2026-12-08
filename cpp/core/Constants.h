@@ -257,6 +257,7 @@ namespace GuideFileKey
 	inline constexpr const char* ShapeCount{ "shapeCount" };
 	inline constexpr const char* Stretch{ "stretch" };
 	inline constexpr const char* Spacing{ "spacing" };
+	inline constexpr const char* Fit{ "fit" };
 	inline constexpr const char* SegmentLengths{ "segmentLengths" };
 	inline constexpr const char* EndOrient{ "endOrient" };
 	inline constexpr const char* FootJoints{ "footJoints" };
@@ -284,6 +285,7 @@ namespace GuideNodeAttr
 	inline constexpr const char* ShapeCount{ GuideFileKey::ShapeCount };      // a curve chain: how many pins shape the curve
 	inline constexpr const char* Stretch{ GuideFileKey::Stretch };
 	inline constexpr const char* Spacing{ GuideFileKey::Spacing };
+	inline constexpr const char* Fit{ GuideFileKey::Fit };   // a curve chain: through its shape pins, or the pins are cvs
 	inline constexpr const char* SegmentLengths{ GuideFileKey::SegmentLengths };  // a JSON array, jointCount - 1 lengths
 	inline constexpr const char* EndOrient{ GuideFileKey::EndOrient };
 	inline constexpr const char* FootJoints{ GuideFileKey::FootJoints };

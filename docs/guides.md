@@ -130,7 +130,7 @@ The `rigGuide` node has `showPlane` (a limb or planar chain's plane, drawn as a 
 - `scale` is the set root's scale. `skeletonHash` is the hash of the skeleton the guides last made, empty before one was made.
 - `parent` is `null` or `[guide name, joint index or "end"]`.
 - A pin is a 16-number matrix, row by row as Maya's `MMatrix`, translation in the last row, scale included. A guide's first pin (`pin0`, or `start`) is relative to its parent joint (the set's scale when there is no parent). Every other pin is relative to the first pin, except a joint's roll pin, which is relative to the shared `roll` pin, and a limb's `mid`, `ball` and `toeTip`, which are relative to the limb's plane frame so they turn with the plane when the pole moves.
-- A chain writes `startIndex` only when it is not 0. A `curve` chain also writes `shapeCount`, `stretch`, `spacing` and `segmentLengths`. A non-planar chain has a `roll<j>` pin per joint.
+- A chain writes `startIndex` only when it is not 0. A `curve` chain also writes `shapeCount`, `stretch`, `spacing` and `segmentLengths`, and `fit` (`"cv"`) when its shape pins are control vertices: a cv curve starts on the first pin and ends on the last but does not touch the pins between, and the guide draws the line through the pins in grey. Without `fit` the curve passes through every shape pin. A non-planar chain has a `roll<j>` pin per joint.
 - A Right guide that follows its Left guide is not stored. It is stored as its own guide once `mirror` is off.
 - `loadRigGuides` reads every problem at once and creates nothing when the file is invalid or a node a guide needs already has its name.
 

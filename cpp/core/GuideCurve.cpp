@@ -39,6 +39,43 @@ namespace
 		return blend(b1, b2, t1, t2, at);
 	}
 
+	// The point at parameter t of the clamped uniform B-spline of the given degree with these control vertices (de Boor). The knots
+	// are 0 repeated degree + 1 times, then 1, 2, ..., then the last value repeated degree + 1 times, so the curve starts on the
+	// first cv and ends on the last.
+	Vec3 deBoor(const std::vector<Vec3>& cvs, int degree, double t)
+	{
+		const int n = static_cast<int>(cvs.size());
+		const double last = static_cast<double>(n - degree);
+		const auto knot = [&](int i)
+		{
+			if (i <= degree)
+			{
+				return 0.0;
+			}
+			return i >= n ? last : static_cast<double>(i - degree);
+		};
+		int span = degree;
+		while (span < n - 1 && t >= knot(span + 1))
+		{
+			++span;
+		}
+		std::vector<Vec3> d;
+		for (int j = 0; j <= degree; ++j)
+		{
+			d.push_back(cvs[static_cast<std::size_t>(span - degree + j)]);
+		}
+		for (int r = 1; r <= degree; ++r)
+		{
+			for (int j = degree; j >= r; --j)
+			{
+				const int i = span - degree + j;
+				const double alpha = (t - knot(i)) / (knot(i + degree - r + 1) - knot(i));
+				d[static_cast<std::size_t>(j)] = VectorMath::lerp(d[static_cast<std::size_t>(j - 1)], d[static_cast<std::size_t>(j)], alpha);
+			}
+		}
+		return d[static_cast<std::size_t>(degree)];
+	}
+
 	Vec3 endTangent(const GuideCurve::Curve& curve, bool atStart)
 	{
 		const std::size_t n = curve.points.size();
@@ -54,7 +91,7 @@ namespace GuideCurve
 		return distances.empty() ? 0.0 : distances.back();
 	}
 
-	Curve build(const std::vector<Vec3>& shape)
+	Curve build(const std::vector<Vec3>& shape, GuideFit fit)
 	{
 		Curve curve;
 		if (shape.size() < 2)
@@ -64,6 +101,17 @@ namespace GuideCurve
 		if (shape.size() == 2)
 		{
 			curve.points = shape;
+		}
+		else if (fit == GuideFit::Cv)
+		{
+			// Cubic where there are four cvs or more, else as high a degree as the cvs allow (three cvs: a parabola).
+			const int degree = std::min(3, static_cast<int>(shape.size()) - 1);
+			const double end = static_cast<double>(static_cast<int>(shape.size()) - degree);
+			const int samples = SamplesPerSpan * (static_cast<int>(shape.size()) - 1);
+			for (int k = 0; k <= samples; ++k)
+			{
+				curve.points.push_back(deBoor(shape, degree, end * k / samples));
+			}
 		}
 		else
 		{
@@ -112,14 +160,14 @@ namespace GuideCurve
 		return VectorMath::lerp(curve.points[i - 1], curve.points[i], t);
 	}
 
-	Placement placeJoints(const std::vector<Vec3>& shape, int jointCount, bool isStretched, GuideSpacing spacing, const std::vector<double>& segmentLengths)
+	Placement placeJoints(const std::vector<Vec3>& shape, GuideFit fit, int jointCount, bool isStretched, GuideSpacing spacing, const std::vector<double>& segmentLengths)
 	{
 		Placement placement;
 		if (shape.empty() || jointCount < 1)
 		{
 			return placement;
 		}
-		const Curve curve = build(shape);
+		const Curve curve = build(shape, fit);
 		const double total = curve.length();
 		const int last = jointCount - 1;
 
@@ -174,12 +222,12 @@ namespace GuideCurve
 		return result;
 	}
 
-	std::vector<double> evenSegmentLengths(const std::vector<Vec3>& shape, int jointCount)
+	std::vector<double> evenSegmentLengths(const std::vector<Vec3>& shape, GuideFit fit, int jointCount)
 	{
 		if (jointCount < 2)
 		{
 			return {};
 		}
-		return std::vector<double>(static_cast<std::size_t>(jointCount - 1), build(shape).length() / (jointCount - 1));
+		return std::vector<double>(static_cast<std::size_t>(jointCount - 1), build(shape, fit).length() / (jointCount - 1));
 	}
 }

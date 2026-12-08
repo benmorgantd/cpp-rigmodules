@@ -18,6 +18,7 @@ namespace
 	const Vec3 kCurveColor{ 0.35, 0.80, 0.95 };
 	// The part of a curve the joints do not reach.
 	const Vec3 kCurveSpareColor{ 0.22, 0.30, 0.33 };
+	const Vec3 kHullColor{ 0.45, 0.50, 0.55 };   // the line through a cv curve's pins, which the curve does not touch
 
 	// The arrow's head: two short strokes back from the tip, spread about the arrow's direction.
 	void addArrow(Primitives& out, const Vec3& from, const Vec3& direction, double length, const Vec3& color)
@@ -101,13 +102,22 @@ GuideDraw::Primitives GuideDraw::build(const Guide& guide, const std::vector<Mat
 		{
 			shape.push_back(VectorMath::origin(pinWorlds[static_cast<std::size_t>(i)]));
 		}
-		const GuideCurve::Curve curve = GuideCurve::build(shape);
+		const GuideCurve::Curve curve = GuideCurve::build(shape, guide.fit);
 		const double reach = guide.isStretched ? curve.length() : std::accumulate(guide.segmentLengths.begin(), guide.segmentLengths.end(), 0.0);
 		for (std::size_t i = 0; i + 1 < curve.points.size(); ++i)
 		{
 			out.lineEnds.push_back(curve.points[i]);
 			out.lineEnds.push_back(curve.points[i + 1]);
 			out.lineColors.push_back(curve.distances[i] < reach ? kCurveColor : kCurveSpareColor);
+		}
+		if (guide.fit == GuideFit::Cv)
+		{
+			for (std::size_t i = 0; i + 1 < shape.size(); ++i)
+			{
+				out.lineEnds.push_back(shape[i]);
+				out.lineEnds.push_back(shape[i + 1]);
+				out.lineColors.push_back(kHullColor);
+			}
 		}
 	}
 

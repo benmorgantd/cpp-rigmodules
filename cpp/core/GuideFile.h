@@ -69,10 +69,18 @@ enum class GuideSpacing
 	Ends,   // closer together at both ends
 };
 
+// How a curve chain's curve relates to its shape pins.
+enum class GuideFit
+{
+	Through,   // the curve passes through every pin
+	Cv,        // the pins are control vertices of a smooth B-spline that starts and ends on the first and last pin, like a Maya CV curve
+};
+
 const char* guideKindName(GuideKind kind);
 const char* guideEndOrientName(GuideEndOrient endOrient);
 const char* guidePlacementName(GuidePlacement placement);
 const char* guideSpacingName(GuideSpacing spacing);
+const char* guideFitName(GuideFit fit);
 
 // A curve chain's segment lengths as the JSON array text its node stores them in, and back. Text that is not an array of
 // numbers gives an empty list.
@@ -147,6 +155,7 @@ struct Guide
 	int shapeCount = 2;                  // shape pins, 2 or more
 	bool isStretched = false;            // JSON key "stretch": joints spread over the whole curve, else each keeps its segment length
 	GuideSpacing spacing{ GuideSpacing::Even };   // when stretched
+	GuideFit fit{ GuideFit::Through };   // JSON key "fit", written only when not Through
 	std::vector<double> segmentLengths;   // jointCount - 1 lengths, used when not stretched
 	GuideEndOrient endOrient{ GuideEndOrient::Plane };   // a limb
 	bool hasFootJoints = false;          // JSON key "footJoints", a limb

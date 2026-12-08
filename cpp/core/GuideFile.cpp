@@ -90,6 +90,11 @@ const char* guideSpacingName(GuideSpacing spacing)
 	return spacing == GuideSpacing::Ends ? "ends" : "even";
 }
 
+const char* guideFitName(GuideFit fit)
+{
+	return fit == GuideFit::Cv ? "cv" : "through";
+}
+
 bool guidePinUsesRotation(const Guide& guide, std::size_t pinIndex)
 {
 	// The first pin is the guide's own frame, a point or a marker is that frame, the roll pins (the shared one and a joint's own)
@@ -619,6 +624,10 @@ std::string serializeGuides(const GuideSet& set)
 				out += keyText(GuideFileKey::ShapeCount) + std::to_string(guide.shapeCount) + ", ";
 				out += keyText(GuideFileKey::Stretch) + boolText(guide.isStretched) + ", ";
 				out += keyText(GuideFileKey::Spacing) + jsonText(guideSpacingName(guide.spacing)) + ", ";
+				if (guide.fit != GuideFit::Through)
+				{
+					out += keyText(GuideFileKey::Fit) + jsonText(guideFitName(guide.fit)) + ", ";
+				}
 				out += keyText(GuideFileKey::SegmentLengths) + "[";
 				for (std::size_t s = 0; s < guide.segmentLengths.size(); ++s)
 				{
@@ -755,7 +764,7 @@ namespace
 					{ GuideFileKey::Name, GuideFileKey::Kind, GuideFileKey::Side, GuideFileKey::Parent, GuideFileKey::Pins, GuideFileKey::Placement,
 						GuideFileKey::JointCount, GuideFileKey::Planar, GuideFileKey::ShapeCount, GuideFileKey::Stretch, GuideFileKey::Spacing,
 						GuideFileKey::SegmentLengths },
-					{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin, GuideFileKey::StartIndex, GuideFileKey::JointFlags }, where, report);
+					{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin, GuideFileKey::StartIndex, GuideFileKey::JointFlags, GuideFileKey::Fit }, where, report);
 			}
 			else
 			{
@@ -894,6 +903,19 @@ namespace
 				{
 					report.addError(path(GuideFileKey::Spacing), std::string("must be \"") + guideSpacingName(GuideSpacing::Even) + "\" or \""
 						+ guideSpacingName(GuideSpacing::Ends) + "\"");
+				}
+				const auto fitIt = entry.find(GuideFileKey::Fit);
+				if (fitIt != entry.end())
+				{
+					if (*fitIt == guideFitName(GuideFit::Cv))
+					{
+						guide.fit = GuideFit::Cv;
+					}
+					else if (*fitIt != guideFitName(GuideFit::Through))
+					{
+						report.addError(path(GuideFileKey::Fit), std::string("must be \"") + guideFitName(GuideFit::Through) + "\" or \""
+							+ guideFitName(GuideFit::Cv) + "\"");
+					}
 				}
 				const nlohmann::json& lengths = entry.at(GuideFileKey::SegmentLengths);
 				if (!lengths.is_array() || !std::all_of(lengths.begin(), lengths.end(), [](const nlohmann::json& n)

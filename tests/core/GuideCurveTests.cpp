@@ -50,7 +50,7 @@ namespace
 		guide.jointCount = jointCount;
 		guide.shapeCount = static_cast<int>(shape.size());
 		guide.isStretched = isStretched;
-		guide.segmentLengths = GuideCurve::evenSegmentLengths(shape, jointCount);
+		guide.segmentLengths = GuideCurve::evenSegmentLengths(shape, guide.fit, jointCount);
 
 		const std::vector<std::string> names = guidePinNames(guide);
 		for (std::size_t i = 0; i < names.size(); ++i)
@@ -83,7 +83,7 @@ namespace
 // The curve passes through every shape point, so a pin the user drags is on the curve it shapes.
 CORE_TEST(guideCurvePassesThroughTheShapePoints)
 {
-	const GuideCurve::Curve curve = GuideCurve::build(kBentShape);
+	const GuideCurve::Curve curve = GuideCurve::build(kBentShape, GuideFit::Through);
 	for (const Vec3& p : kBentShape)
 	{
 		double nearest = 1.0e9;
@@ -99,7 +99,7 @@ CORE_TEST(guideCurvePassesThroughTheShapePoints)
 // Two shape points give a straight line, and the curve continues along it past either end.
 CORE_TEST(guideCurveOfTwoPointsIsStraightAndContinues)
 {
-	const GuideCurve::Curve curve = GuideCurve::build(kStraightShape);
+	const GuideCurve::Curve curve = GuideCurve::build(kStraightShape, GuideFit::Through);
 	CHECK_CLOSE(curve.length(), 10.0, Tol);
 	CHECK_CLOSE(GuideCurve::pointAt(curve, 4.0).x, 4.0, Tol);
 	CHECK_CLOSE(GuideCurve::pointAt(curve, 13.0).x, 13.0, Tol);
@@ -109,7 +109,7 @@ CORE_TEST(guideCurveOfTwoPointsIsStraightAndContinues)
 // Stretch on: the joints spread over the whole curve, the first and last on its ends.
 CORE_TEST(guideCurveStretchSpreadsJointsEvenly)
 {
-	const GuideCurve::Placement placed = GuideCurve::placeJoints(kStraightShape, 5, true, GuideSpacing::Even, {});
+	const GuideCurve::Placement placed = GuideCurve::placeJoints(kStraightShape, GuideFit::Through, 5, true, GuideSpacing::Even, {});
 	CHECK(placed.joints.size() == 5);
 	CHECK(!placed.isShort);
 	for (std::size_t i = 0; i < 5; ++i)
@@ -121,7 +121,7 @@ CORE_TEST(guideCurveStretchSpreadsJointsEvenly)
 // Ends spacing puts the joints closer together at both ends than in the middle, and keeps the ends and the middle in place.
 CORE_TEST(guideCurveEndsSpacingIsDenserAtTheEnds)
 {
-	const GuideCurve::Placement placed = GuideCurve::placeJoints(kStraightShape, 5, true, GuideSpacing::Ends, {});
+	const GuideCurve::Placement placed = GuideCurve::placeJoints(kStraightShape, GuideFit::Through, 5, true, GuideSpacing::Ends, {});
 	CHECK_CLOSE(placed.joints[0].x, 0.0, Tol);
 	CHECK_CLOSE(placed.joints[2].x, 5.0, Tol);
 	CHECK_CLOSE(placed.joints[4].x, 10.0, Tol);
@@ -135,14 +135,14 @@ CORE_TEST(guideCurveEndsSpacingIsDenserAtTheEnds)
 CORE_TEST(guideCurveWithoutStretchKeepsSegmentLengths)
 {
 	const std::vector<double> lengths{ 3.0, 2.0, 1.0 };
-	const GuideCurve::Placement placed = GuideCurve::placeJoints(kStraightShape, 4, false, GuideSpacing::Even, lengths);
+	const GuideCurve::Placement placed = GuideCurve::placeJoints(kStraightShape, GuideFit::Through, 4, false, GuideSpacing::Even, lengths);
 	CHECK(!placed.isShort);
 	CHECK_CLOSE(placed.joints[1].x, 3.0, Tol);
 	CHECK_CLOSE(placed.joints[2].x, 5.0, Tol);
 	CHECK_CLOSE(placed.joints[3].x, 6.0, Tol);
 
 	// A curve shorter than the lengths: the joints run on straight past the end, and the placement says so.
-	const GuideCurve::Placement shortCurve = GuideCurve::placeJoints({ { 0.0, 0.0, 0.0 }, { 4.0, 0.0, 0.0 } }, 4, false, GuideSpacing::Even, lengths);
+	const GuideCurve::Placement shortCurve = GuideCurve::placeJoints({ { 0.0, 0.0, 0.0 }, { 4.0, 0.0, 0.0 } }, GuideFit::Through, 4, false, GuideSpacing::Even, lengths);
 	CHECK(shortCurve.isShort);
 	CHECK_CLOSE(shortCurve.joints[3].x, 6.0, Tol);
 }
@@ -150,13 +150,13 @@ CORE_TEST(guideCurveWithoutStretchKeepsSegmentLengths)
 // Even segment lengths are the curve's length over the segments: what a new guide stores.
 CORE_TEST(guideCurveEvenSegmentLengths)
 {
-	const std::vector<double> lengths = GuideCurve::evenSegmentLengths(kStraightShape, 5);
+	const std::vector<double> lengths = GuideCurve::evenSegmentLengths(kStraightShape, GuideFit::Through, 5);
 	CHECK(lengths.size() == 4);
 	for (const double length : lengths)
 	{
 		CHECK_CLOSE(length, 2.5, Tol);
 	}
-	CHECK(GuideCurve::evenSegmentLengths(kStraightShape, 1).empty());
+	CHECK(GuideCurve::evenSegmentLengths(kStraightShape, GuideFit::Through, 1).empty());
 }
 
 // A line resampled to a new count keeps its first and last point and spaces the rest evenly by length, across a bend.
@@ -200,7 +200,7 @@ CORE_TEST(guideSolveCurveChainRidesTheCurve)
 	const std::vector<GuideSolve::SolvedJoint>& joints = solved[0].joints;
 	CHECK(joints.size() == 6);
 
-	const GuideCurve::Placement expected = GuideCurve::placeJoints(kBentShape, 6, true, GuideSpacing::Even, {});
+	const GuideCurve::Placement expected = GuideCurve::placeJoints(kBentShape, GuideFit::Through, 6, true, GuideSpacing::Even, {});
 	for (std::size_t i = 0; i < joints.size(); ++i)
 	{
 		const Vec3 p = VectorMath::origin(joints[i].world);
@@ -226,6 +226,88 @@ CORE_TEST(guideSolveCurveChainWarnsWhenShort)
 	CHECK(GuideSolve::solve(set, solved, report));
 	CHECK(solved[0].joints.size() == 4);
 	CHECK(anyContains(report.warnings, "longer than the curve"));
+}
+
+// A cv curve starts on the first pin and ends on the last, but is pulled toward the pins between and does not touch them.
+CORE_TEST(guideCvCurveStartsAndEndsOnTheEndPinsAndSkipsTheMiddleOnes)
+{
+	const GuideCurve::Curve curve = GuideCurve::build(kBentShape, GuideFit::Cv);
+	CHECK(curve.points.size() > 2);
+	CHECK_CLOSE(distanceBetween(curve.points.front(), kBentShape.front()), 0.0, Tol);
+	CHECK_CLOSE(distanceBetween(curve.points.back(), kBentShape.back()), 0.0, Tol);
+	for (std::size_t i = 1; i + 1 < kBentShape.size(); ++i)
+	{
+		double nearest = 1.0e9;
+		for (const Vec3& sample : curve.points)
+		{
+			nearest = std::min(nearest, distanceBetween(sample, kBentShape[i]));
+		}
+		CHECK(nearest > 0.1);
+	}
+	// It stays inside the box of its pins (the convex hull property), and is shorter than the line through them.
+	for (const Vec3& sample : curve.points)
+	{
+		CHECK(sample.x >= -Tol && sample.x <= 5.0 + Tol && sample.y >= -Tol && sample.y <= 8.0 + Tol);
+	}
+	CHECK(curve.length() < GuideCurve::build(kBentShape, GuideFit::Through).length());
+}
+
+// Pins in a row give a straight cv curve, and two or three pins still make a curve (a line, a parabola).
+CORE_TEST(guideCvCurveOfCollinearPinsIsStraightAndFewPinsWork)
+{
+	const std::vector<Vec3> row{ { 0.0, 0.0, 0.0 }, { 2.0, 0.0, 0.0 }, { 4.0, 0.0, 0.0 }, { 6.0, 0.0, 0.0 }, { 8.0, 0.0, 0.0 } };
+	const GuideCurve::Curve straight = GuideCurve::build(row, GuideFit::Cv);
+	CHECK_CLOSE(straight.length(), 8.0, Tol);
+	for (const Vec3& sample : straight.points)
+	{
+		CHECK_CLOSE(sample.y, 0.0, Tol);
+	}
+	CHECK_CLOSE(GuideCurve::build(kStraightShape, GuideFit::Cv).length(), 10.0, Tol);
+	const GuideCurve::Curve parabola = GuideCurve::build({ { 0.0, 0.0, 0.0 }, { 2.0, 4.0, 0.0 }, { 4.0, 0.0, 0.0 } }, GuideFit::Cv);
+	CHECK_CLOSE(distanceBetween(parabola.points.back(), { 4.0, 0.0, 0.0 }), 0.0, Tol);
+	double top = 0.0;
+	for (const Vec3& sample : parabola.points)
+	{
+		top = std::max(top, sample.y);
+	}
+	CHECK_CLOSE(top, 2.0, 1.0e-3);   // a quadratic B-spline peaks half way to its middle control vertex
+}
+
+// The solve rides the joints on the cv curve, and the file keeps fit only when it is not through.
+CORE_TEST(guideSolveAndFileKeepACvFit)
+{
+	Guide guide = makeCurveChain(kBentShape, 6, true);
+	guide.fit = GuideFit::Cv;
+	GuideSet set;
+	set.guides = { guide };
+	std::vector<GuideSolve::SolvedGuide> solved;
+	ValidationReport solveReport;
+	CHECK(GuideSolve::solve(set, solved, solveReport));
+	const GuideCurve::Placement expected = GuideCurve::placeJoints(kBentShape, GuideFit::Cv, 6, true, GuideSpacing::Even, {});
+	for (std::size_t i = 0; i < solved[0].joints.size(); ++i)
+	{
+		CHECK_CLOSE(distanceBetween(VectorMath::origin(solved[0].joints[i].world), expected.joints[i]), 0.0, Tol);
+	}
+
+	const std::string text = serializeGuides(set);
+	CHECK(text.find("\"fit\": \"cv\"") != std::string::npos);
+	GuideSet loaded;
+	ValidationReport report;
+	deserializeGuides(text, loaded, report);
+	CHECK(!report.hasErrors());
+	CHECK(loaded.guides.size() == 1 && loaded.guides[0].fit == GuideFit::Cv);
+	CHECK(serializeGuides(loaded) == text);
+
+	GuideSet through;
+	through.guides = { makeCurveChain(kBentShape, 6, true) };
+	CHECK(serializeGuides(through).find("\"fit\"") == std::string::npos);
+
+	std::string bad = text;
+	bad.replace(bad.find("\"cv\""), 4, "\"nurbs\"");
+	GuideSet rejected;
+	ValidationReport badReport;
+	deserializeGuides(bad, rejected, badReport);
+	CHECK(badReport.hasErrors());
 }
 
 // The file keeps a curve chain's own fields, and a pins chain's text is unchanged by them.

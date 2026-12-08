@@ -238,7 +238,7 @@ namespace GuideSolve
 				std::vector<Vec3> p = pinPoints;
 				if (guide.placement == GuidePlacement::Curve)
 				{
-					const GuideCurve::Placement placed = GuideCurve::placeJoints(pinPoints, guide.jointCount, guide.isStretched, guide.spacing, guide.segmentLengths);
+					const GuideCurve::Placement placed = GuideCurve::placeJoints(pinPoints, guide.fit, guide.jointCount, guide.isStretched, guide.spacing, guide.segmentLengths);
 					p = placed.joints;
 					if (placed.isShort)
 					{

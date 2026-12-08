@@ -47,6 +47,7 @@ public:
 	static MObject aShapeCount;
 	static MObject aStretch;
 	static MObject aSpacing;
+	static MObject aFit;
 	static MObject aSegmentLengths;
 	static MObject aEndOrient;
 	static MObject aFootJoints;

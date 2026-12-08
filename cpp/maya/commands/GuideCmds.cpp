@@ -46,6 +46,7 @@ namespace
 	constexpr const char* kShapeCountFlag{ "-shapeCount" };
 	constexpr const char* kStretchFlag{ "-stretch" };
 	constexpr const char* kSpacingFlag{ "-spacing" };
+	constexpr const char* kFitFlag{ "-curveFit" };   // a long name needs four characters, so not -fit
 	constexpr const char* kFootJointsFlag{ "-footJoints" };
 	constexpr const char* kEndOrientFlag{ "-endOrient" };
 	constexpr const char* kJointNamesFlag{ "-jointNames" };
@@ -159,7 +160,7 @@ namespace
 				const std::array<double, 16>& m = guide.pins[static_cast<std::size_t>(i)].matrix;
 			shape.push_back({ m[12], m[13], m[14] });
 			}
-			guide.segmentLengths = GuideCurve::evenSegmentLengths(shape, guide.jointCount);
+			guide.segmentLengths = GuideCurve::evenSegmentLengths(shape, guide.fit, guide.jointCount);
 		}
 	}
 
@@ -232,6 +233,7 @@ MSyntax CreateRigGuideCmd::newSyntax()
 	CHECK_MSTATUS(syntax.addFlag("-sc", kShapeCountFlag, MSyntax::kLong));
 	CHECK_MSTATUS(syntax.addFlag("-st", kStretchFlag, MSyntax::kBoolean));
 	CHECK_MSTATUS(syntax.addFlag("-sp", kSpacingFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-cf", kFitFlag, MSyntax::kString));
 	CHECK_MSTATUS(syntax.addFlag("-fj", kFootJointsFlag, MSyntax::kBoolean));
 	CHECK_MSTATUS(syntax.addFlag("-eo", kEndOrientFlag, MSyntax::kString));
 	CHECK_MSTATUS(syntax.addFlag("-jn", kJointNamesFlag, MSyntax::kString));
@@ -308,10 +310,10 @@ MStatus CreateRigGuideCmd::doIt(const MArgList& args)
 				return MStatus::kInvalidParameter;
 			}
 		}
-		const bool hasCurveFlag = argData.isFlagSet(kShapeCountFlag) || argData.isFlagSet(kStretchFlag) || argData.isFlagSet(kSpacingFlag);
+		const bool hasCurveFlag = argData.isFlagSet(kShapeCountFlag) || argData.isFlagSet(kStretchFlag) || argData.isFlagSet(kSpacingFlag) || argData.isFlagSet(kFitFlag);
 		if (hasCurveFlag && guide.placement != GuidePlacement::Curve)
 		{
-			MGlobal::displayError(MString(aCommandString) + ": -shapeCount, -stretch and -spacing need -placement curve.");
+			MGlobal::displayError(MString(aCommandString) + ": -shapeCount, -stretch, -spacing and -curveFit need -placement curve.");
 			return MStatus::kInvalidParameter;
 		}
 		if (guide.placement == GuidePlacement::Curve)
@@ -336,6 +338,20 @@ MStatus CreateRigGuideCmd::doIt(const MArgList& args)
 				else if (spacing != guideSpacingName(GuideSpacing::Even))
 				{
 					MGlobal::displayError(MString(aCommandString) + ": -spacing '" + spacing + "' is not even or ends.");
+					return MStatus::kInvalidParameter;
+				}
+			}
+			if (argData.isFlagSet(kFitFlag))
+			{
+				MString fit;
+				CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kFitFlag, 0, fit));
+				if (fit == guideFitName(GuideFit::Cv))
+				{
+					guide.fit = GuideFit::Cv;
+				}
+				else if (fit != guideFitName(GuideFit::Through))
+				{
+					MGlobal::displayError(MString(aCommandString) + ": -curveFit '" + fit + "' is not through or cv.");
 					return MStatus::kInvalidParameter;
 				}
 			}

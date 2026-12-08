@@ -36,6 +36,7 @@ MObject RigGuideNode::aStartIndex;
 MObject RigGuideNode::aShapeCount;
 MObject RigGuideNode::aStretch;
 MObject RigGuideNode::aSpacing;
+MObject RigGuideNode::aFit;
 MObject RigGuideNode::aSegmentLengths;
 MObject RigGuideNode::aEndOrient;
 MObject RigGuideNode::aFootJoints;
@@ -203,6 +204,12 @@ MStatus RigGuideNode::initialize()
 	CHECK_MSTATUS_AND_RETURN_IT(eAttr.addField(guideSpacingName(GuideSpacing::Ends), static_cast<short>(GuideSpacing::Ends)));
 	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aSpacing));
 
+	aFit = eAttr.create(GuideNodeAttr::Fit, GuideNodeAttr::Fit, 0, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(eAttr.addField(guideFitName(GuideFit::Through), static_cast<short>(GuideFit::Through)));
+	CHECK_MSTATUS_AND_RETURN_IT(eAttr.addField(guideFitName(GuideFit::Cv), static_cast<short>(GuideFit::Cv)));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aFit));
+
 	aShapeCount = nAttr.create(GuideNodeAttr::ShapeCount, GuideNodeAttr::ShapeCount, MFnNumericData::kInt, 2, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	nAttr.setMin(2);
@@ -304,7 +311,7 @@ MStatus RigGuideNode::initialize()
 	CHECK_MSTATUS_AND_RETURN_IT(addDrawOutput(aRingColors, GuideNodeAttr::RingColors, MFnData::kVectorArray));
 
 	// AFFECTS RELATIONSHIPS
-	const MObject* inputs[]{ &aGuideName, &aKind, &aSide, &aPlacement, &aJointCount, &aPlanar, &aShapeCount, &aStretch, &aSpacing, &aSegmentLengths, &aEndOrient, &aFootJoints, &aJointHasChild, &aShowPlane, &aPinMatrix, &aParentMatrix, &aMirrorInput };
+	const MObject* inputs[]{ &aGuideName, &aKind, &aSide, &aPlacement, &aJointCount, &aPlanar, &aShapeCount, &aStretch, &aSpacing, &aFit, &aSegmentLengths, &aEndOrient, &aFootJoints, &aJointHasChild, &aShowPlane, &aPinMatrix, &aParentMatrix, &aMirrorInput };
 	for (const MObject* oInput : inputs)
 	{
 		for (const MObject* oOutput : outputAttributes())
@@ -418,6 +425,7 @@ MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 	guide.shapeCount = data.inputValue(aShapeCount).asInt();
 	guide.isStretched = data.inputValue(aStretch).asBool();
 	guide.spacing = data.inputValue(aSpacing).asShort() == static_cast<short>(GuideSpacing::Ends) ? GuideSpacing::Ends : GuideSpacing::Even;
+	guide.fit = data.inputValue(aFit).asShort() == static_cast<short>(GuideFit::Cv) ? GuideFit::Cv : GuideFit::Through;
 	guide.segmentLengths = guideSegmentLengthsFromText(data.inputValue(aSegmentLengths).asString().asChar());
 	guide.endOrient = static_cast<GuideEndOrient>(data.inputValue(aEndOrient).asShort());
 	guide.hasFootJoints = data.inputValue(aFootJoints).asBool();

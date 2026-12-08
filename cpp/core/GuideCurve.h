@@ -23,8 +23,10 @@ namespace GuideCurve
 		double length() const;
 	};
 
-	// The curve through shape (two or more points). Fewer points give an empty curve.
-	Curve build(const std::vector<Vec3>& shape);
+	// The curve of shape (two or more points): through every point (GuideFit::Through), or with the points as the control
+	// vertices of a clamped cubic B-spline (GuideFit::Cv), which starts on the first and ends on the last and is pulled toward
+	// the ones between without touching them. Fewer than two points give an empty curve.
+	Curve build(const std::vector<Vec3>& shape, GuideFit fit);
 
 	// The point at `distance` along the curve. Past either end the curve continues straight along its end tangent.
 	Vec3 pointAt(const Curve& curve, double distance);
@@ -39,11 +41,11 @@ namespace GuideCurve
 	// stretch on: the joints spread over the whole curve by arc length, evenly or denser at both ends (GuideSpacing).
 	// stretch off: the first joint is at the start and each next one is segmentLengths[i] further along the curve (jointCount - 1
 	// lengths). A joint that would pass the end continues straight along the end tangent, and isShort is set.
-	Placement placeJoints(const std::vector<Vec3>& shape, int jointCount, bool isStretched, GuideSpacing spacing, const std::vector<double>& segmentLengths);
+	Placement placeJoints(const std::vector<Vec3>& shape, GuideFit fit, int jointCount, bool isStretched, GuideSpacing spacing, const std::vector<double>& segmentLengths);
 
 	// The segment lengths that put jointCount joints evenly over the curve through shape: what a new curve guide stores and
 	// what fitRigGuideLengths stores again.
-	std::vector<double> evenSegmentLengths(const std::vector<Vec3>& shape, int jointCount);
+	std::vector<double> evenSegmentLengths(const std::vector<Vec3>& shape, GuideFit fit, int jointCount);
 
 	// One point of a resampled line: where it is, and the index of the line's point at or just before it.
 	struct Resampled

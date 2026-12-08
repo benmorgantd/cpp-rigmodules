@@ -1227,6 +1227,7 @@ The guide is named `<name>_<NN>_<L|R|M>_GDE` (the lowest free `NN`, or the `star
 | `shapeCount` | int | A curve chain's shape pins, 2 or more. Default 3. Needs `placement` `curve` |
 | `stretch` | bool | A curve chain spreads its joints over the whole curve. Needs `placement` `curve` |
 | `spacing` | string | A stretched curve chain's `even` (the default) or `ends` |
+| `curveFit` | string | A curve chain's `through` (the default: the curve passes through every shape pin) or `cv` (the shape pins are the control vertices of a smooth cubic B-spline that starts on the first and ends on the last pin and does not touch the ones between, like a Maya CV curve, which shapes a long even curve such as a tail more easily). The joints ride either curve by arc length. Needs `placement` `curve` |
 | `footJoints` | bool | A limb gets a ball and a toe tip |
 | `endOrient` | string | A limb's end joint: `plane` (the default) or `pin` |
 | `export` | bool | The joints are marked for export. Default true (false for a marker) |

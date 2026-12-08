@@ -790,6 +790,33 @@ class CurveGuides(GuideTestCase):
         self.assertEqual(cmds.loadRigGuides(file=self.path), [first])
         self.assertEqual(self.save(), data)
 
+    def test_a_cv_fit_makes_the_shape_pins_cvs_the_curve_does_not_pass_through(self):
+        first = self.curve(stretch=True, curveFit="cv")
+        self.assertEqual(cmds.getAttr(first + "_solver.fit"), 1)
+        cmds.setAttr(first + "_pin1.translateY", 10.0)
+        self.assertClose(self.joint_world(first, 0)[12:15], [0.0, 0.0, 0.0])
+        self.assertClose(self.joint_world(first, 3)[12:15], [15.0, 0.0, 0.0])
+        heights = [self.joint_world(first, joint)[13] for joint in range(4)]
+        self.assertGreater(max(heights), 1.0)
+        self.assertLess(max(heights), 5.5)   # three cvs make a parabola that peaks half way to the middle pin
+
+    def test_a_through_fit_still_passes_through_the_middle_pin(self):
+        first = self.curve(stretch=True)
+        self.assertEqual(cmds.getAttr(first + "_solver.fit"), 0)
+        cmds.setAttr(first + "_pin1.translateY", 10.0)
+        self.assertGreater(max(self.joint_world(first, joint)[13] for joint in range(4)), 6.0)
+
+    def test_fit_is_saved_only_when_it_is_cv_and_needs_the_curve_placement(self):
+        first = self.curve(curveFit="cv")
+        self.assertEqual(self.save()["guides"][0]["fit"], "cv")
+        cmds.delete("guides_00_M_GDE", first + "_solver")
+        self.assertEqual(cmds.loadRigGuides(file=self.path), [first])
+        self.assertEqual(cmds.getAttr(first + "_solver.fit"), 1)
+        cmds.setAttr(first + "_solver.fit", 0)
+        self.assertNotIn("fit", self.save()["guides"][0])
+        self.assertMayaError(lambda: self.chain(name="neck", curveFit="cv"), "need -placement curve")
+        self.assertMayaError(lambda: self.curve(curveFit="nurbs"), "not through or cv")
+
     def test_the_set_scale_scales_the_stored_lengths(self):
         first = self.curve()
         for axis in "XYZ":
