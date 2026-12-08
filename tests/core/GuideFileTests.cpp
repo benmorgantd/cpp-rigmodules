@@ -353,6 +353,38 @@ CORE_TEST(guideValidateChecksMirror)
 	CHECK(anyContains(errorsOf(leftParent), "Mirror the parent too"));
 }
 
+// The Right guide of a mirrored guide is not in the file, but a Right guide that is not mirrored may hang from one of its joints
+// (a prop on the right leg only).
+CORE_TEST(guideValidateAcceptsAParentThatIsAFollower)
+{
+	const auto errorsOf = [](const GuideSet& set)
+	{
+		ValidationReport report;
+		validateGuides(set, report);
+		return report.errors;
+	};
+	const auto withHorn = [](const std::string& side, int joint)
+	{
+		GuideSet set = makeSet();
+		Guide horn = makeGuide(side == "Right" ? "horn_00_R_GDE" : "horn_00_L_GDE", GuideKind::Point, side);
+		horn.parent = GuideParent{ "leg_00_R_GDE", joint };
+		set.guides.push_back(horn);
+		return set;
+	};
+	CHECK(errorsOf(withHorn("Right", 1)).empty());
+	CHECK(errorsOf(withHorn("Right", kEndJoint)).empty());
+	CHECK(anyContains(errorsOf(withHorn("Right", 9)), "has no joint 9"));
+	CHECK(anyContains(errorsOf(withHorn("Left", 1)), "only a guide on the Right"));
+
+	GuideSet mirroredHorn = withHorn("Right", 1);
+	mirroredHorn.guides.back().isMirrored = true;
+	CHECK(anyContains(errorsOf(mirroredHorn), "only a guide on the Right that is not mirrored"));
+
+	GuideSet notMirrored = withHorn("Right", 1);
+	notMirrored.guides[1].isMirrored = false;
+	CHECK(anyContains(errorsOf(notMirrored), "is not a guide in the file"));
+}
+
 // Partial load: the named guides in file order, a guide whose parent is left out becomes a root and keeps its offsets, an
 // unknown name is an error, and no names takes everything.
 CORE_TEST(guideFilePartialLoad)

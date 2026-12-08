@@ -56,7 +56,7 @@ A limb is planar from its `start` to its last joint: the plane through `start`, 
 
 ### Mirror
 
-`mirror` on a Left guide makes its Right guide, `leg_00_R_GDE`, as a follower with no pins of its own: it solves the Left guide's pins mirrored, so it is always the other side. It hangs under the same joint, or under the Right guide of that joint's guide when that is mirrored. Turning `mirror` off, on either guide, bakes the follower into a guide with its own pins, so the two sides can differ. A follower is not saved in the guide file and cannot be duplicated: copy the Left guide.
+`mirror` on a Left guide makes its Right guide, `leg_00_R_GDE`, as a follower with no pins of its own: it solves the Left guide's pins mirrored, so it is always the other side. It hangs under the same joint, or under the Right guide of that joint's guide when that is mirrored. Turning `mirror` off, on either guide, bakes the follower into a guide with its own pins, so the two sides can differ. A guide on the Right that is not mirrored can hang from the Right guide of a mirrored guide (`parent="leg_00_R_GDE.1"`), for a prop on one side only. The file holds no follower, so that parent names a guide the file lacks, and it is valid because the Left guide is mirrored. A follower is not saved in the guide file and cannot be duplicated: copy the Left guide.
 
 ### Copying
 

@@ -183,6 +183,10 @@ int findGuide(const GuideSet& set, const std::string& name);
 // the form <base>_##_<L|R>_GDE (a Center name has no other side).
 std::string guideMirrorName(const std::string& name);
 
+// The index of the mirrored guide in the set whose Right guide is called `followerName`, or -1. A guide on the Right may hang
+// from that Right guide although the file does not hold it: the Right guide follows its Left source.
+int findMirrorSource(const GuideSet& set, const std::string& followerName);
+
 // The name with the lowest index that is not in `taken`, same base and side: "leg_00_L_GDE" gives "leg_01_L_GDE" when
 // leg_00_L_GDE is taken, and "leg_00_L_GDE" itself when it is free. Empty when the name is not in the form <base>_##_<L|R|M>_GDE.
 std::string guideFreeName(const std::string& name, const std::set<std::string>& taken);
