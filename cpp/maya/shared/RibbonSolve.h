@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/RibbonMath.h"
+#include "maya/shared/SlotOverrideSolve.h"
 
 #include <array>
 #include <vector>
@@ -85,6 +86,8 @@ namespace RibbonSolve
 	// mRest and mLocal are by slot; the start's parent motion carries the whole ribbon and the end's is its own. With pAnchorWorld (a
 	// an anchored ribbon's start, mid and end frames, as world matrices) the curve passes through them in world space (RibbonMath::Setup::fkAnchors):
 	// pass identity for both deltas, and nothing reads the slots past the ik controls and the bind joints.
+	// pSlotDrivers: the drivers of the fk controls (an fkStyle ribbon's slot overrides), by slot; null or empty for none. An fk control with
+	// a driver takes the blend in place of its parent's motion, as an FkChain control does, and the rest of the ribbon follows the chain.
 	void evaluate(
 		const RibbonMath::Setup& setup,
 		const RibbonMath::Params& params,
@@ -95,7 +98,8 @@ namespace RibbonSolve
 		Result& outSolve,
 		const MMatrix* pAnchorWorld = nullptr,
 		const EndFollow* pFollow = nullptr,
-		const IkStart* pIkStart = nullptr);
+		const IkStart* pIkStart = nullptr,
+		const std::vector<SlotDriverInput>* pSlotDrivers = nullptr);
 
 	// Only the slots the end follow cannot move, into outSolve (the others are left as they were): the two end ik controls and the fk chain,
 	// with the same values evaluate() gives them. For an fkStyle ribbon's blind socket array.
@@ -106,7 +110,8 @@ namespace RibbonSolve
 		const MMatrix* mLocal,
 		const MMatrix& mStartDelta,
 		Result& outSolve,
-		const IkStart* pIkStart = nullptr);
+		const IkStart* pIkStart = nullptr,
+		const std::vector<SlotDriverInput>* pSlotDrivers = nullptr);
 
 	// Whether `slot` is one the end follow cannot move, on an fkStyle ribbon with `controlCount` ik controls, `slotCount` slots in all and
 	// `fkCount` fk controls: the two end ik controls and every fk control. The sockets of these slots are on the blind array.

@@ -70,6 +70,10 @@ struct ModuleInterface
 	// True for a module whose controls with no child plug can take a constraint's drivers on the module itself (a slot override): FkChain,
 	// FkHierarchy and TwoBoneIk. A constraint's targetControl must name one of those controls. The first control is on the start child plug.
 	bool takesSlotDrivers = false;
+	// The first index in `controls` that can take a slot override, and the first a control of this module can follow as its own module's
+	// driver: the controls before it cannot. 0 for FkChain, FkHierarchy and TwoBoneIk. A Ribbon with an fk chain sets it to its first fk
+	// control, which rides the module's start, so only the fk controls after it take drivers, and an ik control or a tweaker is neither.
+	std::size_t slotChainFirst = 0;
 	// The indices into `controls` of the controls after the first that are on a child plug of their own (TwoBoneIk's handle, pole and
 	// settings). Those take a plug constraint, not a slot override.
 	std::vector<std::size_t> plugControls;

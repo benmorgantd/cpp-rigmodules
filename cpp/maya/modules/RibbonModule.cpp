@@ -313,6 +313,9 @@ MStatus RibbonModuleNode::initialize()
 		attributeAffects(oInput, aDriverWorld);
 	}
 
+	// The fk controls' drivers (an fkStyle ribbon) move the fk chain, so the blind sockets too.
+	CHECK_MSTATUS_AND_RETURN_IT(initializeSlotOverride({ aControlOPM, aJointOPM, aOutputSocketMatrix, aBlindSocketMatrix }));
+
 	return MStatus::kSuccess;
 }
 
@@ -375,9 +378,13 @@ MStatus RibbonModuleNode::computeBlindSockets(const MPlug& plug, MDataBlock& dat
 	RibbonSolve::IkStart ikStart;
 	const bool hasIkStart = readIkStart(data, ikStart);
 
+	std::vector<SlotDriverInput> slotDrivers;
+	status = SlotOverrideSolve::read(data, aSlotOverride, slotDrivers);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
 	RibbonSolve::Result solve;
 	RibbonSolve::evaluateEnds(inputs.setup, paramsFromChannels(inputs.channelValues), inputs.mRest, inputs.mLocal, readChildPlugParentDelta(hChildPlugs, 0), solve,
-		hasIkStart ? &ikStart : nullptr);
+		hasIkStart ? &ikStart : nullptr, &slotDrivers);
 
 	MArrayDataHandle hSocket = data.outputArrayValue(aBlindSocketMatrix, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -443,12 +450,16 @@ MStatus RibbonModuleNode::compute(const MPlug& plug, MDataBlock& data)
 	RibbonSolve::IkStart ikStart;
 	const bool hasIkStart = fkCount > 0 && readIkStart(data, ikStart);
 
+	std::vector<SlotDriverInput> slotDrivers;
+	status = SlotOverrideSolve::read(data, aSlotOverride, slotDrivers);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
 	RibbonSolve::Result solve;
 	RibbonSolve::evaluate(
 		inputs.setup, paramsFromChannels(inputs.channelValues), inputs.mRest, inputs.mLocal,
 		readChildPlugParentDelta(hChildPlugs, 0),
 		fkCount > 0 ? MMatrix::identity : readChildPlugParentDelta(hChildPlugs, controlCount - 1),
-		solve, nullptr, hasFollow ? &follow : nullptr, hasIkStart ? &ikStart : nullptr);
+		solve, nullptr, hasFollow ? &follow : nullptr, hasIkStart ? &ikStart : nullptr, &slotDrivers);
 
 	SolvedOutputs outputs = openSolvedOutputs(data, aJointOPM, status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -658,7 +669,7 @@ ModuleInverseResult RibbonModuleNode::inverse(const ModuleInverseContext& contex
 		const MMatrix mKeepLast = mLocal[lastBind];
 		mLocal[firstBind] = MMatrix::identity;
 		mLocal[lastBind] = MMatrix::identity;
-		RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, nullptr, pIkStart);
+		RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, nullptr, pIkStart, &input.slotDrivers);
 		mLocal[firstBind] = mKeepFirst;
 		mLocal[lastBind] = mKeepLast;
 		bool settled = true;
@@ -705,7 +716,7 @@ ModuleInverseResult RibbonModuleNode::inverse(const ModuleInverseContext& contex
 	// below carry what is left.
 	// 3. The tweakers are the residual: each bind joint against the frame the detail curve gives it, which the controls
 	// above fixed. A bind joint that is present comes back exactly whatever the interior controls hold.
-	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, pFollow, pIkStart);
+	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, pFollow, pIkStart, &input.slotDrivers);
 	bool hasEveryBindJoint = true;
 	for (int slot = controlCount; slot < controlCount + bindCount; ++slot)
 	{
@@ -727,7 +738,7 @@ ModuleInverseResult RibbonModuleNode::inverse(const ModuleInverseContext& contex
 			result.controlLocal[slot] = mLocal[slot];
 		}
 	}
-	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, pFollow, pIkStart);
+	RibbonSolve::evaluate(setup, params, mRest, mLocal, mStartDelta, mEndDelta, solve, nullptr, pFollow, pIkStart, &input.slotDrivers);
 	for (unsigned int slot = 0; slot < slotCount; ++slot)
 	{
 		result.socketWorld[slot] = solve.mSocketWorld[slot];
@@ -1229,6 +1240,9 @@ bool RibbonModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ctx
 	{
 		outPlan.moduleInterface.controls.push_back(slot.controlMarkup);
 	}
+	// With an fk chain, its controls after the first take drivers (design/ribbon-control-constraints.md): the first rides the start plug.
+	outPlan.moduleInterface.takesSlotDrivers = fkCount > 0;
+	outPlan.moduleInterface.slotChainFirst = controls.size() + joints.size();
 	// The driver catalog, one entry per control in slot order, named as the build names them.
 	for (const std::vector<RibbonSlotInput>* group : { &controls, &joints, &fkControls })
 	{

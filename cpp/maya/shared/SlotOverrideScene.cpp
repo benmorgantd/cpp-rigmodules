@@ -70,15 +70,32 @@ namespace
 			DagUtils::getMatrixFromPlug(internalCatalogPlug(oModule, RigAttr::DriverWorld, internal)));
 	}
 
-	// A driver on the control's own module has to be a control before it: compute reads it from the worlds it has solved, so nothing is
-	// connected, and a control that comes later (a child of this one, in a chain) is not solved yet.
+	// The first slot of a module whose controls can follow each other, and the first that can take a slot override after it. 0 for a module
+	// whose every control with no child plug can. A Ribbon's ik controls and tweakers follow its curve, which its fk chain makes, so only its
+	// fk controls chain: the first of them rides the module's start plug, and with no fk chain nothing does (the count is past every slot).
+	unsigned int slotChainFirst(const MObject& oModule)
+	{
+		MStatus status;
+		const MFnDependencyNode fnModule(oModule);
+		const MPlug pFkCount = fnModule.findPlug(RigAttr::FkControlCount, false, &status);
+		if (!status)
+		{
+			return 0;
+		}
+		const unsigned int slotCount = fnModule.findPlug(RigAttr::ControlInputData, false).numElements();
+		const unsigned int fkCount = static_cast<unsigned int>(std::max(pFkCount.asInt(), 0));
+		return fkCount > 0 && fkCount <= slotCount ? slotCount - fkCount : slotCount;
+	}
+
+	// A driver on the control's own module has to be a control before it, on the module's chain: compute reads it from the worlds it has
+	// solved, so nothing is connected, and a control that comes later (a child of this one, in a chain) is not solved yet.
 	bool refusesOwnModuleDriver(const ConstraintDriverInfo& driver, const MObject& oModule, unsigned int slot)
 	{
 		if (driver.oModule != oModule)
 		{
 			return false;
 		}
-		if (driver.fromCatalog && driver.socketIndex < slot)
+		if (driver.fromCatalog && driver.socketIndex < slot && driver.socketIndex >= slotChainFirst(oModule))
 		{
 			return false;
 		}
@@ -240,6 +257,11 @@ bool SlotOverrideScene::findSlotTarget(const MObject& oControl, MObject& oOutMod
 	}
 	SlotAttrs attrs;
 	if (!lookupAttrs(pModuleSource.node(), attrs) || RigModuleNodeBase::hasChildPlug(pModuleSource.node(), pModuleSource.logicalIndex()))
+	{
+		return false;
+	}
+	// The first control of a Ribbon's fk chain rides its start plug, and its other controls follow its curve: neither is a target.
+	if (pModuleSource.logicalIndex() <= slotChainFirst(pModuleSource.node()))
 	{
 		return false;
 	}

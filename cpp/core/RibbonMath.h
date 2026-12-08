@@ -103,6 +103,17 @@ namespace RibbonMath
 		Mat4 bindOffset[MaxBindJoints];     // a bind joint's rest in the detail curve's frame at its parameter
 	};
 
+	// What lets a control of the fk chain follow drivers of its own. The chain is composed one control at a time, each on the one before,
+	// so a driver's blend has to be made as the chain is walked: evaluate asks the hook for the offset parent matrix of every fk control
+	// after the first, giving the one the chain would use, and tells it each control's world as it is solved (so a later control can
+	// follow an earlier one). The hook lives in the Maya layer, which holds the drivers.
+	struct FkParentHook
+	{
+		virtual ~FkParentHook() = default;
+		virtual Mat4 fkOPM(int k, const Mat4& rest, const Mat4& natural) = 0;
+		virtual void solved(int k, const Mat4& rest, const Mat4& world) = 0;
+	};
+
 	// What one evaluation reads: each control's local matrix (its channels), and where the start and end sit with no
 	// local on (their rest carried by their parents' motion). The interior controls have no OPM input: they ride the curve.
 	struct Input
@@ -130,6 +141,8 @@ namespace RibbonMath
 		// the detail curve bends there and the fk chain and the other ik controls keep following the start. Off by default.
 		bool hasIkStart{ false };
 		Mat4 ikStartMotion;
+		// Drivers on the fk controls (fkStyle only). Null when no fk control has one, which is the chain as composed from fkLocal alone.
+		FkParentHook* pFkHook{ nullptr };
 	};
 
 	struct Output

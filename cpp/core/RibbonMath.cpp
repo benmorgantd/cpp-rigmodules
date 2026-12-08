@@ -559,7 +559,15 @@ namespace RibbonMath
 						continue;
 					}
 					output.fkOPM[k] = k == 0 ? setup.fkRest[0] : multiply(multiply(setup.fkRest[k], inverseRigid(setup.fkRest[k - 1])), output.fkWorld[k - 1]);
+					if (k > 0 && input.pFkHook != nullptr)
+					{
+						output.fkOPM[k] = input.pFkHook->fkOPM(k, setup.fkRest[k], output.fkOPM[k]);
+					}
 					output.fkWorld[k] = multiply(input.fkLocal[k], output.fkOPM[k]);
+					if (input.pFkHook != nullptr)
+					{
+						input.pFkHook->solved(k, setup.fkRest[k], output.fkWorld[k]);
+					}
 				}
 				makeFkBase(setup, params, output.fkWorld, base);
 				fkRollDeltas(setup, base, output.fkWorld, base.fkRollOut, base.fkRollIn);

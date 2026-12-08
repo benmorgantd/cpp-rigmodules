@@ -23,7 +23,7 @@ import maya.api.OpenMaya as om
 
 import rigmodules.constraint
 import rigmodules.query
-from rigtest import fixtures
+from rigtest import config, fixtures
 from rigtest.case import CapturedWarnings, RigTestCase, rig_name
 from rigtest.jointclips import SolveTestCase
 
@@ -2036,3 +2036,125 @@ class WeightRejected(ConstraintWeightCase):
         cmds.disconnectAttr(rig_name("fkchain_01_M_MOD") + ".outputSocketMatrix[1]",
                             rig_name("fkchain_02_L_MOD") + ".childPlugs[0].childPlugParentMatrix")
         self.assertExists(self.constrain("Parent", 1.0))
+
+
+class RibbonFkSlotOverride(RigTestCase):
+    """Drivers on a Ribbon's fk controls after the first (design/ribbon-control-constraints.md, fk mode). tail_01_M_MOD is five
+    joints along +X at 0, 2, 4, 6 and 8, so tailFK_00 to tailFK_02 sit at 0, 4 and 8. The first fk control rides the start plug,
+    and an ik control or a tweaker follows the ribbon's own curve, so neither takes a driver."""
+
+    MODULE = "tail_01_M_MOD"
+    FK = [rig_name("tailFK_%02d_M_CTRL" % i) for i in range(3)]
+
+    def template(self, constraint=None, source="ribbon_fk"):
+        template = fixtures.load_template(source)
+        if constraint is not None:
+            template["constraints"] = [dict({"name": "tailSpace_00_M_CON", "targetControl": ["Center", "tailFK_01"]}, **constraint)]
+        return template
+
+    def build_template(self, constraint=None, source="ribbon_fk"):
+        cmds.file(new=True, force=True)
+        self.build(self.template(constraint, source), self.make_skeleton("ribbon_basic"))
+
+    def test_a_driver_replaces_the_controls_parent(self):
+        """FK_01 follows the Layout and not FK_00, so turning FK_00 leaves it where it was."""
+        self.build_template({"drivers": [{"driver": "layout_00_M_MOD.end", "label": "World", "weight": 1.0}]})
+        before = world_matrix(self.FK[1])
+        cmds.setAttr(self.FK[0] + ".rotateZ", 90)
+        self.assertTrue(world_matrix(self.FK[1]).isEquivalent(before, 1e-4), "followed FK_00")
+
+    def test_a_control_with_no_driver_still_follows_its_parent(self):
+        self.build_template({"drivers": [{"driver": "layout_00_M_MOD.end", "label": "World", "weight": 1.0}]})
+        before = world_matrix(self.FK[2])
+        cmds.setAttr(self.FK[1] + ".rotateZ", 90)
+        self.assertFalse(world_matrix(self.FK[2]).isEquivalent(before, 1e-4), "did not follow FK_01")
+
+    def test_an_earlier_fk_control_of_the_module_is_a_driver(self):
+        """FK_02 follows FK_00 and skips FK_01, so turning FK_01 leaves it where it was, and turning FK_00 moves it."""
+        self.build_template({"targetControl": ["Center", "tailFK_02"],
+                             "drivers": [{"driver": self.MODULE + ".tailFK_00_M", "label": "Root", "weight": 1.0}]})
+        rest = world_matrix(self.FK[2])
+        cmds.setAttr(self.FK[1] + ".rotateZ", 90)
+        self.assertTrue(world_matrix(self.FK[2]).isEquivalent(rest, 1e-4), "followed FK_01")
+        cmds.setAttr(self.FK[1] + ".rotateZ", 0)
+        cmds.setAttr(self.FK[0] + ".rotateZ", 90)
+        self.assertFalse(world_matrix(self.FK[2]).isEquivalent(rest, 1e-4), "ignored FK_00")
+
+    def test_the_driven_chain_moves_the_ik_controls_and_joints_without_a_cycle(self):
+        self.build_template({"drivers": [{"driver": "layout_00_M_MOD.end", "label": "World", "weight": 1.0}]})
+        joint = rig_name("tail5_00_M_JNT")
+        cmds.setAttr(self.FK[1] + ".rotateZ", 45)
+        self.assertEqual(len(cmds.getAttr(joint + ".worldMatrix[0]")), 16)
+
+    def test_it_is_refused_for(self):
+        for constraint, source, message in (
+            ({"targetControl": ["Center", "tailFK_00"], "drivers": [{"driver": "layout_00_M_MOD.end"}]}, "ribbon_fk", "tail_01_M_MOD.start"),
+            ({"targetControl": ["Center", "tailIK_01"], "drivers": [{"driver": "layout_00_M_MOD.end"}]}, "ribbon_fk", "not one that takes drivers"),
+            ({"targetControl": ["Center", "tailIK_01"], "drivers": [{"driver": "layout_00_M_MOD.end"}]}, "ribbon_basic", "does not take drivers"),
+            ({"drivers": [{"driver": self.MODULE + ".tailIK_00_M"}]}, "ribbon_fk", "not on the chain"),
+            ({"drivers": [{"driver": self.MODULE + ".tailFK_02_M"}]}, "ribbon_fk", "at or after the control it would drive"),
+            ({"drivers": [{"driver": self.MODULE + ".end"}]}, "ribbon_fk", "not its socket"),
+        ):
+            with self.subTest(message=message):
+                cmds.file(new=True, force=True)
+                self.assertMayaError(lambda: self.build(self.template(constraint, source), self.make_skeleton("ribbon_basic")), message)
+
+    def test_the_scene_commands_agree_with_the_template(self):
+        """The commands take an fk control after the first, and refuse the first, an ik control and a tweaker."""
+        self.build_template()
+        cmds.createRigConstraint(self.FK[1], driver=["layout_00_M_MOD.end"])
+        for control in (self.FK[0], rig_name("tailIK_01_M_CTRL")):
+            with self.subTest(control=control):
+                self.assertMayaError(lambda: cmds.createRigConstraint(control, driver=["layout_00_M_MOD.end"]))
+
+    def test_a_command_refuses_a_driver_that_is_not_an_earlier_fk_control(self):
+        self.build_template()
+        for driver in (self.MODULE + ".tailIK_00_M", self.MODULE + ".tailFK_02_M"):
+            with self.subTest(driver=driver):
+                self.assertMayaError(lambda: cmds.createRigConstraint(self.FK[1], driver=[driver]), "own module")
+        cmds.createRigConstraint(self.FK[2], driver=[self.MODULE + ".tailFK_00_M"])
+
+
+class BindJointDrivers(RigTestCase):
+    """Every joint a module drives is a valid constraint driver: its module's driver catalog has an entry for the control or tweaker
+    that carries it, named for the joint. A joint of a module that takes its pose from sockets only (a TwoBoneIk's blended limb
+    joints) is reached through its socket, so each such slot needs a socket element."""
+
+    PAIRS = (
+        ("layout_rig", "layout_rig"),
+        ("fkchain_three", "fk_three"),
+        ("fk_hierarchy", "fk_hierarchy"),
+        ("single_joint_spine", "single_joint"),
+        ("aim_basic", "aim_basic"),
+        ("twoboneik_basic", "twoboneik_basic"),
+        ("reverse_foot", "reverse_foot"),
+        ("ribbon_basic", "ribbon_basic"),
+        ("ribbon_fk", "ribbon_basic"),
+        ("ribbon_anchored_arm", "limb_arm"),
+    )
+    MARKERS = {"reverse_foot": "reverse_foot"}
+
+    def joint_slots(self, module):
+        """(slot, joint) for every joint a module's jointOPM feeds."""
+        slots = []
+        for index in cmds.getAttr(module + ".jointOPM", multiIndices=True) or []:
+            for plug in cmds.listConnections("{}.jointOPM[{}]".format(module, index), source=False, destination=True, plugs=True) or []:
+                if plug.endswith(".offsetParentMatrix"):
+                    slots.append((index, plug.rpartition(".")[0]))
+        return slots
+
+    def test_every_joint_has_a_catalog_entry_or_a_socket(self):
+        for template, skeleton in self.PAIRS:
+            with self.subTest(template=template):
+                cmds.file(new=True, force=True)
+                self.build_standard(template, skeleton, markers=self.MARKERS.get(template))
+                for module in cmds.ls(type=config.RIG_NODE_TYPES, long=False) or []:
+                    if not cmds.attributeQuery("jointOPM", node=module, exists=True):
+                        continue
+                    names = [cmds.getAttr("{}.driverName[{}]".format(module, i)) for i in range(cmds.getAttr(module + ".driverName", size=True))]
+                    sockets = (cmds.getAttr(module + ".outputSocketMatrix", multiIndices=True) or []) + (cmds.getAttr(module + ".socketNames", multiIndices=True) or [])
+                    # A ReverseFoot's toe and toe tip joints (slots 0 and 1) are on sockets 1 and 2: its socket 0 is the ankle.
+                    shift = 1 if cmds.nodeType(module) == "reverseFootModule" else 0
+                    for slot, joint in self.joint_slots(module):
+                        self.assertTrue(slot < len(names) or slot + shift in sockets, "{}: joint {} (slot {}) is neither in the catalog {} nor a socket".format(module, joint, slot, names))
+

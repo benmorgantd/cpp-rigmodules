@@ -3,7 +3,10 @@
 #include "maya/nodes/Constraints.h"
 #include "maya/shared/Utilities.h"
 
+#include <algorithm>
+#include <optional>
 #include <utility>
+#include <vector>
 
 #include <maya/MAngle.h>
 #include <maya/MArrayDataHandle.h>
@@ -16,6 +19,65 @@
 
 namespace
 {
+	// The fk chain's slot overrides. The core composes the chain in the rest world and the start's parent motion carries it afterwards, while
+	// a driver's motion is a world motion, so the hook works in world terms and converts at both ends: the chain's own parent motion (the
+	// natural one) is taken out to the world with the start's motion, blended with the drivers as an FkChain control's is, and brought back.
+	// A control with no driver gets the chain's own matrix back untouched, so an unconstrained fk control computes what it did.
+	class FkSlotHook : public RibbonMath::FkParentHook
+	{
+	public:
+		FkSlotHook(const std::vector<SlotDriverInput>& drivers, unsigned int fkFirst, int fkCount, const MMatrix& mStartDelta)
+			: m_drivers(drivers)
+			, m_fkFirst(fkFirst)
+			, m_startDelta(mStartDelta)
+			, m_startInverse(mStartDelta.inverse())
+			, m_followsOwn(SlotOverrideSolve::usesInternal(drivers))
+		{
+			m_solvedMotion.assign(fkFirst + static_cast<unsigned int>(fkCount), MMatrix::identity);
+		}
+
+		RibbonMath::Mat4 fkOPM(int k, const RibbonMath::Mat4& rest, const RibbonMath::Mat4& natural) override
+		{
+			const unsigned int slot = m_fkFirst + static_cast<unsigned int>(k);
+			if (!hasDriver(slot))
+			{
+				return natural;
+			}
+			const MMatrix mRest = MathUtils::toMMatrix(rest);
+			const MMatrix mNaturalDelta = mRest.inverse() * MathUtils::toMMatrix(natural) * m_startDelta;
+			if (m_followsOwn)
+			{
+				SlotOverrideSolve::setInternalMotion(m_drivers, slot, m_solvedMotion);
+			}
+			const MMatrix mDelta = SlotOverrideSolve::apply(m_drivers, slot, mRest, mNaturalDelta);
+			return MathUtils::toMat4(mRest * mDelta * m_startInverse);
+		}
+
+		void solved(int k, const RibbonMath::Mat4& rest, const RibbonMath::Mat4& world) override
+		{
+			if (m_followsOwn)
+			{
+				m_solvedMotion[m_fkFirst + static_cast<unsigned int>(k)] = MathUtils::computeDeltaFromRest(MathUtils::toMMatrix(rest), MathUtils::toMMatrix(world)) * m_startDelta;
+			}
+		}
+
+	private:
+		bool hasDriver(unsigned int slot) const
+		{
+			return std::any_of(m_drivers.begin(), m_drivers.end(), [slot](const SlotDriverInput& driver)
+			{
+				return driver.slot == slot && driver.weight > 0.0;
+			});
+		}
+
+		std::vector<SlotDriverInput> m_drivers;   // a copy: an own-module driver's motion is filled in as the chain is solved
+		unsigned int m_fkFirst;
+		MMatrix m_startDelta;
+		MMatrix m_startInverse;
+		bool m_followsOwn;
+		std::vector<MMatrix> m_solvedMotion;   // by catalog entry, so entry fkFirst + k is fk control k's
+	};
+
 	// The curve is solved in the rest world, where the start and end sit at their rests, and the start's parent motion carries
 	// the result. The end follows its own parent's motion, so a socket from another module can drive it (section 3.4).
 	RibbonMath::Input makeInput(
@@ -26,7 +88,8 @@ namespace
 		const MMatrix& mEndDelta,
 		const MMatrix* pAnchorWorld,
 		const RibbonSolve::EndFollow* pFollow,
-		const RibbonSolve::IkStart* pIkStart)
+		const RibbonSolve::IkStart* pIkStart,
+		RibbonMath::FkParentHook* pFkHook)
 	{
 		const int controlCount = setup.controlCount;
 		RibbonMath::Input input;
@@ -68,6 +131,7 @@ namespace
 			input.hasIkStart = true;
 			input.ikStartMotion = MathUtils::toMat4(pIkStart->mRestWorld.inverse() * pIkStart->mWorld * mStartDelta.inverse());
 		}
+		input.pFkHook = pFkHook;
 		return input;
 	}
 
@@ -102,9 +166,16 @@ void RibbonSolve::evaluateEnds(
 	const MMatrix* mLocal,
 	const MMatrix& mStartDelta,
 	Result& outSolve,
-	const IkStart* pIkStart)
+	const IkStart* pIkStart,
+	const std::vector<SlotDriverInput>* pSlotDrivers)
 {
-	const RibbonMath::Input input = makeInput(setup, mRest, mLocal, mStartDelta, MMatrix::identity, nullptr, nullptr, pIkStart);
+	const bool hasDrivers = pSlotDrivers != nullptr && !pSlotDrivers->empty() && setup.fkCount > 0;
+	std::optional<FkSlotHook> hook;   // built only when there are drivers, so the usual evaluation allocates nothing for it
+	if (hasDrivers)
+	{
+		hook.emplace(*pSlotDrivers, static_cast<unsigned int>(setup.controlCount + setup.bindCount), setup.fkCount, mStartDelta);
+	}
+	const RibbonMath::Input input = makeInput(setup, mRest, mLocal, mStartDelta, MMatrix::identity, nullptr, nullptr, pIkStart, hasDrivers ? &*hook : nullptr);
 	RibbonMath::Output output;
 	RibbonMath::evaluateEnds(setup, params, input, output);
 
@@ -135,11 +206,18 @@ void RibbonSolve::evaluate(
 	Result& outSolve,
 	const MMatrix* pAnchorWorld,
 	const EndFollow* pFollow,
-	const IkStart* pIkStart)
+	const IkStart* pIkStart,
+	const std::vector<SlotDriverInput>* pSlotDrivers)
 {
 	const int controlCount = setup.controlCount;
 	const int fkFirst = controlCount + setup.bindCount;
-	const RibbonMath::Input input = makeInput(setup, mRest, mLocal, mStartDelta, mEndDelta, pAnchorWorld, pFollow, pIkStart);
+	const bool hasDrivers = pSlotDrivers != nullptr && !pSlotDrivers->empty() && setup.fkCount > 0 && pAnchorWorld == nullptr;
+	std::optional<FkSlotHook> hook;
+	if (hasDrivers)
+	{
+		hook.emplace(*pSlotDrivers, static_cast<unsigned int>(fkFirst), setup.fkCount, mStartDelta);
+	}
+	const RibbonMath::Input input = makeInput(setup, mRest, mLocal, mStartDelta, mEndDelta, pAnchorWorld, pFollow, pIkStart, hasDrivers ? &*hook : nullptr);
 
 	RibbonMath::Output output;
 	RibbonMath::evaluate(setup, params, input, output);

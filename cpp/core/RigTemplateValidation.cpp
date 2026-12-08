@@ -441,7 +441,8 @@ namespace
 		const ModuleInterfaceMap& interfaces,
 		ValidationReport& report,
 		std::string& outModule,
-		std::size_t& outSlot)
+		std::size_t& outSlot,
+		const ModuleInterface*& outInterface)
 	{
 		for (const auto& [moduleName, moduleInterface] : interfaces)
 		{
@@ -454,10 +455,15 @@ namespace
 				}
 				if (!moduleInterface.takesSlotDrivers)
 				{
-					report.addError(path, "the control is on '" + moduleName + "', which does not take drivers on a control (FkChain, FkHierarchy and TwoBoneIk do)");
+					report.addError(path, "the control is on '" + moduleName + "', which does not take drivers on a control (FkChain, FkHierarchy, TwoBoneIk and a Ribbon with an fk chain do)");
 					return false;
 				}
-				if (i == 0)
+				if (i < moduleInterface.slotChainFirst)
+				{
+					report.addError(path, "the control is on '" + moduleName + "' but is not one that takes drivers there: a Ribbon takes them on its fk controls after the first, and an ik control or a tweaker follows the ribbon's own curve");
+					return false;
+				}
+				if (i == moduleInterface.slotChainFirst)
 				{
 					report.addError(path, "the control is on '" + moduleName + ".start': use target '" + moduleName + ".start'");
 					return false;
@@ -469,6 +475,7 @@ namespace
 				}
 				outModule = moduleName;
 				outSlot = i;
+				outInterface = &moduleInterface;
 				return true;
 			}
 		}
@@ -515,7 +522,7 @@ namespace
 			LookupResult targetResult = LookupResult::Failed;
 			if (isSlot)
 			{
-				if (resolveSlotControl(constraint.targetControl, targetPath, interfaces, report, targetModule, targetSlot))
+				if (resolveSlotControl(constraint.targetControl, targetPath, interfaces, report, targetModule, targetSlot, pTargetInterface))
 				{
 					targetResult = LookupResult::Found;
 					const std::string control = constraint.targetControl[0] + "/" + constraint.targetControl[1];
@@ -633,7 +640,11 @@ namespace
 						{
 							report.addError(socketPath, "a control can follow a control of its own module, not its socket '" + socketName + "'");
 						}
-						else if (static_cast<std::size_t>(driverSlot) >= targetSlot)
+						else if (static_cast<std::size_t>(driverSlot) < pTargetInterface->slotChainFirst)
+							{
+								report.addError(socketPath, "'" + socketName + "' is not on the chain of controls that follow each other (a Ribbon's fk controls): an ik control or a tweaker is solved from the ribbon's curve, which the fk chain makes");
+							}
+							else if (static_cast<std::size_t>(driverSlot) >= targetSlot)
 						{
 							report.addError(socketPath, "'" + socketName + "' comes at or after the control it would drive, so '" + driverModule
 								+ "' has not solved it yet (a control can follow only a control before it)");

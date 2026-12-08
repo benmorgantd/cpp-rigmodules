@@ -298,7 +298,7 @@ A bendy, stretchy run of bind joints driven by a few controls: a tail, a spine, 
 | `joints` | yes | 2 to 64 selectors for the **bind joints**, root to tip, already spaced the way the ribbon should hold them at rest |
 | `startAimBlend`, `endAimBlend` | no | A number from 0 to 1, default 0: the default, and so the rest, of the channel of the same name (below). Set `startAimBlend` to 1 on a shoulder or thigh so its start aims down the limb on every build. A value outside 0 to 1 fails the build |
 | `fkStyle` | no | `true` adds an **fk chain** under the ik controls (below). Default `false` |
-| `fkControlCount` | no | 2 to 8, default `controlCount`: how many fk controls, placed the same way as the ik controls. Needs `fkStyle`. Setting it without `fkStyle`, or outside 2 to 8, fails the build |
+| `fkControlCount` | no | 2 to 8, default `controlCount`: how many fk controls, placed the same way as the ik controls. Needs `fkStyle`. Setting it without `fkStyle`, or outside 2 to 8, fails the build. The fk controls after the first take constraint drivers (`targetControl: ["Center", "spineFK_01"]`, and an earlier fk control of the ribbon is a driver): the first rides `start`, and the ik controls and tweakers follow the ribbon's curve and take none |
 | `twistRamp` | no | `[position, share]` pairs: how much of the fk chain's roll each ik control takes (below). Needs `fkStyle` or `anchorJoints`. Default: all of it everywhere |
 | `anchorJoints`, `startAnchorRotation`, `endAnchorRotation`, `bendSoftness` | no | The [anchored form](#the-anchored-form): a ribbon whose curve runs through three frames another module's sockets carry. The last three need `anchorJoints` |
 
