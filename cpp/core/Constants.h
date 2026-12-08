@@ -301,7 +301,7 @@ namespace GuideNodeAttr
 	inline constexpr const char* PlaneMatrix{ "planeMatrix" };    // a limb's plane frame (scaled by the guide's scale) relative to the first pin: the parent frame of its mid, ball and toeTip pins
 	inline constexpr const char* JointMatrix{ "jointMatrix" };    // each joint's world matrix, orthonormal. A marker's frame at element 0
 	inline constexpr const char* LocalMatrix{ "localMatrix" };    // each joint's rest relative to its parent joint. A marker's offset
-	inline constexpr const char* AnchorMatrix{ "anchorMatrix" };  // each joint's place scaled by the guide's scale, relative to the first pin
+	inline constexpr const char* SocketMatrix{ "socketMatrix" };  // each joint's place scaled by the guide's scale, relative to the first pin
 	inline constexpr const char* GuideScale{ "guideScale" };
 	inline constexpr const char* Warnings{ "warnings" };          // the solve's warnings, one per line
 	// What the guide draws, for a rigDraw node (DrawNodeAttr): the output of core/GuideDraw, one plug per primitive list

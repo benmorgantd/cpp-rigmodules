@@ -51,7 +51,7 @@ MObject RigGuideNode::aMirrorInput;
 MObject RigGuideNode::aPlaneMatrix;
 MObject RigGuideNode::aJointMatrix;
 MObject RigGuideNode::aLocalMatrix;
-MObject RigGuideNode::aAnchorMatrix;
+MObject RigGuideNode::aSocketMatrix;
 MObject RigGuideNode::aGuideScale;
 MObject RigGuideNode::aWarnings;
 MObject RigGuideNode::aFrameParent;
@@ -71,7 +71,7 @@ namespace
 	// A function-local constant, so compute() does not build the list on every solve.
 	const std::array<const MObject*, 13>& outputAttributes()
 	{
-		static const std::array<const MObject*, 13> outputs{ &RigGuideNode::aJointMatrix, &RigGuideNode::aLocalMatrix, &RigGuideNode::aAnchorMatrix, &RigGuideNode::aGuideScale,
+		static const std::array<const MObject*, 13> outputs{ &RigGuideNode::aJointMatrix, &RigGuideNode::aLocalMatrix, &RigGuideNode::aSocketMatrix, &RigGuideNode::aGuideScale,
 			&RigGuideNode::aWarnings, &RigGuideNode::aFrameParent, &RigGuideNode::aFrameAxesOnly, &RigGuideNode::aLineEnds,
 			&RigGuideNode::aLineColors, &RigGuideNode::aPlanePoints, &RigGuideNode::aPlaneSizes, &RigGuideNode::aRingPoints,
 			&RigGuideNode::aRingColors };
@@ -111,7 +111,7 @@ namespace
 		return hArray.setAllClean();
 	}
 
-	// The matrix with its three axes made unit length: what a parent anchor's world is once the scale it carries for the
+	// The matrix with its three axes made unit length: what a parent socket's world is once the scale it carries for the
 	// guides under it is taken off, so it is the parent joint's own world.
 	VectorMath::Mat4 withoutScale(const VectorMath::Mat4& m)
 	{
@@ -272,7 +272,7 @@ MStatus RigGuideNode::initialize()
 	};
 	CHECK_MSTATUS_AND_RETURN_IT(addMatrixOutput(aJointMatrix, GuideNodeAttr::JointMatrix));
 	CHECK_MSTATUS_AND_RETURN_IT(addMatrixOutput(aLocalMatrix, GuideNodeAttr::LocalMatrix));
-	CHECK_MSTATUS_AND_RETURN_IT(addMatrixOutput(aAnchorMatrix, GuideNodeAttr::AnchorMatrix));
+	CHECK_MSTATUS_AND_RETURN_IT(addMatrixOutput(aSocketMatrix, GuideNodeAttr::SocketMatrix));
 
 	aGuideScale = nAttr.create(GuideNodeAttr::GuideScale, GuideNodeAttr::GuideScale, MFnNumericData::kDouble, 1.0, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -355,8 +355,8 @@ void RigGuideNode::onAttributeChanged(MNodeMessage::AttributeMessage message, MP
 		return;
 	}
 	const int value = plug.asInt();
-	const int existing = GuideScene::anchorCount(oNode);
-	// A guide being made has its count set before its anchors exist: that is not an edit.
+	const int existing = GuideScene::socketCount(oNode);
+	// A guide being made has its count set before its sockets exist: that is not an edit.
 	if (existing > 0 && value != existing && MPlug(oNode, aKind).asShort() == static_cast<short>(GuideKind::Chain))
 	{
 		// The command puts the typed value back and resizes, so the edit is one undo step. It runs on idle because the graph
@@ -451,7 +451,7 @@ MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 		}
 	}
 
-	// A guide hangs from a joint anchor or from the set's root: either way the first pin's parent is the world its pins are
+	// A guide hangs from a joint socket or from the set's root: either way the first pin's parent is the world its pins are
 	// relative to, so its unscaled form is the parent joint for the rest and offsets.
 	const VectorMath::Mat4 parentWorld = withoutScale(MathUtils::toMat4(data.inputValue(aParentMatrix).asMatrix()));
 	ValidationReport report;
@@ -464,11 +464,11 @@ MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 	}
 	const GuideSolve::SolvedGuide solved = GuideSolve::solveGuideFromWorlds(guide, pins, &parentWorld, hasChild, report);
 
-	// The anchors hang under the first pin, or under the follower's root, which sits at its parent's world.
+	// The sockets hang under the first pin, or under the follower's root, which sits at its parent's world.
 	const MMatrix mFirstPinInverse = (isFollowing ? data.inputValue(aParentMatrix).asMatrix() : pinWorlds[0]).inverse();
 	std::vector<MMatrix> worlds;
 	std::vector<MMatrix> locals;
-	std::vector<MMatrix> anchors;
+	std::vector<MMatrix> sockets;
 	if (solved.marker)
 	{
 		worlds.push_back(MathUtils::toMMatrix(solved.marker->world));
@@ -485,14 +485,14 @@ MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 			scaled.m[r][1] *= guideScale;
 			scaled.m[r][2] *= guideScale;
 		}
-		anchors.push_back(MathUtils::toMMatrix(scaled) * mFirstPinInverse);
+		sockets.push_back(MathUtils::toMMatrix(scaled) * mFirstPinInverse);
 	}
 
 	status = writeMatrixArray(data, aJointMatrix, worlds);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	status = writeMatrixArray(data, aLocalMatrix, locals);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
-	status = writeMatrixArray(data, aAnchorMatrix, anchors);
+	status = writeMatrixArray(data, aSocketMatrix, sockets);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
 	std::string warnings;

@@ -10,9 +10,9 @@
 // first pin hangs under, runs core/GuideSolve on them and writes every joint's place. It is authoring data: it never exists
 // in a built rig, so it has no evaluation cost to keep down.
 //
-// The pins are rigControlNodes in the scene, their worldMatrix connected to pinMatrix in guidePinNames order. The anchors,
-// one transform per joint, take anchorMatrix as their offsetParentMatrix and are children of the first pin, so another guide's
-// first pin parented under an anchor sits where the solved joint is.
+// The pins are rigControlNodes in the scene, their worldMatrix connected to pinMatrix in guidePinNames order. The sockets,
+// one transform per joint, take socketMatrix as their offsetParentMatrix and are children of the first pin, so another guide's
+// first pin parented under a socket sits where the solved joint is.
 class RigGuideNode : public MPxNode
 {
 public:
@@ -66,7 +66,7 @@ public:
 	static MObject aPlaneMatrix;     // a limb's plane frame relative to its first pin. Only aPlaneInput affects it: the pins that hang under it feed aPinMatrix
 	static MObject aJointMatrix;     // matrix array
 	static MObject aLocalMatrix;     // matrix array
-	static MObject aAnchorMatrix;    // matrix array
+	static MObject aSocketMatrix;    // matrix array
 	static MObject aGuideScale;
 	static MObject aWarnings;        // string
 

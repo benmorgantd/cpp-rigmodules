@@ -1321,6 +1321,28 @@ cmds.duplicateRigGuide("arm_00_L_GDE", name="arm_04_L_GDE")
 |---|---|---|
 | `name` | string | The copy's full guide name, `<name>_##_<L\|R\|M>_GDE`. Defaults to the lowest free index of the original's. The guides under it take the lowest free index of their own names |
 
+## renameRigGuide
+
+Renames a guide and every node that belongs to it: its pins, sockets, limb plane, solver and draw node, and its Right guide's nodes when it is mirrored. The guides under it stay under it. Returns the new name. A Right guide that follows its Left one cannot be renamed: rename the Left guide. A name that is not `<name>_##_<L|R|M>_GDE` with the letter of the guide's side, or whose nodes exist, is refused with nothing changed. Undoable as one step.
+
+```python
+cmds.renameRigGuide("arm_01_L_GDE", name="armB_00_L_GDE")
+# Returns "armB_00_L_GDE"
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `name` | string | The full new guide name. Required |
+
+## deleteRigGuide
+
+Deletes a guide whole: its pins, sockets and plane, its solver and its draw node. A mirrored guide's Right guide goes with it, and so does every guide that hangs from the joints of either. Returns the names of the guides it deleted. Deleting a guide's pins in the outliner also removes its solver and draw node, but leaves its Right guide, so use this to delete a mirrored guide. A Right guide that follows its Left one cannot be deleted alone: delete the Left guide, or turn its mirror off first. Undoable as one step.
+
+```python
+cmds.deleteRigGuide("arm_00_L_GDE")
+# Returns ["arm_00_L_GDE", "hand_00_L_GDE"]
+```
+
 ## setRigGuideDisplaySize
 
 Sizes every guide's pin spheres, axes and joint frames, and returns the size the guides have afterwards. A guide made later takes the same size. With no flag it changes nothing and returns the size now. The default is 2, for a rig in metres. Undoable.

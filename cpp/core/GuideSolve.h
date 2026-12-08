@@ -83,9 +83,9 @@ namespace GuideSolve
 	);
 
 	// The matrices a guide file stores for pins at these world frames (aligned with guide.pins, scale included): the inverse of
-	// the composition solve() makes from a file's pins. anchor is the frame the first pin sits under, scale included: the
+	// the composition solve() makes from a file's pins. socket is the frame the first pin sits under, scale included: the
 	// parent joint's world with the scale of the guides above carried along. guide.pins must be named.
-	std::vector<std::array<double, 16>> pinMatricesFromWorlds(const Guide& guide, const std::vector<Mat4>& pinWorlds, const Mat4& anchor);
+	std::vector<std::array<double, 16>> pinMatricesFromWorlds(const Guide& guide, const std::vector<Mat4>& pinWorlds, const Mat4& socket);
 
 	// A limb's plane frame, from the world frames of its start, end and pole pins: origin at start, X toward end, Y on the side
 	// away from the pole (the joints' Y), Z = X x Y. Orthonormal, with no scale. The limb's mid, ball and toeTip pins are stored

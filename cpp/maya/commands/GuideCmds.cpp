@@ -423,7 +423,7 @@ MStatus CreateRigGuideCmd::doIt(const MArgList& args)
 		MString parent;
 		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kParentFlag, 0, parent));
 		std::string error;
-		if (!GuideScene::findAnchorByName(parent.asChar(), oUnder, isUnderEnd, error))
+		if (!GuideScene::findSocketByName(parent.asChar(), oUnder, isUnderEnd, error))
 		{
 			MGlobal::displayError(MString(aCommandString) + ": -parent: " + error.c_str() + ".");
 			return MStatus::kFailure;
@@ -798,7 +798,7 @@ const char* SetRigGuideJointCountCmd::valueFlag() const
 bool SetRigGuideJointCountCmd::isNoop(const MObject& oGuideNode, int value) const
 {
 	const MFnDependencyNode fnGuide(oGuideNode);
-	const int existing = GuideScene::anchorCount(oGuideNode);
+	const int existing = GuideScene::socketCount(oGuideNode);
 	return existing == value && fnGuide.findPlug(GuideNodeAttr::JointCount, false).asInt() == value;
 }
 
@@ -999,6 +999,136 @@ MStatus DuplicateRigGuideCmd::undoIt()
 	return fDagMod.undoIt();
 }
 
+// renameRigGuide ---------------------------------------------------------------------------------
+const char* RenameRigGuideCmd::aCommandString = "renameRigGuide";
+
+void* RenameRigGuideCmd::creator()
+{
+	return new RenameRigGuideCmd();
+}
+
+bool RenameRigGuideCmd::isUndoable() const
+{
+	return true;
+}
+
+MSyntax RenameRigGuideCmd::newSyntax()
+{
+	MSyntax syntax;
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	CHECK_MSTATUS(syntax.addFlag("-n", kNameFlag, MSyntax::kString));
+	return syntax;
+}
+
+MStatus RenameRigGuideCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	if (!status)
+	{
+		MGlobal::displayError(MString("Error parsing ") + aCommandString + " arguments.");
+		return status;
+	}
+	if (!argData.isFlagSet(kNameFlag))
+	{
+		MGlobal::displayError(MString(aCommandString) + " needs " + kNameFlag + ".");
+		return MStatus::kInvalidParameter;
+	}
+	MString newName;
+	CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kNameFlag, 0, newName));
+	MStringArray objects;
+	argData.getObjects(objects);
+	const MObject oGuideNode = GuideScene::findGuideNode(objects[0].asChar());
+	if (oGuideNode.isNull())
+	{
+		MGlobal::displayError(MString(aCommandString) + ": no guide named '" + objects[0] + "' is in the scene.");
+		return MStatus::kInvalidParameter;
+	}
+	std::string error;
+	if (!GuideScene::renameGuide(oGuideNode, newName.asChar(), fDagMod, error))
+	{
+		MGlobal::displayError(MString(aCommandString) + ": " + error.c_str() + ".");
+		return MStatus::kFailure;
+	}
+	setResult(newName);
+	return MStatus::kSuccess;
+}
+
+MStatus RenameRigGuideCmd::redoIt()
+{
+	return fDagMod.doIt();
+}
+
+MStatus RenameRigGuideCmd::undoIt()
+{
+	return fDagMod.undoIt();
+}
+
+// deleteRigGuide ---------------------------------------------------------------------------------
+const char* DeleteRigGuideCmd::aCommandString = "deleteRigGuide";
+
+void* DeleteRigGuideCmd::creator()
+{
+	return new DeleteRigGuideCmd();
+}
+
+bool DeleteRigGuideCmd::isUndoable() const
+{
+	return true;
+}
+
+MSyntax DeleteRigGuideCmd::newSyntax()
+{
+	MSyntax syntax;
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus DeleteRigGuideCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	if (!status)
+	{
+		MGlobal::displayError(MString("Error parsing ") + aCommandString + " arguments.");
+		return status;
+	}
+	MStringArray objects;
+	argData.getObjects(objects);
+	const MObject oGuideNode = GuideScene::findGuideNode(objects[0].asChar());
+	if (oGuideNode.isNull())
+	{
+		MGlobal::displayError(MString(aCommandString) + ": no guide named '" + objects[0] + "' is in the scene.");
+		return MStatus::kInvalidParameter;
+	}
+	std::vector<std::string> names;
+	std::string error;
+	if (!GuideScene::deleteGuide(oGuideNode, fDagMod, names, error))
+	{
+		MGlobal::displayError(MString(aCommandString) + ": " + error.c_str() + ".");
+		return MStatus::kFailure;
+	}
+	MStringArray result;
+	for (const std::string& name : names)
+	{
+		result.append(name.c_str());
+	}
+	setResult(result);
+	return MStatus::kSuccess;
+}
+
+MStatus DeleteRigGuideCmd::redoIt()
+{
+	return fDagMod.doIt();
+}
+
+MStatus DeleteRigGuideCmd::undoIt()
+{
+	return fDagMod.undoIt();
+}
+
 // saveRigGuides ----------------------------------------------------------------------------------
 const char* SaveRigGuidesCmd::aCommandString = "saveRigGuides";
 
@@ -1047,7 +1177,7 @@ MStatus SaveRigGuidesCmd::doIt(const MArgList& args)
 		return MStatus::kFailure;
 	}
 
-	// A preset is some of the guides. One whose parent is left out is written as a root, so the preset loads under any anchor.
+	// A preset is some of the guides. One whose parent is left out is written as a root, so the preset loads under any socket.
 	std::vector<std::string> names;
 	status = CommandUtils::readStringList(argData, kGuidesFlag, names);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -1162,7 +1292,7 @@ MStatus LoadRigGuidesCmd::doIt(const MArgList& args)
 		MString parent;
 		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kParentFlag, 0, parent));
 		std::string error;
-		if (!GuideScene::findAnchorByName(parent.asChar(), oUnder, isUnderEnd, error))
+		if (!GuideScene::findSocketByName(parent.asChar(), oUnder, isUnderEnd, error))
 		{
 			MGlobal::displayError(MString(aCommandString) + ": -parent: " + error.c_str() + ".");
 			return MStatus::kFailure;

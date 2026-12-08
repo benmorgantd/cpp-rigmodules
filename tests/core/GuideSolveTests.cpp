@@ -654,7 +654,7 @@ CORE_TEST(guideSolveMarkerTakesItsPinsFrame)
 }
 
 // "End" and an index both name a parent joint, and a guide hangs from the joint's solved place.
-CORE_TEST(guideSolveParentAnchorsFollowTheParentGuide)
+CORE_TEST(guideSolveParentSocketsFollowTheParentGuide)
 {
 	const Guide arm = makeChain("arm_00_L_GDE", "Left", false, { { 0.0, 0.0, 0.0 }, { 5.0, 0.0, 0.0 }, { 10.0, 0.0, 0.0 } });
 	Guide byIndex = makePoint("a_00_L_GDE", "Left", GuideKind::Point, Mat4());

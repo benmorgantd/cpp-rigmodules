@@ -29,7 +29,7 @@ Why the module-rest route was rejected: plans derive stored rests from joints in
 | **First pin** | The guide's first pin (`spine_00_M_GDE`) is its handle: it carries the guide's attributes in the channel box, its scale is the guide's scale, and the guide's other pins are its DAG children, so moving it moves the guide. Maya's "preserve child transforms" moves it alone |
 | **Pin** | A locator the author moves (`spine_00_M_GDE_pin3`). A `rigControlNode` in a pin shape, as the marker locators are (D73) |
 | **Roll pin** | A pin that only rotates, about the chain (section 6) |
-| **Joint anchor** | One transform per solved joint, driven by the `rigGuide` node. Nothing to select or move: it is what another guide parents under (section 7) |
+| **Joint socket** | One transform per solved joint, driven by the `rigGuide` node. Nothing to select or move: it is what another guide parents under (section 7) |
 | **Guide file** | `skeletons/{skeleton}/guides.json`, and the same format for presets (section 9) |
 
 The solve math is Maya-free, in `core/GuideSolve`, and testable without Maya. The `rigGuide` node is a thin adapter with a draw override (section 8). Its MTypeId would be the next free one, 0x002198.
@@ -44,13 +44,13 @@ The solve math is Maya-free, in `core/GuideSolve`, and testable without Maya. Th
 | `chain` | by `placement` (below), and a roll pin | `jointCount` joints | FkChain (spine, neck, fingers), an FkHierarchy branch, a SingleJoint stack, a Ribbon's bind joints |
 | `limb` | `start`, `mid`, `end`, `pole`, and with `footJoints` on, `ball` and `toeTip` | 3 joints, or 5 with the foot | TwoBoneIk, with a ReverseFoot's toe and toe tip on a leg |
 | `aim` | `origin`, `target`, `up` | 3 joints: the aim joint and the target and up joints Aim selects (`export` false by default) | Aim |
-| `marker` | 1, a full frame | 1 marker, following the joint anchor it is parented under | A foot's pivots (heel, banks, toe pivots), any marker (D73) |
+| `marker` | 1, a full frame | 1 marker, following the joint socket it is parented under | A foot's pivots (heel, banks, toe pivots), any marker (D73) |
 
 **Attributes** on a guide's first pin: `name` (the base), `side`, `export`, `skin`, `mirror`, and the kind's own (`jointCount`, `startIndex`, `placement`, `planar`, `stretch`, `endOrient`, `footJoints`). `setRigGuideDisplaySize(displaySize=)` sizes every guide's pin spheres, axes and joint frames together (default 2, for a rig in metres; a rig in centimetres wants about 7), and a guide made later takes the same size. The `rigGuide` node holds the display ones (`showAxes`, `showPlane`, `opacity`, section 8), so the first pin stays short. mayadev's guide panel shows the same attributes (proposed to mayadev).
 
 **A count is an attribute** (author, 2026-12-04). Typing `jointCount` in the channel box or the panel changes the guide: the `rigGuide` node's attribute-changed callback queues the change as its own undoable step, as a command run on idle, so adding pins never happens inside a callback or during evaluation (D37 asks for callbacks kept few and stable: this is one per guide node, made in its `postConstructor` and removed with it).
 
-**A foot** is a `limb` with `footJoints` on and five `marker` guides under its `end` anchor, all in one leg preset. The markers take the usages the ReverseFoot selects. `createRigMarkersFromGuides` makes their locators, and `saveRigMarkers` (built) writes `markers.json` with each marker's offset from its joint.
+**A foot** is a `limb` with `footJoints` on and five `marker` guides under its `end` socket, all in one leg preset. The markers take the usages the ReverseFoot selects. `createRigMarkersFromGuides` makes their locators, and `saveRigMarkers` (built) writes `markers.json` with each marker's offset from its joint.
 
 ### Chain placement
 
@@ -98,11 +98,11 @@ A chain's roll comes from one **roll pin** at the chain's start. Rotating it rol
 
 ## 7. Parenting, scale and copying
 
-**Guides parent by DAG, and the user reparents with Maya's own parent.** A guide's first pin is a DAG child of a joint anchor of another guide (or of the set root). Moving, rotating or scaling the parent guide carries the child, because DAG inheritance is on in a guide scene. That is a deliberate exception to D1, which is about rigs: guides make no rig, and Maya's parent command, the outliner drag and "keep world position" are exactly the behaviour wanted. The anchor a guide sits under is the joint parent in the skeleton. Any anchor is a valid parent.
+**Guides parent by DAG, and the user reparents with Maya's own parent.** A guide's first pin is a DAG child of a joint socket of another guide (or of the set root). Moving, rotating or scaling the parent guide carries the child, because DAG inheritance is on in a guide scene. That is a deliberate exception to D1, which is about rigs: guides make no rig, and Maya's parent command, the outliner drag and "keep world position" are exactly the behaviour wanted. The socket a guide sits under is the joint parent in the skeleton. Any socket is a valid parent.
 
 - **Global scale:** the set root's scale.
 - **Scale per guide:** the first pin's scale. It scales the guide's pins and every guide under it (the arm's scale carries the hand and fingers). Joint scale stays 1 (rule 8).
-- **A parent whose count changes:** an anchor removed by a lower count first moves its children to the guide's new last anchor. The last anchor is also `end`, so a guide on a neck's `end` stays on the last joint when the neck gains one.
+- **A parent whose count changes:** a socket removed by a lower count first moves its children to the guide's new last socket. The last socket is also `end`, so a guide on a neck's `end` stays on the last joint when the neck gains one.
 
 **Copying:**
 
@@ -134,7 +134,7 @@ cmds.loadRigGuides(file="finger", parent="hand_00_L_GDE.end")
 - **Template presets** go in the same area later (`content/templates/`), once templates change less often. `RigTemplates/` would move there then, not now.
 - `guides` picks which guides of a file to load, so any asset's file is a preset source too.
 - `name` renames the top guide loaded. `side` moves the whole load to that side and mirrors it.
-- The preset's top guide keeps its offset from its stored parent anchor, now under the new anchor. Its scale comes with it, and the set's global scale applies on top.
+- The preset's top guide keeps its offset from its stored parent socket, now under the new socket. Its scale comes with it, and the set's global scale applies on top.
 - A hand is a preset of five fingers under a `point`, and a biped is presets of presets.
 
 ## 10. Names and markup
@@ -146,7 +146,7 @@ The guide decides every joint's name and markup from rules, never typed per join
 | `chain` | `<name>_00_L_JNT` to `<name>_<n-1>_L_JNT` | `<name>_00` to `<name>_<n-1>` |
 | `limb`, `aim` | one name per joint on the guide (`jointNames`: `thigh`, `shin`, `foot`, `ball`, `toeTip`), each `<jointName>_00_L_JNT` | the joint name |
 | `point` | `<name>_00_L_JNT` | the name |
-| `marker` | `<name>_00_L_MRK` | the name, with `joint` the anchor's joint |
+| `marker` | `<name>_00_L_MRK` | the name, with `joint` the socket's joint |
 
 - **A chain's joints are renumbered in order along it** (author, 2026-12-04), so inserting one renumbers every joint after it. Names are public API (weights, poses and templates select by markup), so `createRigSkeletonFromGuides` reports what changed against the skeleton it replaces: joints added, removed, and moved by more than a tolerance.
 - The usage follows the rule `NamingConvention` already applies to controls with no joint: a trailing `_NN` is the index.
@@ -201,8 +201,8 @@ Editing joints by hand after is allowed. The guide file records the hash of the 
 }
 ```
 
-- The first pin is relative to the parent anchor (scale included), and the other pins to the first pin. A joint roll pin is relative to the shared roll pin.
-- `parent` is a guide name and an anchor: a joint index or `"end"`.
+- The first pin is relative to the parent socket (scale included), and the other pins to the first pin. A joint roll pin is relative to the shared roll pin.
+- `parent` is a guide name and a socket: a joint index or `"end"`.
 - A mirrored `Right` guide is not stored while it follows its source. It is stored as its own guide once `mirror` is off.
 - One guide per line, sorted by name, as the skeleton and markers files are.
 - The asset model's `fileTypes` gains `"guides": {"path": "skeletons/{skeleton}/guides.json"}`, and mayadev gains a handler beside its skeleton and markers handlers. Proposed to mayadev, not made.
@@ -221,7 +221,7 @@ Guides could later help write templates in a friendlier way: a guide set knows w
 ## 14. Phases
 
 1. `core/GuideSolve` (`point`, `chain` with `pins`, `limb` with the foot, `marker`) and `core/GuideFile`, with tests, and the planarity math. Maya-free, so a cloud session can do it.
-2. The `rigGuide` node, pins, anchors, the draw override, `createRigGuide`, `saveRigGuides` and `loadRigGuides` (with partial load and the presets folder), `createRigSkeletonFromGuides`, `createRigMarkersFromGuides`, `getRigJointPlanarity`. Needs a local build.
+2. The `rigGuide` node, pins, sockets, the draw override, `createRigGuide`, `saveRigGuides` and `loadRigGuides` (with partial load and the presets folder), `createRigSkeletonFromGuides`, `createRigMarkersFromGuides`, `getRigJointPlanarity`. Needs a local build.
 3. `curve` placement, roll pins, `aim`, the count callback and pin insert, `duplicateRigGuide`, live mirror.
 4. mayadev: the file handler and a guide panel (proposed to mayadev).
 5. Starter presets (finger, hand, spine, neck and head, arm, leg with foot pivots, tail).

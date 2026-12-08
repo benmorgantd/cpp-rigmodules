@@ -80,6 +80,8 @@ const std::vector<CommandDescriptor>& CommandRegistry::all()
 		{ RemoveRigGuidePinCmd::aCommandString, RemoveRigGuidePinCmd::creator, RemoveRigGuidePinCmd::newSyntax },
 		{ SetRigGuideMirrorCmd::aCommandString, SetRigGuideMirrorCmd::creator, SetRigGuideMirrorCmd::newSyntax },
 		{ DuplicateRigGuideCmd::aCommandString, DuplicateRigGuideCmd::creator, DuplicateRigGuideCmd::newSyntax },
+		{ RenameRigGuideCmd::aCommandString, RenameRigGuideCmd::creator, RenameRigGuideCmd::newSyntax },
+		{ DeleteRigGuideCmd::aCommandString, DeleteRigGuideCmd::creator, DeleteRigGuideCmd::newSyntax },
 		{ FitRigGuideLengthsCmd::aCommandString, FitRigGuideLengthsCmd::creator, FitRigGuideLengthsCmd::newSyntax },
 		{ SetRigGuideJointFlagsCmd::aCommandString, SetRigGuideJointFlagsCmd::creator, SetRigGuideJointFlagsCmd::newSyntax },
 		{ SetRigGuideDisplaySizeCmd::aCommandString,SetRigGuideDisplaySizeCmd::creator, SetRigGuideDisplaySizeCmd::newSyntax },

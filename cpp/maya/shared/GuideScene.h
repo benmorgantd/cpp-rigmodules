@@ -12,20 +12,20 @@
 
 struct ValidationReport;
 
-// Scene side of the guides (design/skeleton-guides.md sections 3 and 11): the set root, a guide's pins, joint anchors and
+// Scene side of the guides (design/skeleton-guides.md sections 3 and 11): the set root, a guide's pins, joint sockets and
 // rigGuide node, and reading them back into a core GuideSet. All of it is for editing scenes. Nothing here reads a template or
 // a rig.
 //
 // A guide in the scene:
-//   <name>              the first pin, a rigControlNode. Its DAG children are the other pins and the joint anchors
+//   <name>              the first pin, a rigControlNode. Its DAG children are the other pins and the joint sockets
 //   <name>_<pin>        another pin, named by its key in the guide file (pin1, roll, pole). A non-planar chain's joint roll pins
 //                       (roll0, roll1, ...) are children of its roll pin, not of the first pin
-//   <name>_anchor<j>    joint j's anchor, a transform driven by the solver. Another guide's first pin is parented under it
+//   <name>_socket<j>    joint j's socket, a transform driven by the solver. Another guide's first pin is parented under it
 //   <name>_plane        a limb's plane frame, under the first pin, driven by the solver. A limb's mid, ball and toeTip pins hang
 //                       under it, so they roll with the plane when the pole moves
 //   <name>_solver       the rigGuide node
 //   <name>_draw         a transform under the set root with the guide's rigDraw shape, <name>_drawShape, fed by the solver
-// The first pin hangs under an anchor of another guide, or under the set root, and the DAG says which: the file's "parent" is
+// The first pin hangs under a socket of another guide, or under the set root, and the DAG says which: the file's "parent" is
 // read from it.
 class GuideScene
 {
@@ -36,7 +36,7 @@ public:
 	static constexpr double DefaultDisplaySize{ 2.0 };
 
 	static std::string pinNodeName(const Guide& guide, std::size_t pinIndex);
-	static std::string anchorNodeName(const std::string& guideName, int joint);
+	static std::string socketNodeName(const std::string& guideName, int joint);
 	static std::string solverNodeName(const std::string& guideName);
 	// A limb's plane frame, the transform its mid, ball and toeTip pins hang under.
 	static std::string planeNodeName(const std::string& guideName);
@@ -49,18 +49,18 @@ public:
 	// The rigGuide node of the guide with this name, or a null object.
 	static MObject findGuideNode(const std::string& guideName);
 
-	// The anchor transform of one joint of a guide node, or a null object when the node has no such joint.
-	static MObject findAnchor(const MObject& oGuideNode, int joint);
+	// The socket transform of one joint of a guide node, or a null object when the node has no such joint.
+	static MObject findSocket(const MObject& oGuideNode, int joint);
 
-	// How many joints a guide node has anchors for: the joints that exist, whatever its jointCount attribute says.
-	static int anchorCount(const MObject& oGuideNode);
+	// How many joints a guide node has sockets for: the joints that exist, whatever its jointCount attribute says.
+	static int socketCount(const MObject& oGuideNode);
 
-	// The guide node and joint an anchor belongs to. False when the transform is not a guide's anchor.
-	static bool findAnchorOwner(const MObject& oAnchor, MObject& oOutGuideNode, int& outJoint);
+	// The guide node and joint a socket belongs to. False when the transform is not a guide's socket.
+	static bool findSocketOwner(const MObject& oSocket, MObject& oOutGuideNode, int& outJoint);
 
-	// An anchor named as "<guide>.<joint index>" or "<guide>.end". outIsEnd is true for "end". False, with the reason in
+	// A socket named as "<guide>.<joint index>" or "<guide>.end". outIsEnd is true for "end". False, with the reason in
 	// outError, when the guide or the joint is not in the scene.
-	static bool findAnchorByName(const std::string& text, MObject& oOutAnchor, bool& outIsEnd, std::string& outError);
+	static bool findSocketByName(const std::string& text, MObject& oOutSocket, bool& outIsEnd, std::string& outError);
 
 	// The size the guides of the scene are drawn at: the pins' spheres and axes and the joint frames. DefaultDisplaySize when the
 	// scene has no guide. A guide made after setDisplaySize is made at this size.
@@ -117,7 +117,21 @@ public:
 	// (copy its Left guide) or a name is taken.
 	static bool duplicateGuide(const MObject& oGuideNode, const std::string& newName, MDagModifier& dagMod, std::vector<std::string>& outNames, std::string& outError);
 
-	// Creates the guides of the set. A guide whose parent is not in the set (or has none) hangs under oUnder, an anchor in the
+	// Gives a guide a new name: its pins, sockets, plane, solver and draw nodes, and its Right guide's nodes when it is mirrored,
+	// are renamed to match. The guides under it stay under it, because they hang by the DAG. The name is <name>_##_<L|R|M>_GDE
+	// with the letter of the guide's side. Runs dagMod.doIt() itself, so one undo takes it back. False, with the reason in
+	// outError and nothing changed, when the guide is a follower (rename its Left guide), the name is not valid or one of the
+	// nodes it needs exists.
+	static bool renameGuide(const MObject& oGuideNode, const std::string& newName, MDagModifier& dagMod, std::string& outError);
+
+	// Deletes a guide: its pins, sockets and plane, its solver and its draw node. A mirrored guide's Right guide goes with it,
+	// and so does every guide that hangs from the joints of either, since they would have nothing to hang from. Deleting a guide's
+	// pins in the outliner takes its solver and draw node with them but leaves its Right guide; this deletes that too. outNames
+	// are the guides deleted. Runs dagMod.doIt() itself, so one undo takes it back. False, with the reason in outError and
+	// nothing changed, for a follower (delete its Left guide, or turn its mirror off).
+	static bool deleteGuide(const MObject& oGuideNode, MDagModifier& dagMod, std::vector<std::string>& outNames, std::string& outError);
+
+	// Creates the guides of the set. A guide whose parent is not in the set (or has none) hangs under oUnder, a socket in the
 	// scene, or under the set root when oUnder is null. A new set root takes the set's scale, an existing one keeps its own.
 	// oOutFirstPins follows set.guides. Runs dagMod.doIt() itself. Fails, with everything undone, when the set is invalid or
 	// a node in the current namespace already has a name a guide needs: every problem goes into report.
@@ -132,14 +146,14 @@ public:
 	);
 
 	// Every guide of the scene as a GuideSet, with the set root's scale. Every problem goes into report: a guide without
-	// a pin, a first pin that hangs under something that is neither the set root nor an anchor (a warning: the guide is read as
+	// a pin, a first pin that hangs under something that is neither the set root nor a socket (a warning: the guide is read as
 	// a root guide). The result is complete only when report has no errors, and is sorted and validated as a file's guides are.
 	// A mirrored Left guide's Right guide is not in the set, since it is made from the flag and has no pins of its own. With
 	// expandFollowers each one is read as the guide it would be on its own, pins from the mirror of its Left guide's, and the
 	// mirror flags are cleared: that is the set a skeleton is built from.
 	static MStatus readGuides(GuideSet& outSet, ValidationReport& report, bool expandFollowers = false);
 
-	// Whether the rigGuide node is a Right guide that follows a Left guide: it has no pins, only a root, anchors and a solver.
+	// Whether the rigGuide node is a Right guide that follows a Left guide: it has no pins, only a root, sockets and a solver.
 	static bool isFollower(const MObject& oGuideNode);
 
 	// True, with the reason in outError, when the node is a follower: it has no pins to edit, so a resize is refused.

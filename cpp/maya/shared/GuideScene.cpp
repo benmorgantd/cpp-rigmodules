@@ -3,6 +3,7 @@
 #include "core/ControlShapes.h"
 #include "core/GuideCurve.h"
 #include "core/GuideSolve.h"
+#include "core/NamingConvention.h"
 #include "core/RigTemplateValidation.h"
 #include "maya/nodes/RigControlNode.h"
 #include "maya/nodes/RigDrawNode.h"
@@ -126,26 +127,86 @@ namespace
 	}
 
 	// How a pin draws. A pin the solve reads the rotation of shows its axes, as a frame. Any other gives only a position, so it is
-	// a small white sphere: the joints the guide solves are the drawing that should stand out.
+	// a small white sphere: the joints the guide solves are the drawing that should stand out. Two pins are drawn apart from
+	// the rest so the right one is the one picked where they meet at a guide's start:
+	//   the handle, a chain's, limb's or aim's first pin, is a larger sphere. It is the pin that moves the whole guide, and a
+	//   sphere has a volume to click where thin axes do not. The solved first joint's frame shows its orientation.
+	//   a roll pin is a shorter set of axes drawn out along its own X, away from the handle, so it reads as a lever to turn.
+	//   a limb's pole is a larger orange diamond: it sets the limb's plane, and next to the white spheres of the other pins it was
+	//   a guess which one to move.
 	constexpr double kPointFraction{ 0.2 };
+	constexpr double kHandleFraction{ 0.35 };
+	constexpr double kRollFraction{ 0.6 };
+	constexpr double kRollOffsetFraction{ 0.5 };
+	constexpr double kPoleFraction{ 0.45 };
 	constexpr float kPointColor[3]{ 1.0f, 1.0f, 1.0f };
+	constexpr float kPoleColor[3]{ 1.0f, 0.55f, 0.1f };
 
-	MStatus queuePinDisplay(const MObject& oPin, bool isFrame, double displaySize, MDagModifier& dagMod)
+	struct PinLook
 	{
-		const double size = isFrame ? displaySize : displaySize * kPointFraction;
-		MMatrix mSize;
-		mSize(0, 0) = size;
-		mSize(1, 1) = size;
-		mSize(2, 2) = size;
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oPin, RigControlNode::aShapeType), static_cast<short>(isFrame ? ShapeType::Axis : ShapeType::Sphere)));
+		ShapeType shape{ ShapeType::Sphere };
+		double scale{ 0.0 };
+		double offsetX{ 0.0 };   // the shape's offset along the pin's own X
+		const float* color{ kPointColor };   // null for a shape that has colours of its own (the axes)
+	};
+
+	PinLook pinLook(const Guide& guide, std::size_t pinIndex, double displaySize)
+	{
+		PinLook look;
+		const bool isNamed = pinIndex > 0 && pinIndex < guide.pins.size();
+		if (guide.kind == GuideKind::Chain && isNamed && guide.pins[pinIndex].name.rfind(GuidePinName::Roll, 0) == 0)
+		{
+			look = { ShapeType::Axis, displaySize * kRollFraction, displaySize * kRollOffsetFraction, nullptr };
+		}
+		else if (guide.kind == GuideKind::Limb && isNamed && guide.pins[pinIndex].name == GuidePinName::Pole)
+		{
+			look = { ShapeType::Diamond, displaySize * kPoleFraction, 0.0, kPoleColor };
+		}
+		else if (pinIndex == 0 && (guide.kind == GuideKind::Chain || guide.kind == GuideKind::Limb || guide.kind == GuideKind::Aim))
+		{
+			look.scale = displaySize * kHandleFraction;
+		}
+		else if (guidePinUsesRotation(guide, pinIndex))
+		{
+			look = { ShapeType::Axis, displaySize, 0.0, nullptr };
+		}
+		else
+		{
+			look.scale = displaySize * kPointFraction;
+		}
+		return look;
+	}
+
+	// A guide with the names of its pins and nothing else, for a pin's look from a guide read from the scene.
+	Guide withPinNames(Guide guide)
+	{
+		guide.pins.clear();
+		for (const std::string& name : guidePinNames(guide))
+		{
+			GuidePin pin;
+			pin.name = name;
+			guide.pins.push_back(pin);
+		}
+		return guide;
+	}
+
+	MStatus queuePinDisplay(const MObject& oPin, const Guide& guide, std::size_t pinIndex, double displaySize, MDagModifier& dagMod)
+	{
+		const PinLook look = pinLook(guide, pinIndex, displaySize);
+		MMatrix mShape;
+		mShape(0, 0) = look.scale;
+		mShape(1, 1) = look.scale;
+		mShape(2, 2) = look.scale;
+		mShape(3, 0) = look.offsetX;
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oPin, RigControlNode::aShapeType), static_cast<short>(look.shape)));
 		MPlug pShapeTransform(oPin, RigControlNode::aShapeTransform);
-		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pShapeTransform, mSize, dagMod));
-		if (!isFrame)
+		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pShapeTransform, mShape, dagMod));
+		if (look.color)
 		{
 			MPlug pColor(oPin, RigControlNode::aWireColor);
 			for (unsigned int channel = 0; channel < 3; ++channel)
 			{
-				CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(channel), kPointColor[channel]));
+				CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(channel), look.color[channel]));
 			}
 		}
 		return MStatus::kSuccess;
@@ -190,14 +251,14 @@ namespace
 		return MStatus::kSuccess;
 	}
 
-	// Each anchor is driven by the solver's anchor matrix of its joint.
-	MStatus queueAnchorWiring(const MObject& oSolver, const std::vector<MObject>& anchors, MDagModifier& dagMod)
+	// Each socket is driven by the solver's socket matrix of its joint.
+	MStatus queueSocketWiring(const MObject& oSolver, const std::vector<MObject>& sockets, MDagModifier& dagMod)
 	{
-		for (std::size_t j = 0; j < anchors.size(); ++j)
+		for (std::size_t j = 0; j < sockets.size(); ++j)
 		{
-			const MPlug pAnchorMatrix = MPlug(oSolver, RigGuideNode::aAnchorMatrix).elementByLogicalIndex(static_cast<unsigned int>(j));
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pAnchorMatrix, MPlug(anchors[j], MPxTransform::offsetParentMatrix)));
-			CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueLockAndHideTransform(anchors[j], dagMod));
+			const MPlug pSocketMatrix = MPlug(oSolver, RigGuideNode::aSocketMatrix).elementByLogicalIndex(static_cast<unsigned int>(j));
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pSocketMatrix, MPlug(sockets[j], MPxTransform::offsetParentMatrix)));
+			CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueLockAndHideTransform(sockets[j], dagMod));
 		}
 		return MStatus::kSuccess;
 	}
@@ -230,12 +291,12 @@ namespace
 		return DagUtils::queueLockAndHideTransform(oDrawTransform, dagMod);
 	}
 
-	// A Right guide that follows a Left one has no pins. Its root is a transform at the world of what it hangs under, its anchors
+	// A Right guide that follows a Left one has no pins. Its root is a transform at the world of what it hangs under, its sockets
 	// hang from the root, and its solver reads the Left guide's pins mirrored.
 	struct FollowerNodes
 	{
 		MObject oRoot;
-		std::vector<MObject> anchors;
+		std::vector<MObject> sockets;
 		MObject oSolver;
 		MObject oDrawTransform;
 		MObject oDraw;
@@ -247,13 +308,38 @@ namespace
 		std::vector<std::string> names{ name, GuideScene::solverNodeName(name), GuideScene::drawNodeName(name), GuideScene::drawNodeName(name) + "Shape" };
 		for (int j = 0; j < guideJointCount(source); ++j)
 		{
-			names.push_back(GuideScene::anchorNodeName(name, j));
+			names.push_back(GuideScene::socketNodeName(name, j));
+		}
+		return names;
+	}
+
+	// Every node name a guide takes, its Right guide's included when it is mirrored, in an order that depends only on the guide's
+	// shape: the same guide under another name gives the names that go with these, one for one, which is how a rename pairs them.
+	std::vector<std::string> guideNodeNames(const Guide& guide)
+	{
+		std::vector<std::string> names{ GuideScene::solverNodeName(guide.name), GuideScene::drawNodeName(guide.name), GuideScene::drawNodeName(guide.name) + "Shape" };
+		for (std::size_t p = 0; p < guide.pins.size(); ++p)
+		{
+			names.push_back(GuideScene::pinNodeName(guide, p));
+		}
+		for (int j = 0; j < guideJointCount(guide); ++j)
+		{
+			names.push_back(GuideScene::socketNodeName(guide.name, j));
+		}
+		if (guide.kind == GuideKind::Limb)
+		{
+			names.push_back(GuideScene::planeNodeName(guide.name));
+		}
+		if (guide.isMirrored)
+		{
+			const std::vector<std::string> followerNames = followerNodeNames(guide, guideMirrorName(guide.name));
+			names.insert(names.end(), followerNames.begin(), followerNames.end());
 		}
 		return names;
 	}
 
 	// The nodes, before they exist in the scene: the values and the wiring wait for queueFollowerWiring, as createGuides does.
-	MStatus queueFollowerNodes(const Guide& source, const std::string& name, const MObject& oParent, const MObject& oSetRoot, MDagModifier& dagMod, FollowerNodes& nodes)
+	MStatus queueFollowerNodes(const Guide& source, const std::string& name, const MObject& oParent, MDagModifier& dagMod, FollowerNodes& nodes)
 	{
 		MStatus status;
 		nodes.oRoot = dagMod.createNode("transform", oParent, &status);
@@ -261,15 +347,15 @@ namespace
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(nodes.oRoot, name.c_str()));
 		for (int j = 0; j < guideJointCount(source); ++j)
 		{
-			const MObject oAnchor = dagMod.createNode("transform", nodes.oRoot, &status);
+			const MObject oSocket = dagMod.createNode("transform", nodes.oRoot, &status);
 			CHECK_MSTATUS_AND_RETURN_IT(status);
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(oAnchor, GuideScene::anchorNodeName(name, j).c_str()));
-			nodes.anchors.push_back(oAnchor);
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(oSocket, GuideScene::socketNodeName(name, j).c_str()));
+			nodes.sockets.push_back(oSocket);
 		}
 		nodes.oSolver = dagMod.MDGModifier::createNode(RigGuideNode::id, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(nodes.oSolver, GuideScene::solverNodeName(name).c_str()));
-		nodes.oDrawTransform = dagMod.createNode("transform", oSetRoot, &status);
+		nodes.oDrawTransform = dagMod.createNode("transform", nodes.oRoot, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(nodes.oDrawTransform, GuideScene::drawNodeName(name).c_str()));
 		nodes.oDraw = dagMod.createNode(RigDrawNode::id, nodes.oDrawTransform, &status);
@@ -307,7 +393,7 @@ namespace
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(MPlug(oSourceSolver, *oAttr), MPlug(nodes.oSolver, *oAttr)));
 		}
 		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueLockAndHideTransform(nodes.oRoot, dagMod));
-		CHECK_MSTATUS_AND_RETURN_IT(queueAnchorWiring(nodes.oSolver, nodes.anchors, dagMod));
+		CHECK_MSTATUS_AND_RETURN_IT(queueSocketWiring(nodes.oSolver, nodes.sockets, dagMod));
 		return queueDrawWiring(nodes.oSolver, nodes.oDraw, nodes.oDrawTransform, guide, displaySize, dagMod);
 	}
 }
@@ -317,9 +403,9 @@ std::string GuideScene::pinNodeName(const Guide& guide, std::size_t pinIndex)
 	return pinIndex == 0 ? guide.name : guide.name + "_" + guide.pins[pinIndex].name;
 }
 
-std::string GuideScene::anchorNodeName(const std::string& guideName, int joint)
+std::string GuideScene::socketNodeName(const std::string& guideName, int joint)
 {
-	return guideName + "_anchor" + std::to_string(joint);
+	return guideName + "_socket" + std::to_string(joint);
 }
 
 std::string GuideScene::solverNodeName(const std::string& guideName)
@@ -371,14 +457,14 @@ MObject GuideScene::findGuideNode(const std::string& guideName)
 	return MObject();
 }
 
-MObject GuideScene::findAnchor(const MObject& oGuideNode, int joint)
+MObject GuideScene::findSocket(const MObject& oGuideNode, int joint)
 {
 	if (joint < 0)
 	{
 		return MObject();
 	}
-	const MPlug pAnchors = plugOf(oGuideNode, GuideNodeAttr::AnchorMatrix);
-	const MPlug pElement = pAnchors.elementByLogicalIndex(static_cast<unsigned int>(joint));
+	const MPlug pSockets = plugOf(oGuideNode, GuideNodeAttr::SocketMatrix);
+	const MPlug pElement = pSockets.elementByLogicalIndex(static_cast<unsigned int>(joint));
 	MPlugArray destinations;
 	pElement.destinations(destinations);
 	for (unsigned int i = 0; i < destinations.length(); ++i)
@@ -392,23 +478,23 @@ MObject GuideScene::findAnchor(const MObject& oGuideNode, int joint)
 	return MObject();
 }
 
-int GuideScene::anchorCount(const MObject& oGuideNode)
+int GuideScene::socketCount(const MObject& oGuideNode)
 {
 	int count = 0;
-	while (!findAnchor(oGuideNode, count).isNull())
+	while (!findSocket(oGuideNode, count).isNull())
 	{
 		++count;
 	}
 	return count;
 }
 
-bool GuideScene::findAnchorOwner(const MObject& oAnchor, MObject& oOutGuideNode, int& outJoint)
+bool GuideScene::findSocketOwner(const MObject& oSocket, MObject& oOutGuideNode, int& outJoint)
 {
-	if (oAnchor.isNull() || !oAnchor.hasFn(MFn::kTransform))
+	if (oSocket.isNull() || !oSocket.hasFn(MFn::kTransform))
 	{
 		return false;
 	}
-	const MPlug pSource = MPlug(oAnchor, MPxTransform::offsetParentMatrix).source();
+	const MPlug pSource = MPlug(oSocket, MPxTransform::offsetParentMatrix).source();
 	if (pSource.isNull() || !pSource.isElement() || MFnDependencyNode(pSource.node()).typeId() != RigGuideNode::id)
 	{
 		return false;
@@ -418,7 +504,7 @@ bool GuideScene::findAnchorOwner(const MObject& oAnchor, MObject& oOutGuideNode,
 	return true;
 }
 
-bool GuideScene::findAnchorByName(const std::string& text, MObject& oOutAnchor, bool& outIsEnd, std::string& outError)
+bool GuideScene::findSocketByName(const std::string& text, MObject& oOutSocket, bool& outIsEnd, std::string& outError)
 {
 	const std::size_t dot = text.rfind('.');
 	if (dot == std::string::npos || dot == 0 || dot + 1 == text.size())
@@ -441,9 +527,9 @@ bool GuideScene::findAnchorByName(const std::string& text, MObject& oOutAnchor, 
 		outError = "no guide named '" + guideName + "' is in the scene";
 		return false;
 	}
-	const int joint = outIsEnd ? static_cast<int>(plugOf(oGuideNode, GuideNodeAttr::AnchorMatrix).numConnectedElements()) - 1 : std::stoi(jointText);
-	oOutAnchor = findAnchor(oGuideNode, joint);
-	if (oOutAnchor.isNull())
+	const int joint = outIsEnd ? static_cast<int>(plugOf(oGuideNode, GuideNodeAttr::SocketMatrix).numConnectedElements()) - 1 : std::stoi(jointText);
+	oOutSocket = findSocket(oGuideNode, joint);
+	if (oOutSocket.isNull())
 	{
 		outError = "guide '" + guideName + "' has no joint '" + jointText + "' to hang a guide from";
 		return false;
@@ -494,7 +580,7 @@ MStatus GuideScene::createGuides(
 		// The parent rule of validateGuides, for a guide made under a joint that is already in the scene.
 		MObject oOwner;
 		int ownerJoint = 0;
-		if (guide.isMirrored && !guide.parent && !oUnder.isNull() && findAnchorOwner(oUnder, oOwner, ownerJoint)
+		if (guide.isMirrored && !guide.parent && !oUnder.isNull() && findSocketOwner(oUnder, oOwner, ownerJoint)
 			&& plugOf(oOwner, GuideNodeAttr::Side).asShort() != sideIndex(SideNames::Center))
 		{
 			const MObject oOwnerFollower = findGuideNode(guideMirrorName(guideNameOf(oOwner)));
@@ -503,25 +589,7 @@ MStatus GuideScene::createGuides(
 				report.addError("guide '" + guide.name + "'", "is mirrored, but its parent '" + guideNameOf(oOwner) + "' is not: the Right guide would hang from a joint on the Left. Mirror the parent too");
 			}
 		}
-		std::vector<std::string> names{ solverNodeName(guide.name), drawNodeName(guide.name), drawNodeName(guide.name) + "Shape" };
-		for (std::size_t p = 0; p < guide.pins.size(); ++p)
-		{
-			names.push_back(pinNodeName(guide, p));
-		}
-		for (int j = 0; j < guideJointCount(guide); ++j)
-		{
-			names.push_back(anchorNodeName(guide.name, j));
-		}
-		if (guide.kind == GuideKind::Limb)
-		{
-			names.push_back(planeNodeName(guide.name));
-		}
-		if (guide.isMirrored)
-		{
-			const std::vector<std::string> followerNames = followerNodeNames(guide, guideMirrorName(guide.name));
-			names.insert(names.end(), followerNames.begin(), followerNames.end());
-		}
-		for (const std::string& name : names)
+		for (const std::string& name : guideNodeNames(guide))
 		{
 			if (nodeExists(name))
 			{
@@ -565,11 +633,10 @@ MStatus GuideScene::createGuides(
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(oRoot, SetRootName));
 		isNewRoot = true;
 	}
-
 	struct Created
 	{
 		std::vector<MObject> pins;
-		std::vector<MObject> anchors;
+		std::vector<MObject> sockets;
 		MObject oPlane;   // a limb's plane frame, the parent of its mid, ball and toeTip pins
 		MObject oSolver;
 		MObject oDrawTransform;
@@ -607,18 +674,18 @@ MStatus GuideScene::createGuides(
 		}
 		for (int j = 0; j < guideJointCount(guide); ++j)
 		{
-			const MObject oAnchor = dagMod.createNode("transform", nodes.pins[0], &status);
+			const MObject oSocket = dagMod.createNode("transform", nodes.pins[0], &status);
 			CHECK_MSTATUS_AND_RETURN_IT(status);
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(oAnchor, anchorNodeName(guide.name, j).c_str()));
-			nodes.anchors.push_back(oAnchor);
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(oSocket, socketNodeName(guide.name, j).c_str()));
+			nodes.sockets.push_back(oSocket);
 		}
 		nodes.oSolver = dagMod.MDGModifier::createNode(RigGuideNode::id, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(nodes.oSolver, solverNodeName(guide.name).c_str()));
 
-		// The guide's drawing hangs under the set root, so deleting the set deletes it. Its plugs are world space, so where it
-		// hangs does not move what it draws.
-		nodes.oDrawTransform = dagMod.createNode("transform", oRoot, &status);
+		// The guide's drawing hangs under its first pin, so deleting the pin deletes it. The draw node undoes its own world matrix,
+		// so where it hangs does not move what it draws.
+		nodes.oDrawTransform = dagMod.createNode("transform", nodes.pins[0], &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(nodes.oDrawTransform, drawNodeName(guide.name).c_str()));
 		nodes.oDraw = dagMod.createNode(RigDrawNode::id, nodes.oDrawTransform, &status);
@@ -636,10 +703,10 @@ MStatus GuideScene::createGuides(
 			const Guide& parentGuide = set.guides[static_cast<std::size_t>(parentIndex)];
 			const Created& parentNodes = created[static_cast<std::size_t>(parentIndex)];
 			const int joint = guide.parent->joint == kEndJoint ? guideJointCount(parentGuide) - 1 : guide.parent->joint;
-			oParent = fileParentIndex >= 0 ? parentNodes.anchors[static_cast<std::size_t>(joint)] : parentNodes.follower.anchors[static_cast<std::size_t>(joint)];
+			oParent = fileParentIndex >= 0 ? parentNodes.sockets[static_cast<std::size_t>(joint)] : parentNodes.follower.sockets[static_cast<std::size_t>(joint)];
 			// The Right guide hangs from the same joint on the Right when the parent is mirrored too, and from the same joint when
 			// it is on the centre line (validateGuides allows no other).
-			oFollowerParent = parentNodes.hasFollower ? parentNodes.follower.anchors[static_cast<std::size_t>(joint)] : oParent;
+			oFollowerParent = parentNodes.hasFollower ? parentNodes.follower.sockets[static_cast<std::size_t>(joint)] : oParent;
 		}
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.reparentNode(nodes.pins[0], oParent));
 		if (guide.isMirrored)
@@ -647,17 +714,17 @@ MStatus GuideScene::createGuides(
 			nodes.hasFollower = true;
 			MObject oUnderOwner;
 			int underOwnerJoint = 0;
-			if (!guide.parent && !oUnder.isNull() && findAnchorOwner(oUnder, oUnderOwner, underOwnerJoint))
+			if (!guide.parent && !oUnder.isNull() && findSocketOwner(oUnder, oUnderOwner, underOwnerJoint))
 			{
 				// Made under a joint of a guide already in the scene: its Right guide goes under the same joint of that guide's own
 				// Right guide when it has one.
 				const MObject oOwnerFollower = findGuideNode(guideMirrorName(guideNameOf(oUnderOwner)));
 				if (!oOwnerFollower.isNull() && isFollower(oOwnerFollower))
 				{
-					oFollowerParent = findAnchor(oOwnerFollower, underOwnerJoint);
+					oFollowerParent = findSocket(oOwnerFollower, underOwnerJoint);
 				}
 			}
-			CHECK_MSTATUS_AND_RETURN_IT(queueFollowerNodes(guide, guideMirrorName(guide.name), oFollowerParent, oRoot, dagMod, nodes.follower));
+			CHECK_MSTATUS_AND_RETURN_IT(queueFollowerNodes(guide, guideMirrorName(guide.name), oFollowerParent, dagMod, nodes.follower));
 		}
 	}
 	status = dagMod.doIt();
@@ -698,7 +765,7 @@ MStatus GuideScene::createGuides(
 	MObject oUnderNode;
 	int underJoint = 0;
 	// A follower's flags are wired from its Left guide, which already has the child.
-	if (!oUnder.isNull() && findAnchorOwner(oUnder, oUnderNode, underJoint) && !isFollower(oUnderNode))
+	if (!oUnder.isNull() && findSocketOwner(oUnder, oUnderNode, underJoint) && !isFollower(oUnderNode))
 	{
 		// A marker hangs from a joint without making it a parent: only a guide that makes joints takes its leaf rule away.
 		const bool isJointGuideUnder = std::any_of(set.guides.begin(), set.guides.end(), [](const Guide& guide)
@@ -733,7 +800,7 @@ MStatus GuideScene::createGuides(
 		{
 			const MObject& oPin = nodes.pins[p];
 			CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueSetLocalTransform(oPin, MathUtils::toMMatrix(guide.pins[p].matrix), dagMod));
-			CHECK_MSTATUS_AND_RETURN_IT(queuePinDisplay(oPin, guidePinUsesRotation(guide, p), displaySize, dagMod));
+			CHECK_MSTATUS_AND_RETURN_IT(queuePinDisplay(oPin, guide, p, displaySize, dagMod));
 
 			const MPlug pWorld = DagUtils::worldMatrixPlug(oPin);
 			const MPlug pPinMatrix = MPlug(oSolver, RigGuideNode::aPinMatrix).elementByLogicalIndex(static_cast<unsigned int>(p));
@@ -756,7 +823,7 @@ MStatus GuideScene::createGuides(
 			CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueLockAndHideTransform(nodes.oPlane, dagMod));
 		}
 
-		CHECK_MSTATUS_AND_RETURN_IT(queueAnchorWiring(oSolver, nodes.anchors, dagMod));
+		CHECK_MSTATUS_AND_RETURN_IT(queueSocketWiring(oSolver, nodes.sockets, dagMod));
 		CHECK_MSTATUS_AND_RETURN_IT(queueDrawWiring(oSolver, nodes.oDraw, nodes.oDrawTransform, guide, displaySize, dagMod));
 		if (nodes.hasFollower)
 		{
@@ -922,16 +989,16 @@ MStatus GuideScene::readGuides(GuideSet& outSet, ValidationReport& report, bool 
 				report.addWarning(where, "its first pin is not under " + std::string(SetRootName) + ", so it is saved as a root guide");
 			}
 		}
-		else if (findAnchorOwner(oParent, oOwner, joint))
+		else if (findSocketOwner(oParent, oOwner, joint))
 		{
-			const int lastJoint = static_cast<int>(plugOf(oOwner, GuideNodeAttr::AnchorMatrix).numConnectedElements()) - 1;
+			const int lastJoint = static_cast<int>(plugOf(oOwner, GuideNodeAttr::SocketMatrix).numConnectedElements()) - 1;
 			const bool isEnd = plugOf(oNode, GuideNodeAttr::ParentIsEnd).asBool() && joint == lastJoint;
 			guide.parent = GuideParent{ guideNameOf(oOwner), isEnd ? kEndJoint : joint };
 		}
 		else
 		{
 			report.addWarning(where, "its first pin hangs under '" + std::string(MFnDagNode(oParent).partialPathName().asChar())
-				+ "', which is neither " + SetRootName + " nor a guide's joint anchor, so it is saved as a root guide");
+				+ "', which is neither " + SetRootName + " nor a guide's joint socket, so it is saved as a root guide");
 		}
 		set.guides.push_back(guide);
 	}
@@ -1052,7 +1119,7 @@ namespace
 	}
 
 	// After a mirrored guide is resized, its follower gets the same joints. What makes the joints (jointCount, shapeCount and so
-	// on) is wired from the source, so what is left is the follower's anchors, its mirror input, its drawing, and the guides
+	// on) is wired from the source, so what is left is the follower's sockets, its mirror input, its drawing, and the guides
 	// that hang from its joints, which move as the ones under the source did.
 	bool syncFollower(const MObject& oSourceSolver, const Guide& source, const Resize& resize, MDagModifier& dagMod, std::string& outError)
 	{
@@ -1063,46 +1130,46 @@ namespace
 			return true;
 		}
 		MStatus status;
-		const int oldJoint = GuideScene::anchorCount(oSolver);
+		const int oldJoint = GuideScene::socketCount(oSolver);
 		const int newJoint = resize.jointCount;
-		std::vector<MObject> anchors;
+		std::vector<MObject> sockets;
 		for (int j = 0; j < oldJoint; ++j)
 		{
-			anchors.push_back(GuideScene::findAnchor(oSolver, j));
+			sockets.push_back(GuideScene::findSocket(oSolver, j));
 		}
-		if (anchors.empty() || hasNull(anchors))
+		if (sockets.empty() || hasNull(sockets))
 		{
-			outError = "'" + name + "' is missing an anchor, so it can't follow the resize";
+			outError = "'" + name + "' is missing a socket, so it can't follow the resize";
 			return false;
 		}
-		const MObject oRoot = MFnDagNode(anchors[0]).parent(0);
+		const MObject oRoot = MFnDagNode(sockets[0]).parent(0);
 		for (int j = oldJoint; j < newJoint; ++j)
 		{
-			const MObject oAnchor = dagMod.createNode("transform", oRoot, &status);
+			const MObject oSocket = dagMod.createNode("transform", oRoot, &status);
 			if (!status)
 			{
-				outError = "an anchor could not be made";
+				outError = "a socket could not be made";
 				return false;
 			}
-			dagMod.renameNode(oAnchor, GuideScene::anchorNodeName(name, j).c_str());
-			anchors.push_back(oAnchor);
+			dagMod.renameNode(oSocket, GuideScene::socketNodeName(name, j).c_str());
+			sockets.push_back(oSocket);
 		}
 		for (int j = 0; j < oldJoint; ++j)
 		{
-			for (const MObject& oChild : childrenOf(anchors[static_cast<std::size_t>(j)]))
+			for (const MObject& oChild : childrenOf(sockets[static_cast<std::size_t>(j)]))
 			{
 				const MObject oChildGuide = guideNodeOfPin(oChild);
 				const bool isEnd = !oChildGuide.isNull() && j == oldJoint - 1 && plugOf(oChildGuide, GuideNodeAttr::ParentIsEnd).asBool();
 				const int target = isEnd ? newJoint - 1 : resize.jointMap[static_cast<std::size_t>(j)];
 				if (target != j)
 				{
-					dagMod.reparentNode(oChild, anchors[static_cast<std::size_t>(target)]);
+					dagMod.reparentNode(oChild, sockets[static_cast<std::size_t>(target)]);
 				}
 			}
 		}
 		for (int j = newJoint; j < oldJoint; ++j)
 		{
-			dagMod.deleteNode(anchors[static_cast<std::size_t>(j)]);
+			dagMod.deleteNode(sockets[static_cast<std::size_t>(j)]);
 		}
 		status = dagMod.doIt();
 		if (!status)
@@ -1139,8 +1206,8 @@ namespace
 		for (int j = oldJoint; j < newJoint; ++j)
 		{
 			const unsigned int joint = static_cast<unsigned int>(j);
-			dagMod.connect(MPlug(oSolver, RigGuideNode::aAnchorMatrix).elementByLogicalIndex(joint), MPlug(anchors[joint], MPxTransform::offsetParentMatrix));
-			DagUtils::queueLockAndHideTransform(anchors[joint], dagMod);
+			dagMod.connect(MPlug(oSolver, RigGuideNode::aSocketMatrix).elementByLogicalIndex(joint), MPlug(sockets[joint], MPxTransform::offsetParentMatrix));
+			DagUtils::queueLockAndHideTransform(sockets[joint], dagMod);
 			dagMod.connect(pSourceHasChild.elementByLogicalIndex(joint), pHasChild.elementByLogicalIndex(joint));
 			if (!oDraw.isNull())
 			{
@@ -1180,10 +1247,10 @@ namespace
 			pins.push_back(sourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(p))));
 		}
 		const MObject oRoll = sourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(oldShape)));
-		std::vector<MObject> anchors;
+		std::vector<MObject> sockets;
 		for (int j = 0; j < oldJoint; ++j)
 		{
-			anchors.push_back(GuideScene::findAnchor(oSolver, j));
+			sockets.push_back(GuideScene::findSocket(oSolver, j));
 		}
 		// A non-planar chain's joint roll pins, after the shared roll pin, and the offsets they have now.
 		const bool hasRolls = guideHasJointRollPins(guide);
@@ -1198,16 +1265,16 @@ namespace
 			}
 			rollMatrices.push_back(MathUtils::toArray(MFnTransform(rolls.back()).transformation().asMatrix()));
 		}
-		if (oRoll.isNull() || hasNull(pins) || hasNull(anchors) || hasNull(rolls))
+		if (oRoll.isNull() || hasNull(pins) || hasNull(sockets) || hasNull(rolls))
 		{
-			outError = "'" + guide.name + "' is missing a pin or an anchor, so it can't be resized";
+			outError = "'" + guide.name + "' is missing a pin or a socket, so it can't be resized";
 			return false;
 		}
 		const MObject oDraw = drawNodeOf(oSolver);
 		const MObject oFirstPin = pins[0];
 		const double displaySize = DagUtils::getMatrixFromPlug(MPlug(oFirstPin, RigControlNode::aShapeTransform))(0, 0);
 
-		// Phase 1: the new pins and anchors.
+		// Phase 1: the new pins and sockets.
 		Guide newGuide = guide;
 		newGuide.jointCount = resize.jointCount;
 		newGuide.shapeCount = resize.shapeCount;
@@ -1244,14 +1311,14 @@ namespace
 		}
 		for (int j = oldJoint; j < resize.jointCount; ++j)
 		{
-			const MObject oAnchor = dagMod.createNode("transform", oFirstPin, &status);
+			const MObject oSocket = dagMod.createNode("transform", oFirstPin, &status);
 			if (!status)
 			{
-				outError = "an anchor could not be made";
+				outError = "a socket could not be made";
 				return false;
 			}
-			dagMod.renameNode(oAnchor, GuideScene::anchorNodeName(guide.name, j).c_str());
-			anchors.push_back(oAnchor);
+			dagMod.renameNode(oSocket, GuideScene::socketNodeName(guide.name, j).c_str());
+			sockets.push_back(oSocket);
 		}
 
 		// Whatever hangs from a joint moves with it. A guide that hangs from the last joint whatever the count (parentIsEnd)
@@ -1259,14 +1326,14 @@ namespace
 		std::vector<char> hasChild(static_cast<std::size_t>(resize.jointCount), 0);
 		for (int j = 0; j < oldJoint; ++j)
 		{
-			for (const MObject& oChild : childrenOf(anchors[static_cast<std::size_t>(j)]))
+			for (const MObject& oChild : childrenOf(sockets[static_cast<std::size_t>(j)]))
 			{
 				const MObject oChildGuide = guideNodeOfPin(oChild);
 				const bool isEnd = !oChildGuide.isNull() && j == oldJoint - 1 && plugOf(oChildGuide, GuideNodeAttr::ParentIsEnd).asBool();
 				const int target = isEnd ? resize.jointCount - 1 : resize.jointMap[static_cast<std::size_t>(j)];
 				if (target != j)
 				{
-					dagMod.reparentNode(oChild, anchors[static_cast<std::size_t>(target)]);
+					dagMod.reparentNode(oChild, sockets[static_cast<std::size_t>(target)]);
 				}
 				// A marker hangs from a joint without making it a parent.
 				const bool isMarker = !oChildGuide.isNull() && plugOf(oChildGuide, GuideNodeAttr::Kind).asShort() == static_cast<short>(GuideKind::Marker);
@@ -1278,7 +1345,7 @@ namespace
 		}
 		for (int j = resize.jointCount; j < oldJoint; ++j)
 		{
-			dagMod.deleteNode(anchors[static_cast<std::size_t>(j)]);
+			dagMod.deleteNode(sockets[static_cast<std::size_t>(j)]);
 		}
 		for (int p = resize.shapeCount; p < oldShape; ++p)
 		{
@@ -1299,7 +1366,7 @@ namespace
 		for (int p = oldShape; p < resize.shapeCount; ++p)
 		{
 			const MObject& oPin = pins[static_cast<std::size_t>(p)];
-			queuePinDisplay(oPin, guidePinUsesRotation(newGuide, static_cast<std::size_t>(p)), displaySize, dagMod);
+			queuePinDisplay(oPin, newGuide, static_cast<std::size_t>(p), displaySize, dagMod);
 		}
 		for (const auto& [pin, matrix] : resize.pinValues)
 		{
@@ -1337,7 +1404,7 @@ namespace
 			{
 				if (j >= oldJoint)
 				{
-					queuePinDisplay(rolls[static_cast<std::size_t>(j)], true, displaySize, dagMod);
+					queuePinDisplay(rolls[static_cast<std::size_t>(j)], newGuide, static_cast<std::size_t>(resize.shapeCount + 1 + j), displaySize, dagMod);
 				}
 				if (oldShape != resize.shapeCount || j >= oldJoint)
 				{
@@ -1356,10 +1423,10 @@ namespace
 
 		for (int j = oldJoint; j < resize.jointCount; ++j)
 		{
-			const MObject& oAnchor = anchors[static_cast<std::size_t>(j)];
-			const MPlug pAnchorMatrix = MPlug(oSolver, RigGuideNode::aAnchorMatrix).elementByLogicalIndex(static_cast<unsigned int>(j));
-			dagMod.connect(pAnchorMatrix, MPlug(oAnchor, MPxTransform::offsetParentMatrix));
-			DagUtils::queueLockAndHideTransform(oAnchor, dagMod);
+			const MObject& oSocket = sockets[static_cast<std::size_t>(j)];
+			const MPlug pSocketMatrix = MPlug(oSolver, RigGuideNode::aSocketMatrix).elementByLogicalIndex(static_cast<unsigned int>(j));
+			dagMod.connect(pSocketMatrix, MPlug(oSocket, MPxTransform::offsetParentMatrix));
+			DagUtils::queueLockAndHideTransform(oSocket, dagMod);
 			if (!oDraw.isNull())
 			{
 				dagMod.connect(MPlug(oSolver, RigGuideNode::aJointMatrix).elementByLogicalIndex(static_cast<unsigned int>(j)),
@@ -1442,12 +1509,12 @@ void GuideScene::refreshParentFlags()
 			// Its flags are wired from its Left guide's.
 			continue;
 		}
-		const int count = anchorCount(oNode);
+		const int count = socketCount(oNode);
 		const MPlug pHasChild = plugOf(oNode, GuideNodeAttr::JointHasChild);
 		for (int j = 0; j < count; ++j)
 		{
 			bool hasChild = false;
-			for (const MObject& oChild : childrenOf(findAnchor(oNode, j)))
+			for (const MObject& oChild : childrenOf(findSocket(oNode, j)))
 			{
 				// A marker hangs from a joint without making it a parent.
 				const MObject oChildGuide = guideNodeOfPin(oChild);
@@ -1468,9 +1535,9 @@ void GuideScene::refreshParentFlags()
 		bool isEnd = false;
 		MObject oOwner;
 		int joint = 0;
-		if (!oFirstPin.isNull() && findAnchorOwner(MFnDagNode(oFirstPin).parent(0), oOwner, joint))
+		if (!oFirstPin.isNull() && findSocketOwner(MFnDagNode(oFirstPin).parent(0), oOwner, joint))
 		{
-			isEnd = plugOf(oNode, GuideNodeAttr::ParentIsEnd).asBool() && joint == anchorCount(oOwner) - 1;
+			isEnd = plugOf(oNode, GuideNodeAttr::ParentIsEnd).asBool() && joint == socketCount(oOwner) - 1;
 		}
 		MPlug pParentIsEnd = plugOf(oNode, GuideNodeAttr::ParentIsEnd);
 		if (pParentIsEnd.asBool() != isEnd)
@@ -1567,6 +1634,9 @@ bool GuideScene::setDisplaySize(double size, MDagModifier& dagMod, std::string& 
 			dagMod.newPlugValueDouble(MPlug(oDraw, RigDrawNode::aSize), size * kDrawSizeFraction);
 		}
 		// A follower has no pins of its own: its plugs are fed from the Left guide's.
+		Guide guide;
+		readSettings(oNodes[n], guide);
+		guide = withPinNames(guide);
 		const MPlug pPins = plugOf(oNodes[n], GuideNodeAttr::PinMatrix);
 		for (unsigned int e = 0; e < pPins.numElements(); ++e)
 		{
@@ -1575,14 +1645,14 @@ bool GuideScene::setDisplaySize(double size, MDagModifier& dagMod, std::string& 
 			{
 				continue;
 			}
-			const bool isFrame = MPlug(oPin, RigControlNode::aShapeType).asShort() == static_cast<short>(ShapeType::Axis);
-			const double pinSize = isFrame ? size : size * kPointFraction;
-			MMatrix mSize;
-			mSize(0, 0) = pinSize;
-			mSize(1, 1) = pinSize;
-			mSize(2, 2) = pinSize;
+			const PinLook look = pinLook(guide, pPins.elementByPhysicalIndex(e).logicalIndex(), size);
+			MMatrix mShape;
+			mShape(0, 0) = look.scale;
+			mShape(1, 1) = look.scale;
+			mShape(2, 2) = look.scale;
+			mShape(3, 0) = look.offsetX;
 			MPlug pShapeTransform(oPin, RigControlNode::aShapeTransform);
-			if (DagUtils::setMatrixPlug(pShapeTransform, mSize, dagMod) != MStatus::kSuccess)
+			if (DagUtils::setMatrixPlug(pShapeTransform, mShape, dagMod) != MStatus::kSuccess)
 			{
 				outError = "a pin could not be resized";
 				return false;
@@ -1602,7 +1672,7 @@ bool GuideScene::setJointCount(const MObject& oGuideNode, int jointCount, MDagMo
 	std::vector<std::array<double, 16>> pins;
 	// A value typed into the jointCount attribute is put back first, outside the undo queue: the resize then records the
 	// joint count the guide really has as the value to undo to, and undoing the typed edit lands on the same value.
-	const int existing = anchorCount(oGuideNode);
+	const int existing = socketCount(oGuideNode);
 	MPlug pJointCount = plugOf(oGuideNode, GuideNodeAttr::JointCount);
 	if (existing > 0 && pJointCount.asInt() != existing && plugOf(oGuideNode, GuideNodeAttr::Kind).asShort() == static_cast<short>(GuideKind::Chain))
 	{
@@ -1815,7 +1885,7 @@ namespace
 	}
 
 	// A follower becomes a guide of its own: the pins it was solving become real ones under the parent it hangs from, the guides
-	// under its joints move to the new anchors, and its Left guide stops mirroring. Everything queues on dagMod.
+	// under its joints move to the new sockets, and its Left guide stops mirroring. Everything queues on dagMod.
 	bool bakeFollower(const MObject& oFollower, MDagModifier& dagMod, std::string& outError)
 	{
 		Guide guide;
@@ -1834,11 +1904,11 @@ namespace
 		const MObject oDraw = drawNodeOf(oFollower);
 		const double displaySize = oDraw.isNull() ? GuideScene::DefaultDisplaySize : MPlug(oDraw, RigDrawNode::aSize).asDouble() / kDrawSizeFraction;
 
-		// The guides under its joints go to the set root while the follower's nodes are deleted, and back under the new anchors.
+		// The guides under its joints go to the set root while the follower's nodes are deleted, and back under the new sockets.
 		std::vector<std::pair<int, MObject>> children;
-		for (int j = 0; j < GuideScene::anchorCount(oFollower); ++j)
+		for (int j = 0; j < GuideScene::socketCount(oFollower); ++j)
 		{
-			for (const MObject& oChild : childrenOf(GuideScene::findAnchor(oFollower, j)))
+			for (const MObject& oChild : childrenOf(GuideScene::findSocket(oFollower, j)))
 			{
 				children.emplace_back(j, oChild);
 				dagMod.reparentNode(oChild, oSetRoot);
@@ -1877,7 +1947,7 @@ namespace
 		{
 			return false;
 		}
-		// Deleting the root took the solver with it (its anchors and drawing were the solver's outputs), so there is nothing left
+		// Deleting the root took the solver with it (its sockets and drawing were the solver's outputs), so there is nothing left
 		// to delete unless a scene keeps it by some other connection.
 		const std::string solverName = GuideScene::solverNodeName(guide.name);
 		if (nodeExists(solverName))
@@ -1902,7 +1972,7 @@ namespace
 		const MObject oNew = GuideScene::findGuideNode(guide.name);
 		for (const auto& [joint, oChild] : children)
 		{
-			dagMod.reparentNode(oChild, GuideScene::findAnchor(oNew, joint));
+			dagMod.reparentNode(oChild, GuideScene::findSocket(oNew, joint));
 		}
 		status = dagMod.doIt();
 		if (!status)
@@ -1986,18 +2056,18 @@ bool GuideScene::setMirror(const MObject& oGuideNode, bool isMirrored, MDagModif
 	MObject oFollowerParent = oParent;
 	MObject oOwner;
 	int joint = 0;
-	if (findAnchorOwner(oParent, oOwner, joint))
+	if (findSocketOwner(oParent, oOwner, joint))
 	{
 		const MObject oOwnerFollower = findGuideNode(guideMirrorName(guideNameOf(oOwner)));
 		if (!oOwnerFollower.isNull() && isFollower(oOwnerFollower))
 		{
-			oFollowerParent = findAnchor(oOwnerFollower, joint);
+			oFollowerParent = findSocket(oOwnerFollower, joint);
 		}
 	}
 	const double displaySize = DagUtils::getMatrixFromPlug(MPlug(pins[0], RigControlNode::aShapeTransform))(0, 0);
 
 	FollowerNodes nodes;
-	status = queueFollowerNodes(guide, name, oFollowerParent, oSetRoot, dagMod, nodes);
+	status = queueFollowerNodes(guide, name, oFollowerParent, dagMod, nodes);
 	if (status != MStatus::kSuccess || dagMod.doIt() != MStatus::kSuccess)
 	{
 		outError = "the nodes of '" + name + "' could not be made";
@@ -2106,6 +2176,200 @@ bool GuideScene::duplicateGuide(const MObject& oGuideNode, const std::string& ne
 	if (createGuides(copy, isUnderSetRoot ? MObject() : oParent, plugOf(oGuideNode, GuideNodeAttr::ParentIsEnd).asBool(), displaySize, dagMod, oFirstPins, report) != MStatus::kSuccess)
 	{
 		outError = joinErrors(report);
+		return false;
+	}
+	return true;
+}
+
+namespace
+{
+	// Whether any ancestor of the node is one of the roots.
+	bool hasAncestorIn(const MObject& oNode, const std::vector<MObjectHandle>& roots)
+	{
+		MObject oCurrent = oNode;
+		for (;;)
+		{
+			const MFnDagNode fnCurrent(oCurrent);
+			if (fnCurrent.parentCount() == 0)
+			{
+				return false;
+			}
+			oCurrent = fnCurrent.parent(0);
+			if (oCurrent.hasFn(MFn::kWorld))
+			{
+				return false;
+			}
+			if (std::find(roots.begin(), roots.end(), MObjectHandle(oCurrent)) != roots.end())
+			{
+				return true;
+			}
+		}
+	}
+
+	// The transform a guide hangs from: its first pin, or a Right guide's root. Both are named for the guide. A null object when
+	// it is gone, as it is for a guide whose pins were deleted by hand.
+	MObject rootOfGuide(const MObject& oGuideNode)
+	{
+		MObject oRoot;
+		if (!DagUtils::getMObjectFromName(MString(guideNameOf(oGuideNode).c_str()), oRoot))
+		{
+			return MObject();
+		}
+		return oRoot;
+	}
+}
+
+bool GuideScene::deleteGuide(const MObject& oGuideNode, MDagModifier& dagMod, std::vector<std::string>& outNames, std::string& outError)
+{
+	if (isFollower(oGuideNode))
+	{
+		outError = "'" + guideNameOf(oGuideNode) + "' is a Right guide that follows its Left guide: delete the Left guide, or turn its mirror off first";
+		return false;
+	}
+	MObjectArray oAll;
+	if (!findGuideNodes(oAll))
+	{
+		outError = "the guides of the scene could not be listed";
+		return false;
+	}
+
+	// The guide, its Right guide, and every guide that hangs from any of them: they would be left with nothing to hang from.
+	std::vector<MObject> doomed;
+	const auto isDoomed = [&doomed](const MObject& oNode)
+	{
+		return std::any_of(doomed.begin(), doomed.end(), [&oNode](const MObject& oDoomed)
+		{
+			return MObjectHandle(oDoomed) == MObjectHandle(oNode);
+		});
+	};
+	const auto addWithFollower = [&](const MObject& oNode)
+	{
+		doomed.push_back(oNode);
+		const MObject oFollower = findGuideNode(guideMirrorName(guideNameOf(oNode)));
+		if (!oFollower.isNull() && isFollower(oFollower) && !isDoomed(oFollower))
+		{
+			doomed.push_back(oFollower);
+		}
+	};
+	addWithFollower(oGuideNode);
+	for (bool isGrowing = true; isGrowing;)
+	{
+		isGrowing = false;
+		std::vector<MObjectHandle> roots;
+		for (const MObject& oDoomed : doomed)
+		{
+			const MObject oRoot = rootOfGuide(oDoomed);
+			if (!oRoot.isNull())
+			{
+				roots.emplace_back(oRoot);
+			}
+		}
+		for (unsigned int n = 0; n < oAll.length(); ++n)
+		{
+			const MObject oRoot = isDoomed(oAll[n]) ? MObject() : rootOfGuide(oAll[n]);
+			if (!oRoot.isNull() && hasAncestorIn(oRoot, roots))
+			{
+				addWithFollower(oAll[n]);
+				isGrowing = true;
+			}
+		}
+	}
+
+	// A root under another doomed root goes with it. The draw transform hangs under the root, so it goes with the pins.
+	std::vector<MObjectHandle> roots;
+	for (const MObject& oDoomed : doomed)
+	{
+		const MObject oRoot = rootOfGuide(oDoomed);
+		if (!oRoot.isNull())
+		{
+			roots.emplace_back(oRoot);
+		}
+	}
+	for (const MObject& oDoomed : doomed)
+	{
+		const std::string name = guideNameOf(oDoomed);
+		outNames.push_back(name);
+		const MObject oRoot = rootOfGuide(oDoomed);
+		if (!oRoot.isNull() && !hasAncestorIn(oRoot, roots))
+		{
+			dagMod.deleteNode(oRoot);
+		}
+	}
+	const MStatus status = dagMod.doIt();
+	if (status != MStatus::kSuccess)
+	{
+		outError = std::string("the nodes could not be deleted (") + status.errorString().asChar() + ")";
+		return false;
+	}
+	return true;
+}
+
+bool GuideScene::renameGuide(const MObject& oGuideNode, const std::string& newName, MDagModifier& dagMod, std::string& outError)
+{
+	if (isFollower(oGuideNode))
+	{
+		outError = "'" + guideNameOf(oGuideNode) + "' is a Right guide that follows its Left guide: rename the Left guide";
+		return false;
+	}
+	Guide guide;
+	readSettings(oGuideNode, guide);
+	guide = withPinNames(guide);
+	if (newName == guide.name)
+	{
+		outError = "the guide is already named '" + newName + "'";
+		return false;
+	}
+
+	// The name keeps the guide's side: it is <name>_##_<L|R|M>_GDE with the letter the side has.
+	constexpr const char* kSuffix{ "_GDE" };
+	constexpr std::size_t kSuffixLength{ 4 };
+	NamingConvention::Name parsed;
+	const bool isGuideName = newName.size() > kSuffixLength && newName.compare(newName.size() - kSuffixLength, kSuffixLength, kSuffix) == 0;
+	if (!isGuideName || !NamingConvention::parse(newName.substr(0, newName.size() - kSuffixLength) + "_JNT", parsed) || parsed.side != guide.side)
+	{
+		outError = "'" + newName + "' is not a name in the form <name>_##_" + NamingConvention::sideToken(guide.side) + "_GDE, which is what a " + guide.side + " guide takes";
+		return false;
+	}
+
+	Guide renamed = guide;
+	renamed.name = newName;
+	const std::vector<std::string> from = guideNodeNames(guide);
+	const std::vector<std::string> to = guideNodeNames(renamed);
+	for (const std::string& name : to)
+	{
+		if (nodeExists(name))
+		{
+			outError = "a node named '" + name + "' already exists";
+			return false;
+		}
+	}
+	std::vector<MObject> nodes;
+	for (const std::string& name : from)
+	{
+		MObject oNode;
+		if (!DagUtils::getMObjectFromName(MString(name.c_str()), oNode) || oNode.isNull())
+		{
+			outError = "the guide's node '" + name + "' is missing";
+			return false;
+		}
+		nodes.push_back(oNode);
+	}
+	for (std::size_t i = 0; i < nodes.size(); ++i)
+	{
+		dagMod.renameNode(nodes[i], to[i].c_str());
+	}
+	dagMod.newPlugValueString(MPlug(oGuideNode, RigGuideNode::aGuideName), newName.c_str());
+	if (guide.isMirrored)
+	{
+		const MObject oFollower = findGuideNode(guideMirrorName(guide.name));
+		if (!oFollower.isNull())
+		{
+			dagMod.newPlugValueString(MPlug(oFollower, RigGuideNode::aGuideName), guideMirrorName(newName).c_str());
+		}
+	}
+	if (dagMod.doIt() != MStatus::kSuccess)
+	{
+		outError = "the nodes could not be renamed";
 		return false;
 	}
 	return true;

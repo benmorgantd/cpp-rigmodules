@@ -445,7 +445,7 @@ namespace GuideSolve
 
 				// The joint this guide hangs from, and its place with the scale of every guide above carried along.
 				JointRef parentRef;
-				Mat4 anchor = scaledFrame(Mat4(), set.scale);
+				Mat4 socket = scaledFrame(Mat4(), set.scale);
 				const Mat4* parentWorld = nullptr;
 				if (guide.parent)
 				{
@@ -453,10 +453,10 @@ namespace GuideSolve
 					solveGuide(parentIndex);
 					parentRef = { parentIndex, parentJoint(parentIndex, *guide.parent) };
 					parentWorld = &out[static_cast<std::size_t>(parentIndex)].joints[static_cast<std::size_t>(parentRef.joint)].world;
-					anchor = scaledFrame(*parentWorld, guideScale[static_cast<std::size_t>(parentIndex)]);
+					socket = scaledFrame(*parentWorld, guideScale[static_cast<std::size_t>(parentIndex)]);
 				}
 
-				// Pin worlds: the first pin sits under the anchor and every other pin under the first, except a joint's roll pin,
+				// Pin worlds: the first pin sits under the socket and every other pin under the first, except a joint's roll pin,
 				// which is under the shared roll pin, and a limb's mid, ball and toeTip, which are in the limb plane's frame.
 				std::vector<Mat4> pins;
 				const std::size_t sharedRoll = static_cast<std::size_t>(guideShapePinCount(guide));
@@ -464,7 +464,7 @@ namespace GuideSolve
 				{
 					const Mat4 local = fromRowMajor(guide.pins[p].matrix.data());
 					const bool isJointRoll = guideHasJointRollPins(guide) && p > sharedRoll;
-					pins.push_back(multiply(local, p == 0 ? anchor : pins[isJointRoll ? sharedRoll : 0]));
+					pins.push_back(multiply(local, p == 0 ? socket : pins[isJointRoll ? sharedRoll : 0]));
 				}
 				if (guide.kind == GuideKind::Limb)
 				{
@@ -506,9 +506,9 @@ namespace GuideSolve
 		return makeFrame(x, y, cross(x, y), from);
 	}
 
-	std::vector<std::array<double, 16>> pinMatricesFromWorlds(const Guide& guide, const std::vector<Mat4>& pinWorlds, const Mat4& anchor)
+	std::vector<std::array<double, 16>> pinMatricesFromWorlds(const Guide& guide, const std::vector<Mat4>& pinWorlds, const Mat4& socket)
 	{
-		// The inverse of the composition solve() makes: the first pin under the anchor, every other pin under the first, except a
+		// The inverse of the composition solve() makes: the first pin under the socket, every other pin under the first, except a
 		// joint's roll pin under the shared roll pin and a limb's mid, ball and toeTip in its plane's frame.
 		const std::size_t sharedRoll = static_cast<std::size_t>(guideShapePinCount(guide));
 		Mat4 scaledPlane;
@@ -520,7 +520,7 @@ namespace GuideSolve
 		for (std::size_t p = 0; p < pinWorlds.size(); ++p)
 		{
 			const bool isJointRoll = guideHasJointRollPins(guide) && p > sharedRoll;
-			const Mat4& parent = p == 0 ? anchor : guidePinIsInPlaneFrame(guide, guide.pins[p].name) ? scaledPlane : pinWorlds[isJointRoll ? sharedRoll : 0];
+			const Mat4& parent = p == 0 ? socket : guidePinIsInPlaneFrame(guide, guide.pins[p].name) ? scaledPlane : pinWorlds[isJointRoll ? sharedRoll : 0];
 			const Mat4 local = multiply(pinWorlds[p], inverseAffine(parent));
 			std::array<double, 16> flat{};
 			for (std::size_t r = 0; r < 4; ++r)

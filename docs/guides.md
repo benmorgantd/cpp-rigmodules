@@ -22,14 +22,14 @@ Every command is in [commands.md](commands.md#createrigguide). Guides never bloc
 | Piece | What it is |
 |---|---|
 | Guide set root | `guides_00_M_GDE`, made with the first guide. Its scale is the global scale: it moves positions only |
-| Guide | One per run of joints, named `<name>_<NN>_<L\|R\|M>_GDE` (`spine_00_M_GDE`). It is its first pin, which carries the guide's attributes and is the parent of its other pins, so moving it moves the guide, and its scale is the guide's scale |
-| Pin | A `rigControlNode` you move: `<guide>_pin1`, `_pin2` on a chain, `_start`, `_mid`, `_end`, `_pole`, `_ball`, `_toeTip` on a limb, `_origin`, `_target`, `_up` on an aim. A pin that only gives a position is a small white sphere. One whose rotation counts (a point or marker frame, a roll pin, a limb end pin with `endOrient` `pin`) draws its axes |
-| Roll pin | `<guide>_roll`: rotating it rolls every joint of a chain at once. A non-planar chain also has `<guide>_roll<j>` for each joint, a child of the shared one, that adds a roll to that joint alone |
-| Joint anchor | `<guide>_anchor<j>`: one transform per solved joint, driven by the solver. Nothing to select or move. A guide hangs under another guide's anchor |
-| Solver | `<guide>_solver`, a `rigGuide` node (MTypeId `0x002198`). It reads the pins' world matrices and writes each joint's world, local and anchor matrices and the warnings. The guide's settings are its attributes |
-| Draw | `<guide>_draw`, a `rigDraw` node (`0x002199`) that draws the solver's output: bones, joint frames, planes, the pole line, the roll arrow, the curve and the warning rings |
+| Guide | One per run of joints, named `<name>_<NN>_<L\|R\|M>_GDE` (`spine_00_M_GDE`). It is its first pin, the guide's handle: it carries the guide's attributes and is the parent of its other pins, so moving it moves the guide, and its scale is the guide's scale. On a chain, limb or aim the handle is a larger white sphere, so it is the pin that is picked where the roll pin meets it. A point or marker is its own frame and draws axes |
+| Pin | A `rigControlNode` you move: `<guide>_pin1`, `_pin2` on a chain, `_start`, `_mid`, `_end`, `_pole`, `_ball`, `_toeTip` on a limb, `_origin`, `_target`, `_up` on an aim. A pin that only gives a position is a small white sphere. One whose rotation counts (a point or marker frame, a limb end pin with `endOrient` `pin`) draws its axes. A limb's `_pole` is a larger orange diamond: it sets the limb's plane, so it is the pin to move to turn the plane |
+| Roll pin | `<guide>_roll`: rotating it rolls every joint of a chain at once. It draws shorter axes out along its own X, away from the handle, like a lever to turn. A non-planar chain also has `<guide>_roll<j>` for each joint, a child of the shared one, that adds a roll to that joint alone |
+| Joint socket | `<guide>_socket<j>`: one transform per solved joint, driven by the solver. Nothing to select or move. A guide hangs under another guide's socket |
+| Solver | `<guide>_solver`, a `rigGuide` node (MTypeId `0x002198`). It reads the pins' world matrices and writes each joint's world, local and socket matrices and the warnings. The guide's settings are its attributes |
+| Draw | `<guide>_draw`, a `rigDraw` node (`0x002199`) that draws the solver's output: bones, joint frames, planes, the pole line, the roll arrow, the curve and the warning rings. The draw transform hangs under the guide's first pin (a Right guide's, under its root), so deleting the pins in the outliner deletes the drawing, the solver and the sockets with them |
 
-A guide hangs by the DAG. Its first pin is a child of a joint anchor of another guide, or of the set root, and Maya's own `parent` command (or an outliner drag) reparents it. Moving, rotating or scaling a parent guide carries its children. Any joint may parent any other: only a cycle is refused. A guide's settings follow the DAG, so a hand reparent updates which guides count as the leaf of their parent the next time the scene is read.
+A guide hangs by the DAG. Its first pin is a child of a joint socket of another guide, or of the set root, and Maya's own `parent` command (or an outliner drag) reparents it. Moving, rotating or scaling a parent guide carries its children. Any joint may parent any other: only a cycle is refused. A guide's settings follow the DAG, so a hand reparent updates which guides count as the leaf of their parent the next time the scene is read.
 
 ## Guide kinds
 
@@ -39,7 +39,7 @@ A guide hangs by the DAG. Its first pin is a child of a joint anchor of another 
 | `chain` | by `placement`, and a roll pin | `jointCount` joints | a spine, neck, fingers, a tail, a ribbon's bind joints |
 | `limb` | `start`, `mid`, `end`, `pole`, and with `footJoints` `ball` and `toeTip` | three joints, or five with the foot | a TwoBoneIk, with a ReverseFoot's toe and toe tip on a leg |
 | `aim` | `origin`, `target`, `up` | three joints: the aim joint, and the target and up joints an Aim module selects (`export` defaults to false for those) | an Aim module |
-| `marker` | one, a full frame | one marker, following the joint anchor it is parented under | a foot's pivots, any marker |
+| `marker` | one, a full frame | one marker, following the joint socket it is parented under | a foot's pivots, any marker |
 
 A limb is planar from its `start` to its last joint: the plane through `start`, `end` and `pole`, with `mid`, `ball` and `toeTip` projected onto it. `endOrient` `plane` (the default) keeps the end joint bend-only. `pin` gives it the full frame of its pin, for a hand or foot that points off the plane. The ribbon on a limb is not part of a limb guide (see `startIndex` below).
 
@@ -61,6 +61,10 @@ A limb is planar from its `start` to its last joint: the plane through `start`, 
 ### Copying
 
 `duplicateRigGuide` copies a guide and every guide under it, under the same joint, with the lowest free index. A mirrored guide's copy is mirrored, with its own Right guide.
+
+### Renaming and deleting
+
+`renameRigGuide` gives a guide a new full name and renames every node of it (pins, sockets, plane, solver, draw node) and its Right guide's. The guides under it stay under it, because they hang by the DAG. `deleteRigGuide` deletes a guide with its nodes, its Right guide and every guide under it. Neither works on a Right guide that follows its Left one: use the Left guide.
 
 ## Orientation rules
 
@@ -88,7 +92,7 @@ The guide decides every joint's name and markup, never typed per joint:
 | `chain` | `<name>_00_L_JNT` to `<name>_<n-1>_L_JNT`, numbered from `startIndex` | `<name>_00` to `<name>_<n-1>` |
 | `limb`, `aim` | one name per entry of `jointNames`, each `<jointName>_00_L_JNT` | `<jointName>_00` |
 | `point` | `<name>_00_L_JNT` | `<name>_00` |
-| `marker` | `<name>_00_L_MRK` | the name, with `joint` the anchor's joint |
+| `marker` | `<name>_00_L_MRK` | the name, with `joint` the socket's joint |
 
 A chain's joints are numbered in order, so inserting a pin renumbers every joint after it. Names are public API (weights, poses and templates select by markup), so `createRigSkeletonFromGuides` reports what a make changes. `(side, usage)` must be unique across the set, joints and markers each in their own namespace, and a clash is the one error a make fails on. A guide's `export` and `skin` flags set every joint it makes, except where a joint's role or its own entry says otherwise. An aim's target and up joints are neither exported nor skinned. A limb's end joint (the ankle or wrist) and its ball are skinned whatever the guide's `skin` says. A guide can carry `jointFlags`, a list of per-joint exceptions, `{"joint": 2, "skin": false}` (the joint's index, then `export` and `skin`, either or both), which win over the role. `cmds.setRigGuideJointFlags("leg_00_L_GDE", joint=1, skin=True)` sets one ([`setRigGuideJointFlags`](commands.md#setrigguidejointflags)). A mirrored guide's Right guide takes the Left guide's flags.
 

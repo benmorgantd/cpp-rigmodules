@@ -60,9 +60,9 @@ The panel merges the two, marks each preset's source, and a user preset hides a 
 
 **Create a preset from the selection.** In the guide list, select guides and press **Create Preset**. The panel asks for a name and calls `cmds.saveRigGuides(guides=<selected>, file=<user folder>/<name>.json)`. That is the whole of it: no commit, no push, no rebuild. Delete and Rename Preset act on user presets only. Shipped presets are read-only in the panel.
 
-**Loading a preset** calls `cmds.loadRigGuides(file=..., guides=...)` under a chosen parent anchor. The rename on load the design's presets section describes is not built: the file's names are kept.
+**Loading a preset** calls `cmds.loadRigGuides(file=..., guides=...)` under a chosen parent socket. The rename on load the design's presets section describes is not built: the file's names are kept.
 
-**RigModules question to settle before building this.** A preset saved from a selection can have guides whose `parent` is outside the selection (an arm whose parent is the clavicle that was not selected). I have not checked what `saveRigGuides(guides=[...])` writes for that parent. The proposal is that it is written as `null` and recorded in the file, so the preset loads under any anchor the user picks. If the command writes the dangling name today, that is a small RigModules change, made with this phase, and not a mayadev one.
+**RigModules question to settle before building this.** A preset saved from a selection can have guides whose `parent` is outside the selection (an arm whose parent is the clavicle that was not selected). I have not checked what `saveRigGuides(guides=[...])` writes for that parent. The proposal is that it is written as `null` and recorded in the file, so the preset loads under any socket the user picks. If the command writes the dangling name today, that is a small RigModules change, made with this phase, and not a mayadev one.
 
 ## 5. Order and cost
 

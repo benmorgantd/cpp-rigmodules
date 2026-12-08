@@ -221,6 +221,50 @@ private:
 	MDagModifier fDagMod;
 };
 
+// cmds.renameRigGuide("arm_01_L_GDE", name="armB_00_L_GDE")
+//   -> the guide's new name
+//   Renames a guide and every node that belongs to it: its pins, sockets, plane, solver and draw node, and its Right guide's nodes
+//   when it is mirrored. The guides under it stay under it. name is the full guide name (<name>_##_<L|R|M>_GDE), with the letter of
+//   the guide's side. Refuses, changing nothing, for a Right guide that follows its Left one (rename the Left guide), a name that is
+//   not in that form, or a name whose nodes exist. One undo step.
+class RenameRigGuideCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MDagModifier fDagMod;
+};
+
+// cmds.deleteRigGuide("arm_00_L_GDE")
+//   -> the names of the guides it deleted
+//   Deletes a guide with everything that belongs to it: its pins, sockets, plane, solver and draw node. A mirrored guide's Right
+//   guide goes too, and so does every guide that hangs from the joints of either. Deleting a guide's pins in the outliner takes
+//   its solver and draw node with them but leaves its Right guide, so use this to delete a mirrored guide. A Right guide that
+//   follows its Left one can't be deleted alone: delete the Left guide, or turn its mirror off first. One undo step.
+class DeleteRigGuideCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MDagModifier fDagMod;
+};
+
 // cmds.saveRigGuides(file="C:/assets/hero/skeletons/body/guides.json")
 //   -> how many guides it wrote
 //   Writes every guide of the scene: its settings, its parent and its pins' matrices (the first relative to the joint it hangs
