@@ -256,6 +256,24 @@ class TwoBoneIkBehaviour(RigTestCase):
         for control in ARM + [HANDLE, SETTINGS]:
             self.assertFalse(cmds.attributeQuery("space", node=rig_name(control), exists=True), control)
 
+    def test_the_settings_and_pole_can_name_their_own_parent(self):
+        """The settings control takes start's parent unless the template names one, so a rigger can keep it off a moving hips or chest.
+        The pole takes its own entry the same way."""
+        data = copy.deepcopy(fixtures.load_template("twoboneik_basic"))
+        module = next(entry for entry in data["rigModules"] if entry["moduleType"] == "TwoBoneIk")
+        module["parentStructure"]["settings"] = "layout_00_M_MOD.index_0"
+        module["parentStructure"]["pole"] = "layout_00_M_MOD.index_0"
+        module["matrixParentStructure"] = {"settings": "layout_00_M_MOD.index_0"}
+        self.build(data, self.make_skeleton("twoboneik_basic"), label="twoboneik_own_settings_parent")
+        for control in (SETTINGS, POLE):
+            parents = cmds.listRelatives(rig_name(control), parent=True, fullPath=True) or []
+            self.assertTrue(any(p.endswith("layout_00_M_CTRL") for p in parents), "%s hangs from the hips control: %s" % (control, parents))
+        start = cmds.xform(rig_name(SETTINGS), query=True, worldSpace=True, translation=True)
+        set_attr("layout_02_M_CTRL", "translateY", 2)   # the chest, which start follows
+        self.assertWorldTranslation(rig_name("hand_00_M_JNT"), [5, 2, 0])
+        moved = cmds.xform(rig_name(SETTINGS), query=True, worldSpace=True, translation=True)
+        self.assertEqual([round(v, 4) for v in moved], [round(v, 4) for v in start], "the settings control stayed with the hips")
+
     # ---- the solve at its edges ----------------------------------------------------------------
 
     def test_pole_on_the_line_keeps_the_rest_bend_and_gives_no_nan(self):

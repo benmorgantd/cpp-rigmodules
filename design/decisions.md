@@ -65,7 +65,7 @@ One line per decision, in number order. Read the entry itself before changing an
 | D49 | mayadev UIs are thin Qt views over headless view-models and workflows | Decided | [pipeline](decisions/pipeline.md) |
 | D50 | The active rig panel is a launcher over the existing pose tools, with one new query for spaces | Decided | [pipeline](decisions/pipeline.md) |
 | D51 | The library browser is a searchable view over control data, with sources, masks and file metadata | Decided | [pipeline](decisions/pipeline.md) |
-| D52 | Two-bone IK: a `TwoBoneIk` limb with a matched IK/FK switch and module-owned spaces | Decided | [modules](decisions/modules.md) |
+| D52 | Two-bone IK: a `TwoBoneIk` limb with a matched IK/FK switch and module-owned spaces (amended 2026-12-08: the settings plug takes its own parentStructure entries) | Decided | [modules](decisions/modules.md) |
 | D53 | Module source files and classes end in `Module`: `FkChainModule` | Decided | [modules](decisions/modules.md) |
 | D54 | An asset holds skeletons, rigs and looks; a look replaces the variant | Decided | [assets](decisions/assets.md) |
 | D55 | An attachment follows another rig through `parent:` ids, with no attach node | Decided | [assets](decisions/assets.md) |

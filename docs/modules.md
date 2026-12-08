@@ -211,7 +211,7 @@ There are **no marker joints** (D57). The three limb joints belong to this modul
 |---|---|
 | Node type | `twoBoneIkModule` |
 | Controls | Six. The FK start, lower and end controls are named from their joints and take their markup. The IK handle, pole and settings controls have no joint: their usages are `<base>IK`, `<base>Pole` and `<base>Settings` (`armIK`, `armPole`, `armSettings`), with the side of the first joint, and their nodes are named from the usage (`armPole_00_L_CTRL`). The names are public: poses and animation depend on them. Control shapes come from the module's `shapeType`. |
-| Child plugs | `start` (the FK start control's parent), `ik`, `pole`. A fourth, `settings`, is internal: see below. The optional `ikTarget` has no control: see below. |
+| Child plugs | `start` (the FK start control's parent), `ik`, `pole`. A fourth, `settings`, defaults to `start`'s parent: see below. The optional `ikTarget` has no control: see below. |
 | Sockets | `index_0`, `index_1`, `index_2` for the three blended joints, with `start` the same socket as `index_0` and `end` the same as `index_2`. Also `ik`, `pole` and `settings` (the three derived controls). |
 
 **Channels.** Names are public: saved poses and animation depend on them ([controls.md](controls.md#channels)).
@@ -253,11 +253,11 @@ There are **no marker joints** (D57). The three limb joints belong to this modul
 [`setRigIkFkBlend`](commands.md#setrigikfkblend) runs the same inverse on the limb's live joints. The module publishes its result on three outputs that only a tool pulls, so playback never pays for them: `fkMatchLocal` (the FK start, lower and end controls' local matrices), `ikMatchLocal` (the IK handle's and the pole's) and `matchWarnings` (a JSON list of what the match can't do). The command turns each matrix into channel values and writes them with the blend. The same rules apply as to a restore: exact at blend 0 and 1, approximate for the IK side in between, and the FK side is exact at any blend.
 - A limb joint the source lacks leaves all the limb's controls to the sidecar, or rest.
 
-**The settings control** follows the parent of the `start` child plug (the chest for an arm, the pelvis for a leg), whatever space the arm is in. A constraint on `start` doesn't carry it.
+**The settings control** takes the parent of the `start` child plug (the chest for an arm, the pelvis for a leg) unless the template names its own, and whatever space the arm is in. A constraint on `start` doesn't carry it. The control has no transform channels, so its parent only decides where it is drawn: name a steadier one (`"settings": "layout_00_M_MOD.index_0"`) when `start`'s parent moves with the hips or the cog.
 
 **Parenting:**
 
-- `parentStructure` has three keys: `start`, `ik` and `pole`. A `settings` key is an error: the settings child plug is internal, and takes `start`'s parent.
+- `parentStructure` and `matrixParentStructure` take `start`, `ik`, `pole` and `settings`. With no `settings` entry the settings control takes `start`'s entries (the DAG parent and the matrix parent each separately).
 - A constraint may target `start` and `ik`. A constraint on `pole` or `settings` is an error.
 - Attach a hand's fingers to `arm_00_L_MOD.end` (or `index_2`): the sockets carry the blended joint, so the fingers follow the hand in IK and in FK, and their controls stay visible. A module cannot attach to its own sockets, so this module's own `pole` can't be parented to its `ik` socket: the pole's `Ik` space does that inside the module.
 - Mirroring needs nothing extra: every selector's side is swapped, `roll` is negated by the pose mirror and everything else copies.

@@ -532,7 +532,7 @@ namespace Part
 				RigModuleChildPlugInfo plugInfo{ oControls[slot], slot };
 				if (slot == TwoBoneIkSlot::Settings)
 				{
-					plugInfo.followsPlug = PlugAndSocketNames::Start;
+					plugInfo.defaultsToPlug = PlugAndSocketNames::Start;
 				}
 				result.childPlugs[plugName] = plugInfo;
 				DagPlugAndSocketUtils::setChildPlugName(oModule, slot, plugName, dagMod);
