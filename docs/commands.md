@@ -1280,6 +1280,21 @@ cmds.fitRigGuideLengths("finger_00_L_GDE")
 # Returns [3.1, 2.4, 1.9]
 ```
 
+## setRigGuideJointFlags
+
+Sets one joint's `skin` and `export` where they differ from what its role gives (see [guides](guides.md)): the joint is its index in the guide, so a limb can skin its ankle and leave its knee out. It stores the guide's `jointFlags` and returns them as JSON text. With neither flag the joint goes back to its role's default. It fails on a joint the guide does not make, and on a Right guide that follows a Left one (set the flags on the Left guide). Undoable.
+
+```python
+cmds.setRigGuideJointFlags("leg_00_L_GDE", joint=1, skin=True)
+# Returns '[{"joint":1,"skin":true}]'
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `joint` | int | The joint's index in the guide. Required |
+| `skin` | bool | Whether the joint is a skin joint |
+| `export` | bool | Whether the joint is exported |
+
 ## setRigGuideMirror
 
 `mirror=True` on a Left guide makes its Right guide, which follows it and has no pins of its own, and returns the Right guide's name. It fails, changing nothing, when the guide is not on the Left, the Right name is taken, or its parent is on the Left and not mirrored. `mirror=False`, on either guide, bakes the follower into a guide with the pins it was solving, and returns the Right guide's name. Undoable as one step. Typing the guide's `mirror` attribute off runs this command on idle.

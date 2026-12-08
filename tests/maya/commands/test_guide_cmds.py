@@ -418,7 +418,45 @@ class SkeletonFromGuides(GuideTestCase):
         joints = self.make()
         self.assertEqual(joints[-1], "skel:hand_00_L_JNT")
         self.assertEqual(cmds.listRelatives(joints[-1], parent=True), ["skel:arm_02_L_JNT"])
-        self.assertEqual(self.markup(joints[-1])["usage"], "hand")
+        self.assertEqual(self.markup(joints[-1])["usage"], "hand_00")
+
+    def test_a_limb_skins_its_ankle_and_ball_and_an_exception_changes_a_joint(self):
+        """The role decides skin and export (an ankle and a ball are skin joints), and setRigGuideJointFlags overrides one joint."""
+        leg = cmds.createRigGuide(kind="limb", name="leg", side="Left", footJoints=True, skin=False,
+                                  jointNames=["thigh", "shin", "foot", "ball", "toeTip"])
+        joints = self.make()
+        self.assertEqual([self.markup(joint)["usage"] for joint in joints[:3]], ["thigh_00", "shin_00", "foot_00"])
+        skinned = {joint.split(":")[1]: self.markup(joint)["skin"] for joint in joints}
+        self.assertEqual(skinned, {"thigh_00_L_JNT": False, "shin_00_L_JNT": False, "foot_00_L_JNT": True,
+                                   "ball_00_L_JNT": True, "toeTip_00_L_JNT": False})
+
+        cmds.setRigGuideJointFlags(leg, joint=2, skin=False)
+        cmds.setRigGuideJointFlags(leg, joint=1, skin=True, export=False)
+        self.make()
+        self.assertFalse(self.markup("skel:foot_00_L_JNT")["skin"])
+        self.assertTrue(self.markup("skel:shin_00_L_JNT")["skin"])
+        self.assertFalse(self.markup("skel:shin_00_L_JNT")["export"])
+
+        cmds.setRigGuideJointFlags(leg, joint=2)
+        self.make()
+        self.assertTrue(self.markup("skel:foot_00_L_JNT")["skin"])
+
+    def test_joint_flags_are_saved_and_loaded(self):
+        leg = self.leg()
+        cmds.setRigGuideJointFlags(leg, joint=1, skin=True)
+        data = self.save()
+        self.assertEqual(data["guides"][0]["jointFlags"], [{"joint": 1, "skin": True}])
+        cmds.delete("guides_00_M_GDE", leg + "_solver")
+        cmds.loadRigGuides(file=self.path)
+        self.assertEqual(json.loads(cmds.getAttr(leg + "_solver.jointFlags")), [{"joint": 1, "skin": True}])
+
+    def test_joint_flags_are_refused_on_a_missing_joint_and_a_follower(self):
+        leg = self.leg(mirror=True)
+        self.assertMayaError(lambda: cmds.setRigGuideJointFlags(leg, joint=7, skin=True), "joint 7")
+        self.assertMayaError(lambda: cmds.setRigGuideJointFlags("leg_00_R_GDE", joint=1, skin=True), "Left guide")
+        cmds.setRigGuideJointFlags(leg, joint=1, skin=False)
+        cmds.undo()
+        self.assertEqual(json.loads(cmds.getAttr(leg + "_solver.jointFlags") or "[]"), [])
 
     def test_a_second_create_keeps_the_same_nodes_and_moves_only_what_changed(self):
         self.chain()

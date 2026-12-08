@@ -51,6 +51,7 @@ public:
 	static MObject aEndOrient;
 	static MObject aFootJoints;
 	static MObject aJointNames;
+	static MObject aJointFlags;
 	static MObject aParentIsEnd;
 	static MObject aJointHasChild;   // bool array: another guide hangs under this joint, so it is not a leaf
 	static MObject aShowPlane;

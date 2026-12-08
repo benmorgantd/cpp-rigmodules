@@ -400,3 +400,32 @@ CORE_TEST(guideFileVersionTable)
 	CHECK(anyContains(parse(replaceOnce(good, "\"formatVersion\": 1", "\"formatVersion\": 0")).report.errors, "formatVersion"));
 	CHECK(anyContains(parse(replaceOnce(good, "\"formatVersion\": 1", "\"formatVersion\": 2")).report.errors, "formatVersion"));
 }
+
+// jointFlags is written only when a guide has some, reads back, and a joint the guide does not make or names twice is an error.
+CORE_TEST(guideFileKeepsJointFlagsAndChecksThem)
+{
+	GuideSet set = makeSet();
+	CHECK(serializeGuides(set).find("jointFlags") == std::string::npos);
+
+	set.guides[1].jointFlags = { GuideJointFlags{ 2, std::nullopt, false } };
+	const std::string text = serializeGuides(set);
+	CHECK(text.find("\"jointFlags\": [{\"joint\":2,\"skin\":false}]") != std::string::npos);
+	const Parsed parsed = parse(text);
+	CHECK(parsed.report.errors.empty());
+	const int legIndex = findGuide(parsed.set, "leg_00_L_GDE");   // the file sorts its guides by name
+	CHECK(legIndex >= 0);
+	const std::vector<GuideJointFlags>& readFlags = parsed.set.guides[static_cast<std::size_t>(legIndex)].jointFlags;
+	CHECK(readFlags.size() == 1);
+	CHECK(readFlags.size() == 1 && !readFlags[0].isExported.has_value());
+	CHECK(readFlags.size() == 1 && readFlags[0].isSkinned.has_value() && !*readFlags[0].isSkinned);
+
+	ValidationReport report;
+	set.guides[1].jointFlags = { GuideJointFlags{ 9, true, std::nullopt } };
+	validateGuides(set, report);
+	CHECK(anyContains(report.errors, "jointFlags names joint 9"));
+	report = ValidationReport();
+	set.guides[1].jointFlags = { GuideJointFlags{ 1, true, std::nullopt }, GuideJointFlags{ 1, std::nullopt, true } };
+	validateGuides(set, report);
+	CHECK(anyContains(report.errors, "twice"));
+	CHECK(anyContains(parse(replaceOnce(text, "\"jointFlags\": [{\"joint\":2,\"skin\":false}]", "\"jointFlags\": [{\"joint\":2,\"skin\":\"no\"}]")).report.errors, "must be true or false"));
+}

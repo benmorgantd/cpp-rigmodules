@@ -310,3 +310,15 @@ Guides are placement rigs in an editing scene: pins that lay out runs of joints 
   - **Presets folder:** a bare `file` name is read as `<name>.json` in the folder the `RIGMODULES_GUIDES` environment variable names. `RigModules.mod` sets it to `content/guides`. That folder does not exist yet (phase 5), so a bare name finds nothing until the starter presets are added.
   - **mayadev:** the `guides` file type (`skeletons/{skeleton}/guides.json`, project format 4 to 5), `RigGuidesHandler`, and the Asset Editor's Guides tab with user presets in `<project>/presets/rigging/guides/`. mayadev calls the commands above and holds no guide logic.
   - **Consequence:** no rig, control, socket or template key changes. New names are listed in `docs/commands.md`; no mayadev call site existed before.
+
+### D96. Guide joints are marked by role, with a per-joint exception list, and every usage carries its number
+
+**Status:** Built (author, 2026-12-08). Amends D93.
+
+- **Problem:** a guide's `skin` and `export` flags covered every joint it made, so a limb whose knee should stay out of the skin could not skin its ankle, and a guide-made hand or ankle came out as a non-skin joint. Point and limb usages were the bare name (`shoulder`, `pelvis`), unlike a chain's `spine_00`.
+- **Decision:**
+  - A joint's role gives its default. An aim's target and up joints are neither exported nor skinned (as before). A limb's end joint (ankle, wrist) and ball are skinned whatever the guide's `skin` says. Every other joint takes the guide's flags.
+  - A guide may carry `jointFlags`, a list of `{"joint": index, "export": bool, "skin": bool}` entries (either flag may be left out) that win over the role. The file key is written only when the list is not empty, so no format version changes. The node stores it as a JSON string attribute, `cmds.setRigGuideJointFlags` edits it, and a mirrored guide's Right guide is wired to it.
+  - A point's and a limb or aim joint's usage always ends in `_00`: `shoulder_00`, `pelvis_00`.
+- **Rejected:** a flag per joint on every guide (more to read and write for the rare joint); making every limb's middle joints non-skin by default (the author did not ask for it, and it changes every limb).
+- **Consequence:** the usage rename changes the skeleton hash and so the key skin weights, poses and marker files use for a joint made from guides. The author accepts the hash change. A skeleton made from guides before this has joints under the old usage names: making it again reports them as created and the old ones as unguided. A marker's usage stays the bare name. No file key, command or attribute is renamed.

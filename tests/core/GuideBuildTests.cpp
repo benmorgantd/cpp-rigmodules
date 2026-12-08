@@ -166,7 +166,7 @@ CORE_TEST(guideBuildHangsAGuideUnderItsParentJoint)
 	CHECK(handJoint != nullptr);
 	if (handJoint != nullptr)
 	{
-		CHECK(handJoint->markup.usage == "hand");
+		CHECK(handJoint->markup.usage == "hand_00");   // a point's usage carries its number too
 		CHECK(handJoint->hasParent);
 		CHECK(handJoint->parent.usage == "arm_02");
 	}
@@ -246,4 +246,47 @@ CORE_TEST(guideBuildComparisonOfTheSameSkeletonIsEmpty)
 	CHECK(changes.moved.empty());
 	CHECK(changes.changed.empty());
 	CHECK(changes.unguided.empty());
+}
+
+// A joint's export and skin come from its role unless its own entry says otherwise: an aim's target and up joints are neither,
+// a limb's ankle (or wrist) and ball are skinned whatever the guide says, and the rest take the guide's flag.
+CORE_TEST(guideJointFlagsFollowTheRoleAndTheExceptionList)
+{
+	Guide aim = makeGuide("look_00_M_GDE", GuideKind::Aim, "Center");
+	CHECK(guideJointIsSkinned(aim, 0) && guideJointIsExported(aim, 0));
+	CHECK(!guideJointIsSkinned(aim, 1) && !guideJointIsExported(aim, 2));
+
+	Guide leg = makeGuide("leg_00_L_GDE", GuideKind::Limb, "Left");
+	leg.hasFootJoints = true;
+	leg.isSkinned = false;
+	CHECK(!guideJointIsSkinned(leg, 0));   // the hip: the guide's flag
+	CHECK(!guideJointIsSkinned(leg, 1));   // the knee
+	CHECK(guideJointIsSkinned(leg, 2));    // the ankle
+	CHECK(guideJointIsSkinned(leg, 3));    // the ball
+	CHECK(!guideJointIsSkinned(leg, 4));   // the toe tip: the guide's flag
+	CHECK(guideJointIsExported(leg, 1));
+
+	leg.jointFlags = { GuideJointFlags{ 2, std::nullopt, false }, GuideJointFlags{ 1, false, true } };
+	CHECK(!guideJointIsSkinned(leg, 2));   // an entry wins over the role
+	CHECK(guideJointIsExported(leg, 2));   // a flag it leaves unset keeps the default
+	CHECK(guideJointIsSkinned(leg, 1) && !guideJointIsExported(leg, 1));
+
+	CHECK(guideJointFlagsFromText(guideJointFlagsText(leg.jointFlags)).size() == 2);
+	CHECK(guideJointFlagsFromText("not json").empty());
+}
+
+// The exceptions reach the skeleton's markup, and a point and a limb joint have their number in the usage.
+CORE_TEST(guideBuildAppliesJointFlagsAndNumbersEveryUsage)
+{
+	Guide arm = makeChain("arm_00_L_GDE", "Left", 3);
+	arm.isSkinned = false;
+	arm.jointFlags = { GuideJointFlags{ 2, std::nullopt, true } };
+	Guide hip = makePoint("pelvis_00_M_GDE", "Center");
+	const GuideBuild::Built built = buildOk(makeSet({ arm, hip }));
+	const SkeletonJoint* pelvis = findJoint(built, "pelvis_00_M_JNT");
+	CHECK(pelvis != nullptr && pelvis->markup.usage == "pelvis_00");
+	const SkeletonJoint* elbow = findJoint(built, "arm_01_L_JNT");
+	const SkeletonJoint* wrist = findJoint(built, "arm_02_L_JNT");
+	CHECK(elbow != nullptr && !elbow->markup.isSkinned);
+	CHECK(wrist != nullptr && wrist->markup.isSkinned);
 }

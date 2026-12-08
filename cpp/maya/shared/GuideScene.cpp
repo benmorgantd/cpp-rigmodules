@@ -83,6 +83,7 @@ namespace
 		guide.isMirrored = plugOf(oGuideNode, GuideNodeAttr::Mirror).asBool();
 		guide.isExported = plugOf(oGuideNode, GuideNodeAttr::Export).asBool();
 		guide.isSkinned = guide.kind == GuideKind::Marker ? true : plugOf(oGuideNode, GuideNodeAttr::Skin).asBool();
+		guide.jointFlags = guideJointFlagsFromText(plugOf(oGuideNode, GuideNodeAttr::JointFlags).asString().asChar());
 		if (guide.kind == GuideKind::Chain)
 		{
 			guide.jointCount = plugOf(oGuideNode, GuideNodeAttr::JointCount).asInt();
@@ -116,6 +117,12 @@ namespace
 				}
 			}
 		}
+		// A resize can leave a flag on a joint the guide no longer makes: it means nothing, so it is not read.
+		const int jointCount = guideJointCount(guide);
+		guide.jointFlags.erase(std::remove_if(guide.jointFlags.begin(), guide.jointFlags.end(), [jointCount](const GuideJointFlags& flags)
+		{
+			return flags.joint >= jointCount;
+		}), guide.jointFlags.end());
 	}
 
 	// How a pin draws. A pin the solve reads the rotation of shows its axes, as a frame. Any other gives only a position, so it is
@@ -178,6 +185,7 @@ namespace
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oSolver, RigGuideNode::aEndOrient), static_cast<short>(guide.endOrient)));
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oSolver, RigGuideNode::aFootJoints), guide.hasFootJoints));
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(MPlug(oSolver, RigGuideNode::aJointNames), nlohmann::json(guide.jointNames).dump().c_str()));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(MPlug(oSolver, RigGuideNode::aJointFlags), guideJointFlagsText(guide.jointFlags).c_str()));
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oSolver, RigGuideNode::aParentIsEnd), isParentEnd));
 		return MStatus::kSuccess;
 	}
@@ -293,7 +301,7 @@ namespace
 		// What shapes the joints and how the guide draws follow the source, so a resize or a typed change on the Left reaches here.
 		const MObject* followed[]{ &RigGuideNode::aParentIsEnd, &RigGuideNode::aShowPlane, &RigGuideNode::aJointCount, &RigGuideNode::aPlanar, &RigGuideNode::aStartIndex,
 			&RigGuideNode::aPlacement, &RigGuideNode::aShapeCount, &RigGuideNode::aStretch, &RigGuideNode::aSpacing, &RigGuideNode::aSegmentLengths,
-			&RigGuideNode::aEndOrient, &RigGuideNode::aFootJoints };
+			&RigGuideNode::aEndOrient, &RigGuideNode::aFootJoints, &RigGuideNode::aJointFlags };
 		for (const MObject* oAttr : followed)
 		{
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(MPlug(oSourceSolver, *oAttr), MPlug(nodes.oSolver, *oAttr)));

@@ -86,11 +86,11 @@ The guide decides every joint's name and markup, never typed per joint:
 | Kind | Joint names (Left shown) | Usage |
 |---|---|---|
 | `chain` | `<name>_00_L_JNT` to `<name>_<n-1>_L_JNT`, numbered from `startIndex` | `<name>_00` to `<name>_<n-1>` |
-| `limb`, `aim` | one name per entry of `jointNames`, each `<jointName>_00_L_JNT` | the joint name |
-| `point` | `<name>_00_L_JNT` | the name |
+| `limb`, `aim` | one name per entry of `jointNames`, each `<jointName>_00_L_JNT` | `<jointName>_00` |
+| `point` | `<name>_00_L_JNT` | `<name>_00` |
 | `marker` | `<name>_00_L_MRK` | the name, with `joint` the anchor's joint |
 
-A chain's joints are numbered in order, so inserting a pin renumbers every joint after it. Names are public API (weights, poses and templates select by markup), so `createRigSkeletonFromGuides` reports what a make changes. `(side, usage)` must be unique across the set, joints and markers each in their own namespace, and a clash is the one error a make fails on. `export` and `skin` are per guide.
+A chain's joints are numbered in order, so inserting a pin renumbers every joint after it. Names are public API (weights, poses and templates select by markup), so `createRigSkeletonFromGuides` reports what a make changes. `(side, usage)` must be unique across the set, joints and markers each in their own namespace, and a clash is the one error a make fails on. A guide's `export` and `skin` flags set every joint it makes, except where a joint's role or its own entry says otherwise. An aim's target and up joints are neither exported nor skinned. A limb's end joint (the ankle or wrist) and its ball are skinned whatever the guide's `skin` says. A guide can carry `jointFlags`, a list of per-joint exceptions, `{"joint": 2, "skin": false}` (the joint's index, then `export` and `skin`, either or both), which win over the role. `cmds.setRigGuideJointFlags("leg_00_L_GDE", joint=1, skin=True)` sets one ([`setRigGuideJointFlags`](commands.md#setrigguidejointflags)). A mirrored guide's Right guide takes the Left guide's flags.
 
 ## Making the skeleton and markers
 

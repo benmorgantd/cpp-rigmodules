@@ -118,6 +118,15 @@ struct GuideParent
 	int joint = 0;   // kEndJoint for "end"
 };
 
+// One joint's export and skin where they differ from what its role gives (guideJointIsExported, guideJointIsSkinned). A flag
+// that is not set leaves that default alone.
+struct GuideJointFlags
+{
+	int joint = 0;
+	std::optional<bool> isExported;   // JSON key "export"
+	std::optional<bool> isSkinned;    // JSON key "skin"
+};
+
 struct Guide
 {
 	std::string name;
@@ -142,8 +151,19 @@ struct Guide
 	GuideEndOrient endOrient{ GuideEndOrient::Plane };   // a limb
 	bool hasFootJoints = false;          // JSON key "footJoints", a limb
 	std::vector<std::string> jointNames;   // a limb: three names, five with the foot. An aim: the aim, target and up joints
+	std::vector<GuideJointFlags> jointFlags;   // JSON key "jointFlags", written only when not empty
 	std::vector<GuidePin> pins;            // in guidePinNames order
 };
+
+// Whether the joint is exported and whether it is skinned. A joint's entry in jointFlags wins. Without one, the role decides:
+// an aim's target and up joints are neither (they only steer the Aim module), a limb's end joint (the ankle or wrist) and its
+// ball are skinned whatever the guide's flag says, and every other joint takes the guide's flag.
+bool guideJointIsExported(const Guide& guide, int joint);
+bool guideJointIsSkinned(const Guide& guide, int joint);
+
+// jointFlags as the JSON array text the guide node stores, and back. Text that is not a valid list gives an empty one.
+std::string guideJointFlagsText(const std::vector<GuideJointFlags>& flags);
+std::vector<GuideJointFlags> guideJointFlagsFromText(const std::string& text);
 
 struct GuideSet
 {
