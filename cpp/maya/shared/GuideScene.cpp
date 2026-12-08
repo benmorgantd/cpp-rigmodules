@@ -534,7 +534,12 @@ MStatus GuideScene::createGuides(
 		for (std::size_t i = 0; i < set.guides.size(); ++i)
 		{
 			const Guide& guide = set.guides[i];
-			const int parentIndex = guide.parent ? findGuide(set, guide.parent->guide) : -1;
+			int parentIndex = guide.parent ? findGuide(set, guide.parent->guide) : -1;
+			if (parentIndex < 0 && guide.parent)
+			{
+				// A Right guide under a follower waits for the guide the follower is made with.
+				parentIndex = findMirrorSource(set, guide.parent->guide);
+			}
 			if (!isPlaced[i] && (parentIndex < 0 || isPlaced[static_cast<std::size_t>(parentIndex)]))
 			{
 				isPlaced[i] = 1;
@@ -616,11 +621,14 @@ MStatus GuideScene::createGuides(
 		MObject oFollowerParent = oParent;
 		if (guide.parent)
 		{
-			const int parentIndex = findGuide(set, guide.parent->guide);
+			const int fileParentIndex = findGuide(set, guide.parent->guide);
+			// A parent that is not in the file is the Right guide of a mirrored one (validateGuides): this guide hangs from that
+			// follower's joint, and is not mirrored itself.
+			const int parentIndex = fileParentIndex >= 0 ? fileParentIndex : findMirrorSource(set, guide.parent->guide);
 			const Guide& parentGuide = set.guides[static_cast<std::size_t>(parentIndex)];
 			const Created& parentNodes = created[static_cast<std::size_t>(parentIndex)];
 			const int joint = guide.parent->joint == kEndJoint ? guideJointCount(parentGuide) - 1 : guide.parent->joint;
-			oParent = parentNodes.anchors[static_cast<std::size_t>(joint)];
+			oParent = fileParentIndex >= 0 ? parentNodes.anchors[static_cast<std::size_t>(joint)] : parentNodes.follower.anchors[static_cast<std::size_t>(joint)];
 			// The Right guide hangs from the same joint on the Right when the parent is mirrored too, and from the same joint when
 			// it is on the centre line (validateGuides allows no other).
 			oFollowerParent = parentNodes.hasFollower ? parentNodes.follower.anchors[static_cast<std::size_t>(joint)] : oParent;
@@ -669,6 +677,11 @@ MStatus GuideScene::createGuides(
 		if (guide.parent && guide.kind != GuideKind::Marker)
 		{
 			const int parentIndex = findGuide(set, guide.parent->guide);
+			if (parentIndex < 0)
+			{
+				// Under a follower: its flags are wired from its Left guide, which has no child there.
+				continue;
+			}
 			const Guide& parentGuide = set.guides[static_cast<std::size_t>(parentIndex)];
 			const int joint = guide.parent->joint == kEndJoint ? guideJointCount(parentGuide) - 1 : guide.parent->joint;
 			hasChild[static_cast<std::size_t>(parentIndex)][static_cast<std::size_t>(joint)] = 1;

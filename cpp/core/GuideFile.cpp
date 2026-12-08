@@ -259,6 +259,18 @@ std::string guideMirrorName(const std::string& name)
 	return swapped.empty() ? swapped : swapped.substr(0, swapped.size() - 4) + kSuffix;
 }
 
+int findMirrorSource(const GuideSet& set, const std::string& followerName)
+{
+	for (std::size_t i = 0; i < set.guides.size(); ++i)
+	{
+		if (set.guides[i].isMirrored && guideMirrorName(set.guides[i].name) == followerName)
+		{
+			return static_cast<int>(i);
+		}
+	}
+	return -1;
+}
+
 std::string guideFreeName(const std::string& name, const std::set<std::string>& taken)
 {
 	constexpr const char* kSuffix{ "_GDE" };
@@ -383,7 +395,28 @@ void validateGuides(const GuideSet& set, ValidationReport& report, bool hasExter
 		const int parentIndex = findGuide(set, guide.parent->guide);
 		if (parentIndex < 0)
 		{
-			report.addError(where, "parent '" + guide.parent->guide + "' is not a guide in the file");
+			// The Right guide of a mirrored guide is not in the file, but a guide on the Right may hang from it.
+			const int sourceIndex = findMirrorSource(set, guide.parent->guide);
+			if (sourceIndex < 0)
+			{
+				report.addError(where, "parent '" + guide.parent->guide + "' is not a guide in the file");
+			}
+			else if (guide.side != SideNames::Right || guide.isMirrored)
+			{
+				report.addError(where, "parent '" + guide.parent->guide + "' is the Right guide of a mirrored guide, so only a guide on the Right that is not mirrored can hang from it");
+			}
+			else
+			{
+				const Guide& sourceGuide = set.guides[static_cast<std::size_t>(sourceIndex)];
+				if (sourceGuide.kind == GuideKind::Marker)
+				{
+					report.addError(where, "parent '" + guide.parent->guide + "' is a marker, which has no joint");
+				}
+				else if (guide.parent->joint != kEndJoint && (guide.parent->joint < 0 || guide.parent->joint >= guideJointCount(sourceGuide)))
+				{
+					report.addError(where, "parent '" + guide.parent->guide + "' has no joint " + std::to_string(guide.parent->joint));
+				}
+			}
 			continue;
 		}
 		const Guide& parentGuide = set.guides[static_cast<std::size_t>(parentIndex)];

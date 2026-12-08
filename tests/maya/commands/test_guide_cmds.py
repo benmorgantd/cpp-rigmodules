@@ -1154,6 +1154,27 @@ class LiveMirror(GuideTestCase):
         self.assertEqual(cmds.listRelatives("hand_00_R_GDE", parent=True), ["arm_00_R_GDE_anchor2"])
         self.assertMirrored(hand, "hand_00_R_GDE", [0])
 
+    def test_a_right_guide_can_hang_from_a_follower(self):
+        """A prop on the right leg only: its parent is the Right guide the file does not hold (found on the viking horn)."""
+        left = self.leg(mirror=True)
+        horn = cmds.createRigGuide(kind="point", name="horn", side="Right", parent="leg_00_R_GDE.1")
+        self.assertEqual(cmds.listRelatives(horn, parent=True), ["leg_00_R_GDE_anchor1"])
+        listed = self.guides()
+        self.assertEqual(sorted(listed), [horn, left])
+        self.assertEqual(listed[horn]["parent"], ["leg_00_R_GDE", 1])
+        self.assertEqual(listed[horn]["warnings"], [])
+
+    def test_a_guide_under_a_follower_is_saved_and_loaded_and_built(self):
+        left = self.leg(mirror=True)
+        horn = cmds.createRigGuide(kind="point", name="horn", side="Right", parent="leg_00_R_GDE.1")
+        data = self.save()
+        self.assertEqual([entry["name"] for entry in data["guides"]], [horn, left])
+        cmds.delete("guides_00_M_GDE", left + "_solver", "leg_00_R_GDE_solver", horn + "_solver")
+        self.assertEqual(sorted(cmds.loadRigGuides(file=self.path)), [horn, left])
+        self.assertEqual(cmds.listRelatives(horn, parent=True), ["leg_00_R_GDE_anchor1"])
+        cmds.createRigSkeletonFromGuides(namespace="skel")
+        self.assertEqual(cmds.listRelatives("skel:horn_00_R_JNT", parent=True), ["skel:shin_00_R_JNT"])
+
     def test_mirror_under_a_left_guide_that_is_not_mirrored_is_refused(self):
         arm = self.chain(name="arm", count=4)
         self.assertMayaError(lambda: cmds.createRigGuide(kind="point", name="hand", side="Left", parent=arm + ".2", mirror=True), "parent")

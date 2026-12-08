@@ -310,3 +310,13 @@ Guides are placement rigs in an editing scene: pins that lay out runs of joints 
   - **Presets folder:** a bare `file` name is read as `<name>.json` in the folder the `RIGMODULES_GUIDES` environment variable names. `RigModules.mod` sets it to `content/guides`. That folder does not exist yet (phase 5), so a bare name finds nothing until the starter presets are added.
   - **mayadev:** the `guides` file type (`skeletons/{skeleton}/guides.json`, project format 4 to 5), `RigGuidesHandler`, and the Asset Editor's Guides tab with user presets in `<project>/presets/rigging/guides/`. mayadev calls the commands above and holds no guide logic.
   - **Consequence:** no rig, control, socket or template key changes. New names are listed in `docs/commands.md`; no mayadev call site existed before.
+
+### D95. A guide on the Right may hang from the follower of a mirrored guide
+
+**Status:** Built (author, 2026-12-08). Amends D93.
+
+- **Problem:** a mirrored Left guide's Right guide is a follower the file does not hold. A prop on the right leg only (`horn_00_R_GDE` under `legRibbon_00_R_GDE`) hung from that follower, so `readGuides` wrote a parent the file does not contain and `getRigGuides` failed validation. Every Asset Editor selection callback then raised.
+- **Decision:** a guide on the Right that is not mirrored may name `guideMirrorName(X)` as its parent when X is a mirrored guide in the file. The file stays Left-plus-Right-props with no new key. `validateGuides` accepts it and checks the joint against X. `createGuides` places the child after X and hangs it from the follower's anchor. Skeleton builds read the scene with followers expanded, so the parent exists there.
+- **Rejected:** writing followers into the file (the file would hold a guide that is derived, and two copies drift); making the prop a mirrored guide (the author wants it on one side only).
+- **Known limit:** a follower's leaf flags are wired from its Left guide, so a child under a follower does not mark that joint as having a child (as before for a guide parented by hand in the scene).
+- **Consequence:** no names, flags or file keys change. A file that failed to load before now loads. The mayadev selection callback should still catch a read failure and show a warning (proposed to the author; mayadev is not edited from here).
