@@ -13,6 +13,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <sstream>
@@ -50,6 +51,7 @@ namespace
 	constexpr const char* kJointNamesFlag{ "-jointNames" };
 	constexpr const char* kExportFlag{ "-export" };
 	constexpr const char* kSkinFlag{ "-skin" };
+	constexpr const char* kJointFlag{ "-joint" };
 	constexpr const char* kMirrorFlag{ "-mirror" };
 	constexpr const char* kDisplaySizeFlag{ "-displaySize" };
 	constexpr const char* kFileFlag{ "-file" };
@@ -518,6 +520,121 @@ MStatus FitRigGuideLengthsCmd::redoIt()
 }
 
 MStatus FitRigGuideLengthsCmd::undoIt()
+{
+	return fDgMod.undoIt();
+}
+
+// setRigGuideJointFlags ---------------------------------------------------------------------------
+const char* SetRigGuideJointFlagsCmd::aCommandString = "setRigGuideJointFlags";
+
+void* SetRigGuideJointFlagsCmd::creator()
+{
+	return new SetRigGuideJointFlagsCmd();
+}
+
+bool SetRigGuideJointFlagsCmd::isUndoable() const
+{
+	return true;
+}
+
+MSyntax SetRigGuideJointFlagsCmd::newSyntax()
+{
+	MSyntax syntax;
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	CHECK_MSTATUS(syntax.addFlag("-j", kJointFlag, MSyntax::kLong));
+	CHECK_MSTATUS(syntax.addFlag("-ex", kExportFlag, MSyntax::kBoolean));
+	CHECK_MSTATUS(syntax.addFlag("-sk", kSkinFlag, MSyntax::kBoolean));
+	return syntax;
+}
+
+MStatus SetRigGuideJointFlagsCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	if (!status)
+	{
+		MGlobal::displayError(MString("Error parsing ") + aCommandString + " arguments.");
+		return status;
+	}
+	if (!argData.isFlagSet(kJointFlag))
+	{
+		MGlobal::displayError(MString(aCommandString) + " needs " + kJointFlag + ".");
+		return MStatus::kInvalidParameter;
+	}
+	int joint = 0;
+	CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kJointFlag, 0, joint));
+	MStringArray objects;
+	argData.getObjects(objects);
+	const MObject oGuideNode = GuideScene::findGuideNode(objects[0].asChar());
+	if (oGuideNode.isNull())
+	{
+		MGlobal::displayError(MString(aCommandString) + ": no guide named '" + objects[0] + "' is in the scene.");
+		return MStatus::kInvalidParameter;
+	}
+	if (GuideScene::isFollower(oGuideNode))
+	{
+		MGlobal::displayError(MString(aCommandString) + ": '" + objects[0] + "' follows its Left guide. Set the flags on the Left guide.");
+		return MStatus::kInvalidParameter;
+	}
+	GuideSet set;
+	ValidationReport report;
+	if (GuideScene::readGuides(set, report) != MStatus::kSuccess)
+	{
+		MGlobal::displayError(MString(aCommandString) + ": the guides in the scene cannot be read.");
+		return MStatus::kFailure;
+	}
+	const int guideIndex = findGuide(set, objects[0].asChar());
+	const int jointCount = guideIndex < 0 ? 0 : guideJointCount(set.guides[static_cast<std::size_t>(guideIndex)]);
+	if (joint < 0 || joint >= jointCount)
+	{
+		MGlobal::displayError(MString(aCommandString) + ": '" + objects[0] + "' makes " + std::to_string(jointCount).c_str() + " joints, so joint " + std::to_string(joint).c_str() + " is not one.");
+		return MStatus::kInvalidParameter;
+	}
+
+	std::vector<GuideJointFlags> flags = set.guides[static_cast<std::size_t>(guideIndex)].jointFlags;
+	flags.erase(std::remove_if(flags.begin(), flags.end(), [joint](const GuideJointFlags& entry)
+	{
+		return entry.joint == joint;
+	}), flags.end());
+	// With neither flag the joint goes back to what its role gives.
+	if (argData.isFlagSet(kExportFlag) || argData.isFlagSet(kSkinFlag))
+	{
+		GuideJointFlags entry;
+		entry.joint = joint;
+		bool value = false;
+		if (argData.isFlagSet(kExportFlag))
+		{
+			CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kExportFlag, 0, value));
+			entry.isExported = value;
+		}
+		if (argData.isFlagSet(kSkinFlag))
+		{
+			CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kSkinFlag, 0, value));
+			entry.isSkinned = value;
+		}
+		flags.push_back(entry);
+	}
+	std::sort(flags.begin(), flags.end(), [](const GuideJointFlags& a, const GuideJointFlags& b)
+	{
+		return a.joint < b.joint;
+	});
+
+	const MPlug pFlags = MFnDependencyNode(oGuideNode).findPlug(GuideNodeAttr::JointFlags, false, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	const std::string text = guideJointFlagsText(flags);
+	CHECK_MSTATUS_AND_RETURN_IT(fDgMod.newPlugValueString(pFlags, text.c_str()));
+	CHECK_MSTATUS_AND_RETURN_IT(fDgMod.doIt());
+	setResult(MString(text.c_str()));
+	return MStatus::kSuccess;
+}
+
+MStatus SetRigGuideJointFlagsCmd::redoIt()
+{
+	return fDgMod.doIt();
+}
+
+MStatus SetRigGuideJointFlagsCmd::undoIt()
 {
 	return fDgMod.undoIt();
 }

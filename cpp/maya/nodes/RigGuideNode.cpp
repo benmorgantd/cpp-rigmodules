@@ -40,6 +40,7 @@ MObject RigGuideNode::aSegmentLengths;
 MObject RigGuideNode::aEndOrient;
 MObject RigGuideNode::aFootJoints;
 MObject RigGuideNode::aJointNames;
+MObject RigGuideNode::aJointFlags;
 MObject RigGuideNode::aParentIsEnd;
 MObject RigGuideNode::aJointHasChild;
 MObject RigGuideNode::aShowPlane;
@@ -221,6 +222,10 @@ MStatus RigGuideNode::initialize()
 	aJointNames = tAttr.create(GuideNodeAttr::JointNames, GuideNodeAttr::JointNames, MFnData::kString, MObject::kNullObj, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aJointNames));
+
+	aJointFlags = tAttr.create(GuideNodeAttr::JointFlags, GuideNodeAttr::JointFlags, MFnData::kString, MObject::kNullObj, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aJointFlags));
 
 	aJointHasChild = nAttr.create(GuideNodeAttr::JointHasChild, GuideNodeAttr::JointHasChild, MFnNumericData::kBoolean, false, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);

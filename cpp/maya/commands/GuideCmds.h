@@ -58,6 +58,27 @@ private:
 	MDGModifier fDgMod;
 };
 
+// cmds.setRigGuideJointFlags("leg_00_L_GDE", joint=1, skin=False)
+//   -> the guide's jointFlags afterwards, as JSON text
+//   Sets one joint's skin and export where they differ from what its role gives (the joint is the index in the guide), so a
+//   limb can skin its ankle and not its knee. With neither flag the joint goes back to its role's default. A guide on the Right
+//   that follows a mirrored guide has the Left guide's flags: set them there. Undoable.
+class SetRigGuideJointFlagsCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MDGModifier fDgMod;
+};
+
 // cmds.setRigGuideDisplaySize(displaySize=7.0)
 //   -> the display size the guides have afterwards (with no flag, the size they have now)
 //   Resizes every guide's pin spheres and axes and its drawn joint frames, so a rig built in centimetres can read at its scale.

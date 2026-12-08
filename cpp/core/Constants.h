@@ -261,6 +261,8 @@ namespace GuideFileKey
 	inline constexpr const char* EndOrient{ "endOrient" };
 	inline constexpr const char* FootJoints{ "footJoints" };
 	inline constexpr const char* JointNames{ "jointNames" };
+	inline constexpr const char* JointFlags{ "jointFlags" };
+	inline constexpr const char* Joint{ "joint" };   // in a jointFlags entry: the joint's index
 	inline constexpr const char* Pins{ "pins" };
 }
 
@@ -286,6 +288,7 @@ namespace GuideNodeAttr
 	inline constexpr const char* EndOrient{ GuideFileKey::EndOrient };
 	inline constexpr const char* FootJoints{ GuideFileKey::FootJoints };
 	inline constexpr const char* JointNames{ GuideFileKey::JointNames };      // a JSON array of names
+	inline constexpr const char* JointFlags{ GuideFileKey::JointFlags };      // a JSON array of per-joint export and skin exceptions
 	inline constexpr const char* ParentIsEnd{ "parentIsEnd" };    // the guide hangs from its parent's last joint, whatever the count
 	inline constexpr const char* JointHasChild{ "jointHasChild" };  // per joint: another guide hangs under it
 	inline constexpr const char* ShowPlane{ "showPlane" };        // draw the limb or planar chain's plane

@@ -130,6 +130,113 @@ std::vector<double> guideSegmentLengthsFromText(const std::string& text)
 	return lengths;
 }
 
+namespace
+{
+	// The jointFlags list of a file or of the node's text. Every problem goes into the report.
+	bool parseJointFlags(const nlohmann::json& list, const std::string& where, std::vector<GuideJointFlags>& outFlags, ValidationReport& report)
+	{
+		if (!list.is_array())
+		{
+			report.addError(where, "must be a list");
+			return false;
+		}
+		const std::size_t errorCount = report.errors.size();
+		for (std::size_t i = 0; i < list.size(); ++i)
+		{
+			const nlohmann::json& entry = list[i];
+			const std::string at = where + "[" + std::to_string(i) + "]";
+			const auto jointIt = entry.is_object() ? entry.find(GuideFileKey::Joint) : entry.end();
+			if (!entry.is_object() || jointIt == entry.end() || !jointIt->is_number_integer() || jointIt->get<int>() < 0)
+			{
+				report.addError(at, std::string("must be an object with a \"") + GuideFileKey::Joint + "\" that is a whole number, 0 or more");
+				continue;
+			}
+			GuideJointFlags flags;
+			flags.joint = jointIt->get<int>();
+			for (const auto& item : entry.items())
+			{
+				const bool isExport = item.key() == GuideFileKey::Export;
+				if (item.key() == GuideFileKey::Joint)
+				{
+					continue;
+				}
+				if (!isExport && item.key() != GuideFileKey::Skin)
+				{
+					report.addError(at, "has the unknown key \"" + item.key() + "\"");
+				}
+				else if (!item.value().is_boolean())
+				{
+					report.addError(at + "." + item.key(), "must be true or false");
+				}
+				else
+				{
+					(isExport ? flags.isExported : flags.isSkinned) = item.value().get<bool>();
+				}
+			}
+			outFlags.push_back(flags);
+		}
+		return report.errors.size() == errorCount;
+	}
+}
+
+std::string guideJointFlagsText(const std::vector<GuideJointFlags>& flags)
+{
+	nlohmann::json list = nlohmann::json::array();
+	for (const GuideJointFlags& entry : flags)
+	{
+		nlohmann::json item{ { GuideFileKey::Joint, entry.joint } };
+		if (entry.isExported)
+		{
+			item[GuideFileKey::Export] = *entry.isExported;
+		}
+		if (entry.isSkinned)
+		{
+			item[GuideFileKey::Skin] = *entry.isSkinned;
+		}
+		list.push_back(item);
+	}
+	return list.dump();
+}
+
+std::vector<GuideJointFlags> guideJointFlagsFromText(const std::string& text)
+{
+	std::vector<GuideJointFlags> flags;
+	ValidationReport report;
+	if (!parseJointFlags(nlohmann::json::parse(text, nullptr, false), "jointFlags", flags, report))
+	{
+		return {};
+	}
+	return flags;
+}
+
+bool guideJointIsExported(const Guide& guide, int joint)
+{
+	for (const GuideJointFlags& flags : guide.jointFlags)
+	{
+		if (flags.joint == joint && flags.isExported)
+		{
+			return *flags.isExported;
+		}
+	}
+	return guide.isExported && (guide.kind != GuideKind::Aim || joint == 0);
+}
+
+bool guideJointIsSkinned(const Guide& guide, int joint)
+{
+	for (const GuideJointFlags& flags : guide.jointFlags)
+	{
+		if (flags.joint == joint && flags.isSkinned)
+		{
+			return *flags.isSkinned;
+		}
+	}
+	if (guide.kind == GuideKind::Limb && (joint == 2 || (guide.hasFootJoints && joint == 3)))
+	{
+		return true;
+	}
+	return guide.isSkinned && (guide.kind != GuideKind::Aim || joint == 0);
+}
+
 std::string chainPinName(int index)
 {
 	return "pin" + std::to_string(index);
@@ -367,6 +474,19 @@ void validateGuides(const GuideSet& set, ValidationReport& report, bool hasExter
 			}
 		}
 
+		std::set<int> flaggedJoints;
+		for (const GuideJointFlags& flags : guide.jointFlags)
+		{
+			if (flags.joint < 0 || flags.joint >= guideJointCount(guide))
+			{
+				report.addError(where, "jointFlags names joint " + std::to_string(flags.joint) + ", but the guide makes " + std::to_string(guideJointCount(guide)) + " joints");
+			}
+			else if (!flaggedJoints.insert(flags.joint).second)
+			{
+				report.addError(where, "jointFlags names joint " + std::to_string(flags.joint) + " twice");
+			}
+		}
+
 		const std::vector<std::string> expectedPins = guidePinNames(guide);
 		std::vector<std::string> pinNames;
 		for (const GuidePin& pin : guide.pins)
@@ -516,6 +636,10 @@ std::string serializeGuides(const GuideSet& set)
 		{
 			out += keyText(GuideFileKey::JointNames) + nlohmann::json(guide.jointNames).dump() + ", ";
 		}
+		if (!guide.jointFlags.empty())
+		{
+			out += keyText(GuideFileKey::JointFlags) + guideJointFlagsText(guide.jointFlags) + ", ";
+		}
 		out += keyText(GuideFileKey::Pins) + "{";
 		for (std::size_t p = 0; p < guide.pins.size(); ++p)
 		{
@@ -613,7 +737,7 @@ namespace
 		{
 		case GuideKind::Point:
 			RigTemplateValidation::checkKeys(entry, { GuideFileKey::Name, GuideFileKey::Kind, GuideFileKey::Side, GuideFileKey::Parent, GuideFileKey::Pins },
-				{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin }, where, report);
+				{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin, GuideFileKey::JointFlags }, where, report);
 			break;
 		case GuideKind::Marker:
 			guide.isExported = false;
@@ -631,14 +755,14 @@ namespace
 					{ GuideFileKey::Name, GuideFileKey::Kind, GuideFileKey::Side, GuideFileKey::Parent, GuideFileKey::Pins, GuideFileKey::Placement,
 						GuideFileKey::JointCount, GuideFileKey::Planar, GuideFileKey::ShapeCount, GuideFileKey::Stretch, GuideFileKey::Spacing,
 						GuideFileKey::SegmentLengths },
-					{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin, GuideFileKey::StartIndex }, where, report);
+					{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin, GuideFileKey::StartIndex, GuideFileKey::JointFlags }, where, report);
 			}
 			else
 			{
 				RigTemplateValidation::checkKeys(entry,
 					{ GuideFileKey::Name, GuideFileKey::Kind, GuideFileKey::Side, GuideFileKey::Parent, GuideFileKey::Pins, GuideFileKey::Placement,
 						GuideFileKey::JointCount, GuideFileKey::Planar },
-					{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin, GuideFileKey::StartIndex }, where, report);
+					{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin, GuideFileKey::StartIndex, GuideFileKey::JointFlags }, where, report);
 			}
 			break;
 		}
@@ -646,12 +770,12 @@ namespace
 			RigTemplateValidation::checkKeys(entry,
 				{ GuideFileKey::Name, GuideFileKey::Kind, GuideFileKey::Side, GuideFileKey::Parent, GuideFileKey::Pins, GuideFileKey::FootJoints,
 					GuideFileKey::EndOrient, GuideFileKey::JointNames },
-				{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin }, where, report);
+				{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin, GuideFileKey::JointFlags }, where, report);
 			break;
 		case GuideKind::Aim:
 			RigTemplateValidation::checkKeys(entry,
 				{ GuideFileKey::Name, GuideFileKey::Kind, GuideFileKey::Side, GuideFileKey::Parent, GuideFileKey::Pins, GuideFileKey::JointNames },
-				{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin }, where, report);
+				{ GuideFileKey::Mirror, GuideFileKey::Export, GuideFileKey::Skin, GuideFileKey::JointFlags }, where, report);
 			break;
 		}
 		if (report.errors.size() != errorCount)
@@ -685,6 +809,11 @@ namespace
 		readBool(entry, GuideFileKey::Mirror, where, guide.isMirrored, report);
 		readBool(entry, GuideFileKey::Export, where, guide.isExported, report);
 		readBool(entry, GuideFileKey::Skin, where, guide.isSkinned, report);
+		const auto flagsIt = entry.find(GuideFileKey::JointFlags);
+		if (flagsIt != entry.end())
+		{
+			parseJointFlags(*flagsIt, path(GuideFileKey::JointFlags), guide.jointFlags, report);
+		}
 
 		if (guide.kind == GuideKind::Chain)
 		{
