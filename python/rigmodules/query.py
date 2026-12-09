@@ -106,7 +106,7 @@ class IkFkLimb:
     blend now (0 is FK, 1 is IK, between is a blend). Pass `module` to `cmds.setRigIkFkBlend`."""
 
     module: str                  # the twoBoneIkModule node
-    controls: tuple[str, ...]    # the module's six controls. An anchored Ribbon on the limb is a module of its own (D80)
+    controls: tuple[str, ...]    # the module's seven controls. An anchored Ribbon on the limb is a module of its own (D80)
     settings: str                # the settings control: its channels are ikFkBlend, stretch and soft
     blend: float                 # the settings control's ikFkBlend
 

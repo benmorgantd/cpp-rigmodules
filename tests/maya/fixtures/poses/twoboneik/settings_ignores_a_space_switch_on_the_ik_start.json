@@ -1,5 +1,5 @@
 {
-  "description": "As settings_follows_the_chest, then the start control switched to Hips: the start leaves the chest for the hips at rest (the root back at the origin), and the settings control, which follows the start's parent and not its constraint, stays with the chest at (0, 8, 3).",
+  "description": "As settings_follows_the_chest, then the IK start control switched to Hips: the IK root leaves the chest for the hips at rest (the root back at the origin), and the settings control, which follows the start's parent and not a constraint on the IK start, stays with the chest at (0, 8, 3).",
   "skeleton": "twoboneik_basic",
   "template": "twoboneik_basic",
   "edits": [
@@ -7,9 +7,9 @@
       "set": "/constraints",
       "value": [
         {
-          "name": "armStartSpace_00_L_CON",
+          "name": "armIkStartSpace_00_L_CON",
           "type": "Parent",
-          "target": "arm_01_L_MOD.start",
+          "target": "arm_01_L_MOD.ikStart",
           "drivers": [
             {
               "driver": "layout_00_M_MOD.end",
@@ -26,8 +26,8 @@
   ],
   "set": {
     "layout_02_M_CTRL.translateZ": 3,
-    "upperArm_00_L_CTRL.space_Chest": 0,
-    "upperArm_00_L_CTRL.space_Hips": 1
+    "armIkStart_00_L_CTRL.space_Chest": 0,
+    "armIkStart_00_L_CTRL.space_Hips": 1
   },
   "tolerance": 0.0001,
   "expect": {

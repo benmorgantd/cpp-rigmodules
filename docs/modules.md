@@ -191,7 +191,7 @@ A two-bone limb, an arm or a leg: an FK chain and an IK solve on the same three 
 | `moduleArgs` key | Required | Value |
 |---|---|---|
 | `joints` | yes | Exactly three selectors: root, mid, end |
-| `controlName` | no | The base of the IK, pole and settings control names (below). Default: the first joint's usage without a trailing `_NN` (`upperArm` stays `upperArm`, so an arm wants `"controlName": "arm"`) |
+| `controlName` | no | The base of the IK, pole, settings and IK start control names (below). Default: the first joint's usage without a trailing `_NN` (`upperArm` stays `upperArm`, so an arm wants `"controlName": "arm"`) |
 | `poleOffset` | no | `[x, y, z]` in world space: the pole control's offset from the mid joint. Default: see below |
 | `settingsOffset` | no | `[x, y, z]` in world space: the settings control's offset from the end joint. Default: see below |
 | `ikFkBlend` | no | 0 to 1: the limb's blend when built, and the rest value of its `ikFkBlend` channel. Default 1 (IK). An arm usually wants 0 (FK). Out of range fails the build |
@@ -210,9 +210,9 @@ There are **no marker joints** (D57). The three limb joints belong to this modul
 | | |
 |---|---|
 | Node type | `twoBoneIkModule` |
-| Controls | Six. The FK start, lower and end controls are named from their joints and take their markup. The IK handle, pole and settings controls have no joint: their usages are `<base>IK`, `<base>Pole` and `<base>Settings` (`armIK`, `armPole`, `armSettings`), with the side of the first joint, and their nodes are named from the usage (`armPole_00_L_CTRL`). The names are public: poses and animation depend on them. Control shapes come from the module's `shapeType`. |
-| Child plugs | `start` (the FK start control's parent), `ik`, `pole`. A fourth, `settings`, defaults to `start`'s parent: see below. The optional `ikTarget` has no control: see below. |
-| Sockets | `index_0`, `index_1`, `index_2` for the three blended joints, with `start` the same socket as `index_0` and `end` the same as `index_2`. Also `ik`, `pole` and `settings` (the three derived controls). |
+| Controls | Seven. The FK start, lower and end controls are named from their joints and take their markup. The IK handle, pole, settings and IK start controls have no joint: their usages are `<base>IK`, `<base>Pole`, `<base>Settings` and `<base>IkStart` (`armIK`, `armPole`, `armSettings`, `armIkStart`), with the side of the first joint, and their nodes are named from the usage (`armPole_00_L_CTRL`). The names are public: poses and animation depend on them. Control shapes come from the module's `shapeType`. |
+| Child plugs | `start` (the FK start control's parent), `ik`, `pole`. Two more, `settings` and `ikStart`, default to `start`'s parent: see below. The optional `ikTarget` has no control: see below. |
+| Sockets | `index_0`, `index_1`, `index_2` for the three blended joints, with `start` the same socket as `index_0` and `end` the same as `index_2`. Also `ik`, `pole`, `settings` and `ikStart` (the four derived controls). |
 
 **Channels.** Names are public: saved poses and animation depend on them ([controls.md](controls.md#channels)).
 
@@ -222,10 +222,11 @@ There are **no marker joints** (D57). The three limb joints belong to this modul
 | IK handle | translate, rotate, `roll` | scale |
 | Pole | translate, `pin`, `space` | rotate, scale |
 | Settings | `ikFkBlend`, `stretch`, `soft` | translate, rotate, scale |
+| IK start | translate | rotate, scale |
 
-- **`ikFkBlend`** (0 to 1): 0 is FK and 1 is IK. The channel's default and rest come from the template's `ikFkBlend` key, which is 1 when absent, so **a limb is in IK when built unless the template says otherwise**. Between, each joint's translation and scale lerp and its rotation slerps. At exactly 0 and 1 the result is exactly FK or IK. The FK lower and end controls show below 1, and the IK handle and pole show above 0. The start control and the settings control are always visible.
+- **`ikFkBlend`** (0 to 1): 0 is FK and 1 is IK. The channel's default and rest come from the template's `ikFkBlend` key, which is 1 when absent, so **a limb is in IK when built unless the template says otherwise**. Between, each joint's translation and scale lerp and its rotation slerps. At exactly 0 and 1 the result is exactly FK or IK. The FK controls (start, lower and end) show below 1, and the IK handle, pole and IK start show above 0. The settings control is always visible.
 - **Switch with [`setRigIkFkBlend`](commands.md#setrigikfkblend).** The two chains hold their own control values, so the command first writes the controls of both sides to match the current pose, then sets `ikFkBlend`. Switching with `setAttr` pops: it shows whatever the other side's controls say, the same way setting a `space` directly doesn't match.
-- **The FK start control** moves the whole chain. Its rotation turns the FK upper joint and **does nothing to the IK chain**: the IK root takes the start control's translation only, and the IK plane comes from the pole.
+- **The FK start control** moves and turns the FK chain, and is hidden at full IK. **The IK start control** moves the IK root: its translation is all that is used, and its rotation channels are locked. It sits at the root, turned the way the IK upper arm is, so it reads as the arm; its translate axes are those turned axes. The turn comes from the arm solved with the root where its parent leaves it, so it does not depend on the control's own translation. The IK plane comes from the pole. A constraint on `ikStart` is a space for the IK root, where one on `start` is a space for the FK chain.
 - **`stretch`** (0 to 1, default 0): 0 stops the end at full reach, on the line to the handle, like any native IK. 1 stretches both bones so the end reaches the handle.
 - **`soft`** (0 to 1, default 0): eases the reach as the handle nears full length, so the elbow doesn't snap straight. It is a fraction of the limb's reach: 0 is a hard stop, and 0.1 starts easing in the last tenth of the reach. With `stretch` off, the end stops a little short of a far handle, which is the point of soft IK.
 - **`pin`** (0 to 1, default 0, on the pole): 1 puts the elbow on the pole control and the wrist on the handle, so the bones lengthen or shorten to fit. Pin wins over stretch and soft, and it fades `roll` out.
@@ -257,8 +258,8 @@ There are **no marker joints** (D57). The three limb joints belong to this modul
 
 **Parenting:**
 
-- `parentStructure` and `matrixParentStructure` take `start`, `ik`, `pole` and `settings`. With no `settings` entry the settings control takes `start`'s entries (the DAG parent and the matrix parent each separately).
-- A constraint may target `start` and `ik`. A constraint on `pole` or `settings` is an error.
+- `parentStructure` and `matrixParentStructure` take `start`, `ik`, `pole`, `settings` and `ikStart`. With no `settings` or `ikStart` entry the control takes `start`'s entries (the DAG parent and the matrix parent each separately).
+- A constraint may target `start`, `ikStart` and `ik`. A constraint on `pole` or `settings` is an error.
 - Attach a hand's fingers to `arm_00_L_MOD.end` (or `index_2`): the sockets carry the blended joint, so the fingers follow the hand in IK and in FK, and their controls stay visible. A module cannot attach to its own sockets, so this module's own `pole` can't be parented to its `ik` socket: the pole's `Ik` space does that inside the module.
 - Mirroring needs nothing extra: every selector's side is swapped, `roll` is negated by the pose mirror and everything else copies.
 

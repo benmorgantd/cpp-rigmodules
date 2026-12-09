@@ -11,8 +11,8 @@
       },
       "arm_01_L_MOD": {
         "type": "twoBoneIkModule",
-        "sockets": [["index_0", "start"], ["index_1"], ["index_2", "end"], ["ik"], ["pole"], ["settings"]],
-        "childPlugs": ["start", "ik", "pole", "settings"]
+        "sockets": [["index_0", "start"], ["index_1"], ["index_2", "end"], ["ik"], ["pole"], ["settings"], ["ikStart"]],
+        "childPlugs": ["start", "ik", "pole", "settings", "ikStart"]
       },
       "layout_00_M_MOD": {
         "type": "layoutModule",
@@ -24,6 +24,10 @@
       "armIK_00_L_CTRL": {
         "keyable": ["translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "roll"],
         "markup": ["Left", "armIK"]
+      },
+      "armIkStart_00_L_CTRL": {
+        "keyable": ["translateX", "translateY", "translateZ"],
+        "markup": ["Left", "armIkStart"]
       },
       "armPole_00_L_CTRL": {
         "keyable": ["translateX", "translateY", "translateZ", "pin", "space"],
@@ -103,7 +107,7 @@
         "markup": ["Left", "lowerArm"]
       },
       "upperArm_00_L_CTRL": {
-        "keyable": ["visibility", "translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
+        "keyable": ["translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ"],
         "markup": ["Left", "upperArm"]
       }
     },

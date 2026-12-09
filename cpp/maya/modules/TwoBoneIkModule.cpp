@@ -89,7 +89,7 @@ namespace
 	using TwoBoneIkSolve::orthonormalFrame;
 }
 
-// The two-bone half of the node: its attributes and affects, its plug reads, the ikTarget, its six slots' controls, joints, sockets and
+// The two-bone half of the node: its attributes and affects, its plug reads, the ikTarget, its seven slots' controls, joints, sockets and
 // child plugs, its channels and the match outputs. It was a template shared with the Limb (D62) until the Limb was removed (D80 phase
 // 3); these are its functions, unchanged, file-local to the one node that uses them.
 //
@@ -272,7 +272,7 @@ namespace Part
 	// The one branch of compute() that allocates (the inverse's vectors and warnings), against D36's rule. It runs only when a tool pulls a
 	// match output: playback never does, and bench (D52 phase 8) checks that. The inverse is the restore's, run on the joints this evaluation
 	// solved, so what a match command writes is what a restore of the same pose would. `inverse` is the two-bone inverse (TwoBoneIkNode::inverse):
-	// only the six slots are matched.
+	// only the seven slots are matched.
 	// With the target connected (D74) the joints reach it, as compute() does, and the inverse places the handle so the foot's motion F (the
 	// target's motion over the handle's) lands on them, so a match with a raised foot puts no pop in the ankle.
 	MStatus computeMatch(const MPlug& plug, MDataBlock& data, ModuleInverseFn inverse)
@@ -306,6 +306,7 @@ namespace Part
 		// The inverse reads the start, IK handle, pole (in Parent space) and settings deltas, and no other.
 		input.parentDelta.assign(TwoBoneIkSlot::Count, MMatrix::identity);
 		input.parentDelta[TwoBoneIkSlot::Upper] = eval.mUpperDelta;
+		input.parentDelta[TwoBoneIkSlot::IkStart] = eval.mIkStartDelta;
 		input.parentDelta[TwoBoneIkSlot::Ik] = eval.mIkDelta;
 		input.parentDelta[TwoBoneIkSlot::Pole] = eval.mPoleParentDelta;
 		input.parentDelta[TwoBoneIkSlot::Settings] = eval.mSettingsDelta;
@@ -327,7 +328,8 @@ namespace Part
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		MArrayDataHandle hIkMatch = data.outputArrayValue(TwoBoneIkNode::aIkMatchLocal, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
-		for (unsigned int slot = 0; slot < TwoBoneIkSlot::Settings && slot < result.controlLocal.size(); ++slot)
+		// Slots 0 to 2 are the FK side, and the handle, the pole and the IK root the IK side. The settings control has no local to match.
+		for (unsigned int slot = 0; slot < TwoBoneIkSlot::Count && slot < result.controlLocal.size(); ++slot)
 		{
 			if (!result.controlLocal[slot].has_value())
 			{
@@ -364,6 +366,7 @@ namespace Part
 		status = SlotOverrideSolve::read(data, TwoBoneIkNode::aSlotOverride, eval.slotDrivers);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		eval.mUpperDelta = TwoBoneIkNode::readChildPlugParentDelta(hChildPlugs, TwoBoneIkSlot::Upper);
+		eval.mIkStartDelta = TwoBoneIkNode::readChildPlugParentDelta(hChildPlugs, TwoBoneIkSlot::IkStart);
 		eval.mIkDelta = TwoBoneIkNode::readChildPlugParentDelta(hChildPlugs, TwoBoneIkSlot::Ik);
 		eval.mSettingsDelta = TwoBoneIkNode::readChildPlugParentDelta(hChildPlugs, TwoBoneIkSlot::Settings);
 		eval.poleFollowsIk = data.inputValue(TwoBoneIkNode::aPoleSpace).asShort() == 1;
@@ -474,7 +477,7 @@ namespace Part
 	}
 
 	// Per slot: bake and wire the joint, create and wire the control, name the sockets and child plug. Then the rest data the solve
-	// reads. oControls gets the six controls, which the caller needs for the channels.
+	// reads. oControls gets the seven controls, which the caller needs for the channels.
 	MStatus createSlots(
 		const MObject& oModule,
 		const Side& side,
@@ -531,6 +534,10 @@ namespace Part
 			{
 				RigModuleChildPlugInfo plugInfo{ oControls[slot], slot };
 				if (slot == TwoBoneIkSlot::Settings)
+				{
+					plugInfo.defaultsToPlug = PlugAndSocketNames::Start;
+				}
+				if (slot == TwoBoneIkSlot::IkStart)
 				{
 					plugInfo.defaultsToPlug = PlugAndSocketNames::Start;
 				}
@@ -611,11 +618,11 @@ namespace Part
 			CHECK_MSTATUS_AND_RETURN_IT(status);
 		}
 
-		// FK lower and end are visible below blend 1, the IK handle and pole above blend 0. Start and settings are always visible.
+		// The FK controls are visible below blend 1, the IK handle, pole and root above blend 0. Settings is always visible.
 		const std::pair<unsigned int, const MObject&> visibility[] =
 		{
-			{ TwoBoneIkSlot::Lower, TwoBoneIkNode::aFkVisible }, { TwoBoneIkSlot::End, TwoBoneIkNode::aFkVisible },
-			{ TwoBoneIkSlot::Ik, TwoBoneIkNode::aIkVisible }, { TwoBoneIkSlot::Pole, TwoBoneIkNode::aIkVisible }
+			{ TwoBoneIkSlot::Upper, TwoBoneIkNode::aFkVisible }, { TwoBoneIkSlot::Lower, TwoBoneIkNode::aFkVisible }, { TwoBoneIkSlot::End, TwoBoneIkNode::aFkVisible },
+			{ TwoBoneIkSlot::Ik, TwoBoneIkNode::aIkVisible }, { TwoBoneIkSlot::Pole, TwoBoneIkNode::aIkVisible }, { TwoBoneIkSlot::IkStart, TwoBoneIkNode::aIkVisible }
 		};
 		for (const auto& [slot, oVisibleAttr] : visibility)
 		{
@@ -631,6 +638,9 @@ namespace Part
 		status = DagUtils::queueLockAndHideTransform(oControls[TwoBoneIkSlot::Ik], dagMod, ikKeep);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		status = DagUtils::queueLockAndHideTransform(oControls[TwoBoneIkSlot::Pole], dagMod, poleKeep);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		// The IK root moves the limb's root and does nothing by turning, so only its translation is left.
+		status = DagUtils::queueLockAndHideTransform(oControls[TwoBoneIkSlot::IkStart], dagMod, poleKeep);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		return DagUtils::queueLockAndHideTransform(oControls[TwoBoneIkSlot::Settings], dagMod);
 	}
@@ -794,6 +804,7 @@ ModuleInverseResult TwoBoneIkNode::inverse(const ModuleInverseContext& context, 
 		eval.mLocal[slot] = input.fallbackLocal[slot];
 	}
 	eval.mUpperDelta = input.parentDelta[TwoBoneIkSlot::Upper];
+	eval.mIkStartDelta = input.parentDelta[TwoBoneIkSlot::IkStart];
 	eval.mIkDelta = input.parentDelta[TwoBoneIkSlot::Ik];
 	eval.mPoleParentDelta = input.parentDelta[TwoBoneIkSlot::Pole];
 	eval.mSettingsDelta = input.parentDelta[TwoBoneIkSlot::Settings];
@@ -901,6 +912,25 @@ ModuleInverseResult TwoBoneIkNode::inverse(const ModuleInverseContext& context, 
 	const MPoint pPoleLocal = MPoint(ik.pole) * (restWorlds[TwoBoneIkSlot::Pole] * mPoleDelta).inverse();
 	eval.mLocal[TwoBoneIkSlot::Pole] = makeFrame(MVector(1.0, 0.0, 0.0), MVector(0.0, 1.0, 0.0), MVector(0.0, 0.0, 1.0), MVector(pPoleLocal.x, pPoleLocal.y, pPoleLocal.z));
 	result.controlLocal[TwoBoneIkSlot::Pole] = eval.mLocal[TwoBoneIkSlot::Pole];
+
+	// The IK root control: its local puts the IK root at the root joint. The control is turned like the IK upper arm, which the solve gives
+	// from the matched handle and pole and not from this local, so it is read from the forward evaluation with the IK on (blend 1), the
+	// way the control will be when the blend moves to IK. Its rotation channels are locked, so only a translation is set.
+	{
+		TwoBoneIkEval ikEval = eval;
+		ikEval.blend = 1.0;
+		ikEval.mLocal[TwoBoneIkSlot::IkStart] = MMatrix::identity;
+		if (input.ikTargetMotion.has_value())
+		{
+			ikEval.hasTarget = true;
+			ikEval.mTargetDelta = mIkRest.inverse() * mScaledReach;
+		}
+		TwoBoneIkSolveResult ikForward;
+		TwoBoneIkSolve::evaluate(ikEval, ikForward);
+		const MPoint pRootLocal = MPoint(vRoot) * ikForward.mControlOPM[TwoBoneIkSlot::IkStart].inverse();
+		eval.mLocal[TwoBoneIkSlot::IkStart] = makeFrame(MVector(1.0, 0.0, 0.0), MVector(0.0, 1.0, 0.0), MVector(0.0, 0.0, 1.0), MVector(pRootLocal.x, pRootLocal.y, pRootLocal.z));
+		result.controlLocal[TwoBoneIkSlot::IkStart] = eval.mLocal[TwoBoneIkSlot::IkStart];
+	}
 
 	// The settings control has no joint, so it keeps its fallback. The sockets are what the forward solve gives these controls.
 	fillSockets();

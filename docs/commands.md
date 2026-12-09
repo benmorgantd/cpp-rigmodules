@@ -275,7 +275,7 @@ cmds.setRigIkFkBlend("hero_body:arm_00_L_MOD", blend=1)                   # to I
 |---|---|---|
 | `blend` | float | The `ikFkBlend` to set, from 0 (FK) to 1 (IK). Default 1. |
 
-Object: one of the limb's six controls, or its module node. A joint is not accepted.
+Object: one of the limb's seven controls, or its module node. A joint is not accepted.
 
 - **What it writes.** The FK start, lower and end controls from the limb's three joints, and the IK handle and pole from the same joints, each in the control's own rotate order and as the euler nearest its current rotation. Both sides are written every time, so the side you switch away from is also current. The values are the ones [`poseRigFromJointPose`](#poserigfromjointpose) writes for the same pose (the module's [inverse](modules.md#restoring-a-limb-from-joints)), and the limb's `stretch`, `soft`, `pin`, `roll` and pole `space` are the scene's current ones.
 - **No pop at blend 0 and 1.** The joints are where they were after the switch, in either direction, with a space switch on the IK handle, the pole in `Ik` space, and stretch, soft, pin and roll set.

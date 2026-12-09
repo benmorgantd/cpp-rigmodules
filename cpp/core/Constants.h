@@ -690,6 +690,7 @@ namespace PlugAndSocketNames
 	// An fkStyle Ribbon's optional child plug: a world matrix whose twist about the end joins the end's twist (the head's, on a neck).
 	inline constexpr const char* EndFollow{ "endFollow" };
 	// An fkStyle Ribbon's optional child plug: a world matrix the first ik control follows in place of the start's (a pelvis, on a spine).
+	// Also TwoBoneIk's child plug and socket of the IK root control, which takes start's parent unless the template names its own.
 	inline constexpr const char* IkStart{ "ikStart" };
 	// ReverseFoot: the child plug that takes the ankle as it is (the TwoBoneIk's end socket), and the socket that carries the IK ankle
 	// target into the TwoBoneIk's ikTarget. Both are named "ankle", and plugs and sockets are separate lists.

@@ -77,7 +77,8 @@ namespace TwoBoneIkSlot
 	inline constexpr unsigned int Ik{ 3 };         // IK handle, at the end joint, no joint of its own
 	inline constexpr unsigned int Pole{ 4 };       // pole, no joint
 	inline constexpr unsigned int Settings{ 5 };   // settings (ikFkBlend, stretch, soft), no joint
-	inline constexpr unsigned int Count{ 6 };
+	inline constexpr unsigned int IkStart{ 6 };    // the IK root: translation only, turned like the IK upper arm, no joint
+	inline constexpr unsigned int Count{ 7 };
 	inline constexpr unsigned int LimbCount{ 3 };  // the slots that are limb joints
 	// The ikTarget child plug is not a slot: it has no control, joint or socket and no element of childPlugs, so its RigModuleChildPlugInfo
 	// carries this in place of an index (the build callback tells it apart by it).
@@ -99,14 +100,15 @@ namespace TwoBoneIkInverseChannel
 
 struct TwoBoneIkSlotInput
 {
-	MObject oJoint;                // Null for the IK, pole and settings slots: they have no joint
+	MObject oJoint;                // Null for the IK, pole, settings and IK start slots: they have no joint
 	MMatrix mRestWorld;
 	ControlMarkup controlMarkup;   // The joint's (side, usage), or the derived control's
 	std::string baseName;          // What names a joint-less control's node (its usage). Empty for a slot with a joint
 };
 
 // Field names are the JSON keys: "joints": [[side, usage] x 3] (root, mid, end). The IK handle, pole and settings controls are
-// derived from them. "controlName" (optional): the base of their usages, <base>IK, <base>Pole and <base>Settings.
+// derived from them, and so is the IK start control. "controlName" (optional): the base of their usages, <base>IK, <base>Pole, <base>Settings
+// and <base>IkStart.
 // "poleOffset" and "settingsOffset" (optional, [x, y, z] in world space, left out or empty for the default): the pole's offset from
 // the mid joint and the settings control's from the end joint. The other side of a mirrored module gets X negated.
 // "poleParentDefault" (optional, PoleParentDefault: "parent", the default, or "ik"): the space the pole is built in, and its rest.
@@ -147,6 +149,7 @@ struct TwoBoneIkEval
 	MMatrix mLocal[TwoBoneIkSlot::Count];
 	MMatrix mRest[TwoBoneIkSlot::Count];
 	MMatrix mUpperDelta;         // the child plugs' parent motion
+	MMatrix mIkStartDelta;       // the ikStart plug's: the IK root's parent
 	MMatrix mIkDelta;
 	MMatrix mPoleParentDelta;    // used when the pole's space is Parent
 	MMatrix mSettingsDelta;
@@ -219,8 +222,8 @@ namespace TwoBoneIkSolve
 	const char* childPlugNameAt(unsigned int slot);
 	// Every name of the socket on a slot. index_0 to index_2 (and start and end, which are the same sockets) carry the blended joint worlds.
 	std::vector<std::string> socketNamesAt(unsigned int slot);
-	// The child plugs and sockets of the limb's six slots: the pole and settings plugs take no constraint, and the settings plug
-	// follows start's parent (design/two-bone-ik.md). Then the optional ikTarget plug, whose blindSockets are the handle's, the pole's and the
+	// The child plugs and sockets of the limb's seven slots: the pole and settings plugs take no constraint, and the settings and ikStart plugs
+	// default to start's parent (design/two-bone-ik.md). Then the optional ikTarget plug, whose blindSockets are the handle's, the pole's and the
 	// settings control's.
 	ModuleInterface makeInterface();
 

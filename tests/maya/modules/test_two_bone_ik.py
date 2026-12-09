@@ -21,7 +21,8 @@ HANDLE = "armIK_00_L_CTRL"
 POLE = "armPole_00_L_CTRL"
 SETTINGS = "armSettings_00_L_CTRL"
 LIMB_JOINTS = ["upperArm_00_M_JNT", "lowerArm_00_M_JNT", "hand_00_M_JNT"]
-ALL_CONTROLS = ARM + [HANDLE, POLE, SETTINGS]
+IK_START = "armIkStart_00_L_CTRL"
+ALL_CONTROLS = ARM + [HANDLE, POLE, SETTINGS, IK_START]
 
 
 class TwoBoneIkContract(ModuleContract, RigTestCase):
@@ -34,10 +35,10 @@ class TwoBoneIkContract(ModuleContract, RigTestCase):
 
     def joints_cannot_give(self, control, channel):
         """The contract poses every channel and the blend stays at 1 (IK), so the FK controls the blend hides can't come
-        back from joints: the lower and end controls entirely, and the start control's rotation and scale (the IK root
-        takes its translation only; design/two-bone-ik.md). The joints still match, which the round trip checks."""
+        back from joints: the start, lower and end controls entirely (the IK root is the IK start control, which does come
+        back). The joints still match, which the round trip checks."""
         name = control.split(":")[-1].split("_")[0]   # upperArm_00_L_CTRL, or upperArm_00_L_CTRL in the mirror skeleton
-        return name in ("lowerArm", "hand") or (name == "upperArm" and not channel.startswith("translate"))
+        return name in ("upperArm", "lowerArm", "hand")
 
     def controls_lost_with_joint(self, root, markup):
         """The IK handle and pole are solved from all three limb joints, so a source that lacks the hand gives
@@ -144,11 +145,11 @@ class TwoBoneIkBehaviour(RigTestCase):
 
     def test_visibility_follows_the_blend(self):
         self.build_standard("twoboneik_basic", "twoboneik_basic")
-        # (blend, visible controls). FK lower and end show below 1, the IK handle and pole above 0.
-        always = [ARM[0], SETTINGS]
+        # (blend, visible controls). The FK controls show below 1, the IK handle, pole and root above 0.
+        always = [SETTINGS]
         cases = [
-            (1.0, always + [HANDLE, POLE]),
-            (0.0, always + [ARM[1], ARM[2]]),
+            (1.0, always + [HANDLE, POLE, IK_START]),
+            (0.0, always + ARM),
             (0.5, ALL_CONTROLS),
         ]
         for blend, visible in cases:
@@ -328,9 +329,11 @@ class TwoBoneIkBehaviour(RigTestCase):
         self.assertEqual((pole["pin"].rest, pole["pin"].mirror), (0.0, "copy"))
         self.assertEqual((pole["space"].type, pole["space"].rest, pole["space"].mirror), ("enum", 0, "copy"))
 
-        # The FK controls are FkChain's: translate, rotate and scale. Visibility is a channel only where the module doesn't drive it.
-        self.assertEqual(len(channels(ARM[0])), 10)
-        for control in ARM[1:]:
+        # The IK root has only its translation.
+        self.assertEqual(sorted(channels(IK_START)), ["translateX", "translateY", "translateZ"])
+
+        # The FK controls are FkChain's: translate, rotate and scale. The module drives each one's visibility, so it is no channel.
+        for control in ARM:
             self.assertEqual(len(channels(control)), 9, control)
 
     def test_keep_list_leaves_only_the_named_channels_keyable_and_unlocked(self):
@@ -338,6 +341,7 @@ class TwoBoneIkBehaviour(RigTestCase):
         free = {
             HANDLE: {"translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ"},
             POLE: {"translateX", "translateY", "translateZ"},
+            IK_START: {"translateX", "translateY", "translateZ"},
             SETTINGS: set(),
         }
         for control, kept in free.items():

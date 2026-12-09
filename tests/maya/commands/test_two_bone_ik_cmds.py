@@ -21,6 +21,7 @@ END = "hand_00_L_CTRL"
 HANDLE = "armIK_00_L_CTRL"
 POLE = "armPole_00_L_CTRL"
 SETTINGS = "armSettings_00_L_CTRL"
+IK_START = "armIkStart_00_L_CTRL"
 MODULE = "arm_01_L_MOD"
 LAYOUT_CONTROL = "layout_02_M_CTRL"
 MATCHED = (UPPER, LOWER, END, HANDLE, POLE)
@@ -406,13 +407,13 @@ class TwoBoneIkPoleSpace(SwitchTestCase):
 
     def test_every_control_of_the_limb_finds_the_same_limb(self):
         module = rig_name(MODULE).lstrip(":")
-        every = tuple(rig_name(name).lstrip(":") for name in (UPPER, LOWER, END, HANDLE, POLE, SETTINGS))
+        every = tuple(rig_name(name).lstrip(":") for name in (UPPER, LOWER, END, HANDLE, POLE, SETTINGS, IK_START))
         for control in every:
             with self.subTest(control=control):
                 limb = rigmodules.query.find_ik_fk_limb(control)
                 self.assertEqual(limb.module, module)
                 self.assertEqual(set(limb.controls), set(every))
-                self.assertEqual(len(limb.controls), 6)
+                self.assertEqual(len(limb.controls), 7)
                 self.assertEqual(limb.settings, rig_name(SETTINGS).lstrip(":"))
                 self.assertEqual(limb.blend, 1.0)
 

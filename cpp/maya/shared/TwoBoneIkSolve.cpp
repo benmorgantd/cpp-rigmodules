@@ -115,7 +115,7 @@ void TwoBoneIkSolve::computeLimbFrames(const TwoBoneIkResult& solve, const MVect
 
 void TwoBoneIkSolve::evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& outResult)
 {
-	// 1. FK chain. Always solved, even at blend 1: the controls' offsets stay current, and the IK root follows the start control.
+	// 1. FK chain. Always solved, even at blend 1: the controls' offsets stay current. The IK root is its own control below.
 	MMatrix mFkWorld[TwoBoneIkSlot::LimbCount];
 	MMatrix mParentDelta = eval.mUpperDelta;
 	// A driver on the lower or end control replaces the motion it gets from the control before it, as in an FkChain. One that follows
@@ -165,6 +165,9 @@ void TwoBoneIkSolve::evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& o
 	outResult.mControlWorld[TwoBoneIkSlot::Pole] = poleStep.mWorld;
 	outResult.mControlWorld[TwoBoneIkSlot::Settings] = settingsStep.mWorld;
 
+	// The IK root control, at rest carried by its parent. Above blend 0 it is turned like the IK upper arm below.
+	ControlSolveStep ikStartStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::IkStart], eval.mRest[TwoBoneIkSlot::IkStart], eval.mIkStartDelta);
+
 	// 3. The limb joints: FK at blend 0 and IK at blend 1 exactly, the solve skipped at 0, a blend between.
 	if (eval.blend <= 0.0)
 	{
@@ -172,13 +175,16 @@ void TwoBoneIkSolve::evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& o
 		{
 			outResult.mJointWorld[slot] = mFkWorld[slot];
 		}
+		outResult.mControlOPM[TwoBoneIkSlot::IkStart] = ikStartStep.mOPM;
+		outResult.mJointWorld[TwoBoneIkSlot::IkStart] = ikStartStep.mWorld;
+		outResult.mControlWorld[TwoBoneIkSlot::IkStart] = ikStartStep.mWorld;
 		return;
 	}
 
-	const MVector vRoot = MathUtils::translationOf(mFkWorld[TwoBoneIkSlot::Upper]);   // the start control's rotation does nothing in IK
 	const MMatrix mReach = eval.hasTarget ? eval.mRest[TwoBoneIkSlot::Ik] * eval.mTargetDelta : ikStep.mWorld;
+	const MVector vRootUnmoved = MathUtils::translationOf(ikStartStep.mOPM);
 	TwoBoneIkInput input;
-	input.root = vRoot;
+	input.root = vRootUnmoved;
 	input.handle = MathUtils::translationOf(mReach);
 	input.pole = MathUtils::translationOf(poleStep.mWorld);
 	// The handle and the root are world positions, so a scaled parent (a Layout) scales the rest bone lengths and the joints' rest
@@ -194,8 +200,33 @@ void TwoBoneIkSolve::evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& o
 	input.restBendNormal = eval.rest.restBendNormal;
 	input.restAxis = MathUtils::translationOf(eval.mRest[TwoBoneIkSlot::Ik]) - MathUtils::translationOf(eval.mRest[TwoBoneIkSlot::Upper]);
 
+	// The IK root control is turned like the upper arm the solve gives with the root where its parent leaves it. The control's own
+	// translation then moves the root: taking the turn from the unmoved root keeps the arm's turn from depending on the translation
+	// that is read in the turned axes, which would be a loop.
 	MMatrix mFrames[TwoBoneIkSlot::LimbCount];
-	computeLimbFrames(computeTwoBoneIk(input), vRoot, mReach, mFrames);
+	TwoBoneIkResult solved = computeTwoBoneIk(input);
+	computeLimbFrames(solved, vRootUnmoved, mReach, mFrames);
+	ikStartStep.mOPM = orthonormalFrame(eval.rest.ikRestOffset[TwoBoneIkSlot::Upper] * mFrames[TwoBoneIkSlot::Upper], vRootUnmoved);
+	for (int r = 0; r < 3; ++r)
+	{
+		for (int c = 0; c < 3; ++c)
+		{
+			ikStartStep.mOPM[r][c] *= scale;
+		}
+	}
+	ikStartStep.mWorld = eval.mLocal[TwoBoneIkSlot::IkStart] * ikStartStep.mOPM;
+	outResult.mControlOPM[TwoBoneIkSlot::IkStart] = ikStartStep.mOPM;
+	outResult.mJointWorld[TwoBoneIkSlot::IkStart] = ikStartStep.mWorld;
+	outResult.mControlWorld[TwoBoneIkSlot::IkStart] = ikStartStep.mWorld;
+
+	// The IK root is the control's translation: the start control's rotation does nothing in IK.
+	const MVector vRoot = MathUtils::translationOf(ikStartStep.mWorld);
+	if ((vRoot - vRootUnmoved).length() > 0.0)
+	{
+		input.root = vRoot;
+		solved = computeTwoBoneIk(input);
+	}
+	computeLimbFrames(solved, vRoot, mReach, mFrames);
 	for (unsigned int slot = 0; slot < TwoBoneIkSlot::LimbCount; ++slot)
 	{
 		outResult.mJointWorld[slot] = MathUtils::blendMatrices(mFkWorld[slot], MathUtils::scaleRows(eval.rest.ikRestOffset[slot], scale) * mFrames[slot], eval.blend);
@@ -268,6 +299,8 @@ const char* TwoBoneIkSolve::childPlugNameAt(unsigned int slot)
 		return PlugAndSocketNames::Pole;
 	case TwoBoneIkSlot::Settings:
 		return PlugAndSocketNames::Settings;
+	case TwoBoneIkSlot::IkStart:
+		return PlugAndSocketNames::IkStart;
 	default:
 		return nullptr;
 	}
@@ -287,6 +320,8 @@ std::vector<std::string> TwoBoneIkSolve::socketNamesAt(unsigned int slot)
 		return { PlugAndSocketNames::Ik };
 	case TwoBoneIkSlot::Pole:
 		return { PlugAndSocketNames::Pole };
+	case TwoBoneIkSlot::IkStart:
+		return { PlugAndSocketNames::IkStart };
 	default:
 		return { PlugAndSocketNames::Settings };
 	}
@@ -298,11 +333,13 @@ ModuleInterface TwoBoneIkSolve::makeInterface()
 	// The ik/fk blend is what a ReverseFoot's ikFkDriver follows.
 	moduleInterface.blendSource = RigAttr::IkFkBlend;
 	moduleInterface.takesSlotDrivers = true;   // the FK lower and end controls have no child plug
-	moduleInterface.plugControls = { TwoBoneIkSlot::Ik, TwoBoneIkSlot::Pole, TwoBoneIkSlot::Settings };
+	moduleInterface.plugControls = { TwoBoneIkSlot::Ik, TwoBoneIkSlot::Pole, TwoBoneIkSlot::Settings, TwoBoneIkSlot::IkStart };
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Start, true, true, "" });
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Ik, true, true, "" });
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Pole, true, false, "" });
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Settings, true, false, "", PlugAndSocketNames::Start });
+	// The IK root: a space on it moves the IK limb, where a space on start moves the FK one.
+	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::IkStart, true, true, "", PlugAndSocketNames::Start });
 	// The target moves the end joint and what follows it, and none of the handle, the pole and the settings control (blindSockets): that is
 	// what lets a foot hang from the handle and feed the target. compute() keeps to it through Part::computeHandleSockets (TwoBoneIkModule.cpp).
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::IkTarget, false, false, "", "", true,
@@ -436,8 +473,10 @@ bool TwoBoneIkSolve::planSlots(const TwoBoneIkArgs& ikArgs, PlanContext& ctx, st
 	}
 	slots[TwoBoneIkSlot::Pole].mRestWorld = frameAt(MMatrix::identity, vPole);
 	slots[TwoBoneIkSlot::Settings].mRestWorld = frameAt(MMatrix::identity, vSettings);
+	// The IK root sits at the root joint, turned the way that joint is, so it reads as the upper arm.
+	slots[TwoBoneIkSlot::IkStart].mRestWorld = frameAt(MTransformationMatrix(slots[TwoBoneIkSlot::Upper].mRestWorld).asRotateMatrix(), vRoot);
 
-	// Names: <base>IK, <base>Pole and <base>Settings. The base is controlName, else the first joint's usage without its
+	// Names: <base>IK, <base>Pole, <base>Settings and <base>IkStart. The base is controlName, else the first joint's usage without its
 	// trailing _NN. A usage another module already uses is reported by the template's one-usage-per-rig check.
 	const std::string base = ikArgs.controlName.empty() ? StringUtils::stripNumberSuffix(ikArgs.joints.front().usage) : ikArgs.controlName;
 	if (!NamingConvention::isValidBase(base))
@@ -449,7 +488,7 @@ bool TwoBoneIkSolve::planSlots(const TwoBoneIkArgs& ikArgs, PlanContext& ctx, st
 	const std::string& firstSide = ikArgs.joints.front().side;
 	const std::pair<unsigned int, const char*> derived[] =
 	{
-		{ TwoBoneIkSlot::Ik, "IK" }, { TwoBoneIkSlot::Pole, "Pole" }, { TwoBoneIkSlot::Settings, "Settings" }
+		{ TwoBoneIkSlot::Ik, "IK" }, { TwoBoneIkSlot::Pole, "Pole" }, { TwoBoneIkSlot::Settings, "Settings" }, { TwoBoneIkSlot::IkStart, "IkStart" }
 	};
 	for (const auto& [slotIndex, suffix] : derived)
 	{

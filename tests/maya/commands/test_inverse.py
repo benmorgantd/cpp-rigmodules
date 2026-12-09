@@ -873,6 +873,7 @@ END = "hand_00_L_CTRL"
 HANDLE = "armIK_00_L_CTRL"
 POLE = "armPole_00_L_CTRL"
 SETTINGS = "armSettings_00_L_CTRL"
+IK_START = "armIkStart_00_L_CTRL"
 LIMB_JOINTS = ("upperArm_00_M_JNT", "lowerArm_00_M_JNT", "hand_00_M_JNT")
 SETTINGS_USAGE = "armSettings"
 HANDLE_USAGE = "armIK"
@@ -924,10 +925,10 @@ class TwoBoneIkInverse(SolveTestCase):
         self.assertValues(rig_name(HANDLE), {"rotateZ": 40, "translateX": -1})
         self.assertJointsAt(self.limb(posed))
 
-    def test_a_moved_start_control_moves_the_ik_root(self):
-        rest, posed = self.pose({UPPER + ".translateY": 2})
+    def test_a_moved_ik_start_control_moves_the_ik_root(self):
+        rest, posed = self.pose({IK_START + ".translateY": 2})
         self.restore(rest, posed)
-        self.assertValues(rig_name(UPPER), {"translateY": 2})
+        self.assertValues(rig_name(IK_START), {"translateY": 2})
         self.assertValues(rig_name(HANDLE), {"translateX": 0, "translateY": 0})
         self.assertJointsAt(self.limb(posed))
 

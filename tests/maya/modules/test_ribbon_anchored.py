@@ -49,8 +49,8 @@ def edited(template, edits):
 class AnchoredArmRoundTripRules:
     """What the inverse can and can't give back for the split arm (design/limb-split.md section 5). The ribbon's ik controls have no
     joint, so they keep the sidecar's value or the rest, and the tweakers carry the difference. The round trip doesn't pose them: a posed
-    one's scale with volumePreserve shears the bind joints, which no tweaker can hold. The TwoBoneIk's FK controls the blend hides can't
-    come back from the joints."""
+    one's scale with volumePreserve shears the bind joints, which no tweaker can hold. The TwoBoneIk's FK controls the blend hides, the start one
+    included, can't come back from the joints."""
 
     def _pose_channels(self, control):
         if rigmodules.query.get_control(control).usage.startswith("armRibbonIK"):
@@ -59,7 +59,7 @@ class AnchoredArmRoundTripRules:
 
     def joints_cannot_give(self, control, channel):
         name = control.split(":")[-1].split("_")[0]
-        return name in ("lowerArm", "hand") or (name == "upperArm" and not channel.startswith("translate"))
+        return name in ("upperArm", "lowerArm", "hand")
 
 
 class AnchoredRibbonContract(AnchoredArmRoundTripRules, ModuleContract, RigTestCase):
@@ -424,7 +424,7 @@ class AnchoredArmSwitch(SwitchTestCase):
         self.assertIsNone(rigmodules.query.find_ik_fk_limb(rig_name(RIBBON_IK[1])))
         self.assertMayaError(lambda: cmds.setRigIkFkBlend(rig_name(RIBBON_IK[1]), blend=0), "not a TwoBoneIk module")
         limb = rigmodules.query.find_ik_fk_limb(rig_name(SETTINGS))
-        self.assertEqual(len(limb.controls), 6)
+        self.assertEqual(len(limb.controls), 7)
 
 
 class AnchoredRibbonIkSockets(SolveTestCase):

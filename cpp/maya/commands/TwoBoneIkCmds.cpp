@@ -247,8 +247,12 @@ MStatus SetRigIkFkBlendCmd::doIt(const MArgList& args)
 
 	// 2. Each local to channel values, in the control's own rotate order and nearest its current rotation.
 	PoseMap pose;
-	for (unsigned int slot = 0; slot < TwoBoneIkSlot::Settings; ++slot)
+	for (unsigned int slot = 0; slot < TwoBoneIkSlot::Count; ++slot)
 	{
+		if (slot == TwoBoneIkSlot::Settings)
+		{
+			continue;   // channels only: it has no local to match
+		}
 		const MMatrix mLocal = readMatchLocal(oModule, slot < TwoBoneIkSlot::LimbCount ? RigAttr::FkMatchLocal : RigAttr::IkMatchLocal, slot);
 		status = addMatchedLocal(scope.oControls[slot], mLocal, pose, warnings);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
