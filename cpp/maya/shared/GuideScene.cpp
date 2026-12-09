@@ -868,29 +868,6 @@ bool GuideScene::isFollower(const MObject& oGuideNode)
 	return plugOf(oGuideNode, GuideNodeAttr::MirrorInput).numConnectedElements() > 0;
 }
 
-bool GuideScene::hangsFromSocket(const MObject& oGuideNode)
-{
-	MStatus status;
-	MPlug pPins = plugOf(oGuideNode, GuideNodeAttr::PinMatrix);
-	if (pPins.numConnectedElements() == 0)
-	{
-		return false;
-	}
-	const MPlug pFirst = pPins.elementByLogicalIndex(0, &status);
-	const MPlug pSource = pFirst.source(&status);
-	if (status != MS::kSuccess || pSource.isNull())
-	{
-		return false;
-	}
-	MFnDagNode fnPin(pSource.node(), &status);
-	if (status != MS::kSuccess || fnPin.parentCount() == 0)
-	{
-		return false;
-	}
-	MFnDagNode fnParent(fnPin.parent(0), &status);
-	return status == MS::kSuccess && fnParent.partialPathName() != SetRootName;
-}
-
 namespace
 {
 	MMatrix matrixOfPlug(const MPlug& pMatrix)
@@ -1558,11 +1535,19 @@ void GuideScene::refreshParentFlags()
 		// parentIsEnd means "hangs from the last joint whatever the count": it holds only while the guide is on that joint.
 		const MObject oFirstPin = sourceNode(plugOf(oNode, GuideNodeAttr::PinMatrix).elementByLogicalIndex(0));
 		bool isEnd = false;
+		bool isOnSocket = false;
 		MObject oOwner;
 		int joint = 0;
 		if (!oFirstPin.isNull() && findSocketOwner(MFnDagNode(oFirstPin).parent(0), oOwner, joint))
 		{
+			isOnSocket = true;
 			isEnd = plugOf(oNode, GuideNodeAttr::ParentIsEnd).asBool() && joint == socketCount(oOwner) - 1;
+		}
+		// The solver reads this flag instead of walking the DAG in compute(), and the solve skips the Center plane rule for it.
+		MPlug pParentIsSocket = plugOf(oNode, GuideNodeAttr::ParentIsSocket);
+		if (pParentIsSocket.asBool() != isOnSocket)
+		{
+			pParentIsSocket.setBool(isOnSocket);
 		}
 		MPlug pParentIsEnd = plugOf(oNode, GuideNodeAttr::ParentIsEnd);
 		if (pParentIsEnd.asBool() != isEnd)
@@ -2317,7 +2302,11 @@ bool GuideScene::deleteGuide(const MObject& oGuideNode, MDagModifier& dagMod, st
 		const MObject oRoot = rootOfGuide(oDoomed);
 		if (!oRoot.isNull() && !hasAncestorIn(oRoot, roots))
 		{
-			dagMod.deleteNode(oRoot);
+			if (dagMod.deleteNode(oRoot) != MStatus::kSuccess)
+			{
+				outError = "the guide '" + name + "' could not be queued for deletion";
+				return false;
+			}
 		}
 	}
 	const MStatus status = dagMod.doIt();
@@ -2381,18 +2370,22 @@ bool GuideScene::renameGuide(const MObject& oGuideNode, const std::string& newNa
 	}
 	for (std::size_t i = 0; i < nodes.size(); ++i)
 	{
-		dagMod.renameNode(nodes[i], to[i].c_str());
+		if (dagMod.renameNode(nodes[i], to[i].c_str()) != MStatus::kSuccess)
+		{
+			outError = "the node '" + from[i] + "' could not be queued for a rename";
+			return false;
+		}
 	}
-	dagMod.newPlugValueString(MPlug(oGuideNode, RigGuideNode::aGuideName), newName.c_str());
-	if (guide.isMirrored)
+	MStatus status = dagMod.newPlugValueString(MPlug(oGuideNode, RigGuideNode::aGuideName), newName.c_str());
+	if (status == MStatus::kSuccess && guide.isMirrored)
 	{
 		const MObject oFollower = findGuideNode(guideMirrorName(guide.name));
 		if (!oFollower.isNull())
 		{
-			dagMod.newPlugValueString(MPlug(oFollower, RigGuideNode::aGuideName), guideMirrorName(newName).c_str());
+			status = dagMod.newPlugValueString(MPlug(oFollower, RigGuideNode::aGuideName), guideMirrorName(newName).c_str());
 		}
 	}
-	if (dagMod.doIt() != MStatus::kSuccess)
+	if (status != MStatus::kSuccess || dagMod.doIt() != MStatus::kSuccess)
 	{
 		outError = "the nodes could not be renamed";
 		return false;

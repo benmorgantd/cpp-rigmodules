@@ -43,6 +43,7 @@ MObject RigGuideNode::aFootJoints;
 MObject RigGuideNode::aJointNames;
 MObject RigGuideNode::aJointFlags;
 MObject RigGuideNode::aParentIsEnd;
+MObject RigGuideNode::aParentIsSocket;
 MObject RigGuideNode::aJointHasChild;
 MObject RigGuideNode::aShowPlane;
 MObject RigGuideNode::aPinMatrix;
@@ -177,6 +178,7 @@ MStatus RigGuideNode::initialize()
 	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aStretch, GuideNodeAttr::Stretch, false));
 	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aFootJoints, GuideNodeAttr::FootJoints, false));
 	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aParentIsEnd, GuideNodeAttr::ParentIsEnd, false));
+	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aParentIsSocket, GuideNodeAttr::ParentIsSocket, false));
 	CHECK_MSTATUS_AND_RETURN_IT(addFlag(aShowPlane, GuideNodeAttr::ShowPlane, true));
 
 	aJointCount = nAttr.create(GuideNodeAttr::JointCount, GuideNodeAttr::JointCount, MFnNumericData::kInt, 1, &status);
@@ -311,7 +313,7 @@ MStatus RigGuideNode::initialize()
 	CHECK_MSTATUS_AND_RETURN_IT(addDrawOutput(aRingColors, GuideNodeAttr::RingColors, MFnData::kVectorArray));
 
 	// AFFECTS RELATIONSHIPS
-	const MObject* inputs[]{ &aGuideName, &aKind, &aSide, &aPlacement, &aJointCount, &aPlanar, &aShapeCount, &aStretch, &aSpacing, &aFit, &aSegmentLengths, &aEndOrient, &aFootJoints, &aJointHasChild, &aShowPlane, &aPinMatrix, &aParentMatrix, &aMirrorInput };
+	const MObject* inputs[]{ &aGuideName, &aKind, &aSide, &aPlacement, &aJointCount, &aPlanar, &aShapeCount, &aStretch, &aSpacing, &aFit, &aSegmentLengths, &aEndOrient, &aFootJoints, &aParentIsSocket, &aJointHasChild, &aShowPlane, &aPinMatrix, &aParentMatrix, &aMirrorInput };
 	for (const MObject* oInput : inputs)
 	{
 		for (const MObject* oOutput : outputAttributes())
@@ -431,7 +433,7 @@ MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 	guide.hasFootJoints = data.inputValue(aFootJoints).asBool();
 	// The solve needs only whether the guide hangs from another one (the Center plane rule skips it), not which: the scene hands it
 	// the set root's matrix as the parent for a root guide, so the matrix cannot say.
-	if (GuideScene::hangsFromSocket(thisMObject()))
+	if (data.inputValue(aParentIsSocket).asBool())
 	{
 		guide.parent = GuideParent{ "", 0 };
 	}

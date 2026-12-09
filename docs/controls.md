@@ -8,7 +8,7 @@ The build writes markup on every control, so tools find controls by what they ar
 
 | Control | Markup |
 |---|---|
-| A control made for a joint (FkChain, Aim target and up, all six of a TwoBoneIk) | The joint's `side` and `usage` |
+| A control made for a joint (FkChain, Aim target and up, all seven of a TwoBoneIk) | The joint's `side` and `usage` |
 | Layout control *n* | `Center`, `layout_<n>` |
 
 The attribute is `controlMarkup`, a JSON string: `{"markupVersion": 1, "side": "Left", "usage": "upperArm"}`. It is not keyable. The key names are public, so don't rename them.
@@ -24,6 +24,7 @@ A control's channels are its keyable attributes that aren't locked or driven: th
 
 - A channel's **rest** is its attribute default, so a build pose is every channel at rest. [`zeroRigControls`](commands.md#zerorigcontrols) goes there.
 - Its **mirror mode** is `copy` or `negate`. Transforms copy. A custom channel states its own as an attribute category (`mirrorCopy` or `mirrorNegate`), and the pose commands refuse a control that has a custom channel with neither.
+- The TwoBoneIk's IK start control (`ikStart`) is translate only: its rotation channels are locked, so an animator keys three channels on it.
 - The **TwoBoneIk** module adds `ikFkBlend`, `stretch` and `soft` (its settings control), `pin` and a `space` (its pole) and `roll` (its IK handle). The first four are numbers from 0 to 1 that copy in a mirror. `roll` is an angle and **negates**: a reflection reverses the sense of a rotation about the limb's axis. The values and what they do are in [modules.md](modules.md#twoboneik).
 - A channel can sit on another module's control. An [anchored Ribbon](modules.md#the-anchored-form) on a TwoBoneIk puts its channels (the twists, `bendSoftness`, the sine and the volume) on the TwoBoneIk's settings control, so an arm's channels are all in one place. Each keeps its own rest and mirror mode.
 - A control's **rotate order** is set by its module and locked, so it isn't a channel and can't be changed in the channel box. FkChain controls use XYZ: Y, the side swing, is the middle axis that gimbal locks at 90 degrees, Z is the bend and X the twist.

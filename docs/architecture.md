@@ -151,7 +151,7 @@ MPxNode
 | `FkHierarchyModuleNode` | WithJoints | n | n | `start` | `<side>_<usage>` per joint, `start` |
 | `SingleJointModuleNode` | WithJoints | 1 (the last control's, at slot `leadCount`; the leads have none) | `leadCount` + 1 | `start` | `index_<n>`, `start`, `end` |
 | `AimModuleNode` | WithJoints | 1 | 2 (target, up) | `aim`, `target`, `up` | `aim`, `target`, `up` |
-| `TwoBoneIkNode` | WithJoints | 3 (the limb joints, slots 0 to 2; the other three controls have none) | 6 | `start`, `ik`, `pole`, `settings` (internal), optional `ikTarget` (not an element of `childPlugs`) | `index_0`..`index_2` (with `start`, `end`), `ik`, `pole`, `settings` on `handleSocketMatrix` |
+| `TwoBoneIkNode` | WithJoints | 3 (the limb joints, slots 0 to 2; the other four controls have none) | 7 | `start`, `ik`, `pole`, `settings` and `ikStart` (the last two default to `start`'s parent and take a `parentStructure` entry), optional `ikTarget` (not an element of `childPlugs`) | `index_0`..`index_2` (with `start`, `end`), `ik`, `pole`, `settings`, `ikStart` on `handleSocketMatrix` |
 | `RibbonModuleNode` | WithJoints | n (the bind joints, at slots j to j+n-1) | j + n (j ik, n tweakers) | `start`, `end` (with `fkStyle` only `start`); anchored: `start`, `mid`, `end`, `settings` | `index_<k>` over the ik controls (with `start`, `end`, which an anchored ribbon does not have), `bind_<n>`, and with `fkStyle` `fk_<k>` |
 | `ReverseFootModuleNode` | WithJoints | 2 (the toe and toe tip, joint slots 0 and 1) | 1 (the toe FK control, slot 1; the 11 channels are hosted on the limb's IK handle) | `ik` (element 0), `ankle` (its own inputs, not an element of `childPlugs`) | `ankle` on `ankleSocketMatrix`; `toe`, `toeTip` and one per pivot on `outputSocketMatrix` from index 1 |
 
@@ -166,7 +166,8 @@ MPxNode
 | 2 | `End` | FK | `joints[2]` | none | `index_2`, `end` |
 | 3 | `Ik` | IK handle | none | `ik` | `ik` |
 | 4 | `Pole` | pole | none | `pole` | `pole` |
-| 5 | `Settings` | settings | none | `settings` (internal) | `settings` |
+| 5 | `Settings` | settings | none | `settings` (defaults to `start`'s parent) | `settings` |
+| 6 | `IkStart` | IK start | none | `ikStart` (defaults to `start`'s parent) | `ikStart` |
 
 Slot numbers are never reused. The three `index_*` sockets (and `start` and `end`) carry the blended joint's world and the FK control's transform (D78), so a child's control can be DAG-parented under the FK control. The FK controls hide in IK through their `shown` attribute, not `visibility`, so what is parented under one stays visible.
 

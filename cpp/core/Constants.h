@@ -292,6 +292,7 @@ namespace GuideNodeAttr
 	inline constexpr const char* JointNames{ GuideFileKey::JointNames };      // a JSON array of names
 	inline constexpr const char* JointFlags{ GuideFileKey::JointFlags };      // a JSON array of per-joint export and skin exceptions
 	inline constexpr const char* ParentIsEnd{ "parentIsEnd" };    // the guide hangs from its parent's last joint, whatever the count
+	inline constexpr const char* ParentIsSocket{ "parentIsSocket" };  // the first pin hangs under another guide's joint socket, not the set root
 	inline constexpr const char* JointHasChild{ "jointHasChild" };  // per joint: another guide hangs under it
 	inline constexpr const char* ShowPlane{ "showPlane" };        // draw the limb or planar chain's plane
 	// Inputs

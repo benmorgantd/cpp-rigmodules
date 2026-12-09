@@ -207,7 +207,7 @@ std::vector<GuideJointFlags> guideJointFlagsFromText(const std::string& text)
 {
 	std::vector<GuideJointFlags> flags;
 	ValidationReport report;
-	if (!parseJointFlags(nlohmann::json::parse(text, nullptr, false), "jointFlags", flags, report))
+	if (!parseJointFlags(nlohmann::json::parse(text, nullptr, false), GuideFileKey::JointFlags, flags, report))
 	{
 		return {};
 	}

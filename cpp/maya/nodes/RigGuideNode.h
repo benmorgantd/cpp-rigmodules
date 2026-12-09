@@ -54,6 +54,7 @@ public:
 	static MObject aJointNames;
 	static MObject aJointFlags;
 	static MObject aParentIsEnd;
+	static MObject aParentIsSocket;   // the first pin hangs under another guide's socket: the solve then leaves its pins off the X = 0 plane
 	static MObject aJointHasChild;   // bool array: another guide hangs under this joint, so it is not a leaf
 	static MObject aShowPlane;
 
