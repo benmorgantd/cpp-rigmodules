@@ -651,9 +651,16 @@ class GuideDrawing(GuideTestCase):
     def test_a_guide_with_a_warning_rings_its_first_pin(self):
         first = self.chain(name="spine", side="Center", count=3)
         self.assertFalse(cmds.getAttr(self.draw(first) + ".ringPoints"))
-        # A Center chain runs up Y, so its pins' local axes are turned: move the pin in the world, off the X = 0 plane.
-        cmds.xform(first + "_pin1", worldSpace=True, translation=(2.0, 5.0, 0.0))
+        # Only a Center guide's first pin is held to the X = 0 plane (the others turn with the root): move it off in the world.
+        cmds.xform(first, worldSpace=True, translation=(2.0, 0.0, 0.0))   # the guide's own transform is its first pin
         self.assertTrue(cmds.getAttr(self.draw(first) + ".ringPoints"))
+
+    def test_a_center_chain_turned_about_its_root_is_not_flattened_or_warned(self):
+        first = self.chain(name="spine", side="Center", count=3)
+        cmds.xform(first, worldSpace=True, rotation=(0.0, 0.0, 30.0))
+        self.assertFalse(cmds.getAttr(self.draw(first) + ".ringPoints"))
+        self.assertTrue(any(abs(cmds.xform(f"{first}_pin{i}", query=True, worldSpace=True, translation=True)[0]) > 0.1
+                            for i in (1, 2)))
 
     def test_the_display_settings_start_at_their_defaults(self):
         draw = self.draw(self.chain())

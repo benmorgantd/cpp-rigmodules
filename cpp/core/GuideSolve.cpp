@@ -119,14 +119,15 @@ namespace GuideSolve
 			// joint's parent ref is left for the caller, a later joint's is {guideIndex, previous joint}.
 			SolvedGuide solve(const Guide& guide, std::vector<Mat4> pins, const Mat4* parentWorld, const std::vector<char>& hasChild, int guideIndex)
 			{
-				// A point, marker or aim that hangs from another guide is placed in that guide's frame: rotating the parent turns
-				// its pins off the world's X = 0 plane on purpose (a skirt joint under a turned pelvis), so only a chain, a limb
-				// or a root guide is held to the plane.
-				const bool onPlane = guide.side == SideNames::Center
-					&& (parentWorld == nullptr || guide.kind == GuideKind::Chain || guide.kind == GuideKind::Limb);
+				// Only a Center guide's first pin, its root, is held to the world's X = 0 plane, and only when the guide hangs from no
+				// other guide. The other pins are placed in the first pin's frame (and a hanging guide in its parent's), so turning the
+				// root, or a parent such as a pelvis, carries them off the plane on purpose: projecting them would flatten a rotated
+				// guide and its curve instead of turning it as one piece.
+				// (The scene node passes the set root as parentWorld for a root guide, so the guide's own parent says which it is.)
+				const bool onPlane = guide.side == SideNames::Center && !guide.parent;
 				for (std::size_t p = 0; p < pins.size(); ++p)
 				{
-					if (onPlane)
+					if (onPlane && p == 0)
 					{
 						if (std::fabs(pins[p].m[3][0]) > PlaneTolerance)
 						{

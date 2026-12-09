@@ -156,6 +156,10 @@ public:
 	// Whether the rigGuide node is a Right guide that follows a Left guide: it has no pins, only a root, sockets and a solver.
 	static bool isFollower(const MObject& oGuideNode);
 
+	// Whether the guide's first pin is parented under another guide's joint socket, not under the set root. A follower, which has
+	// no pins, reports false.
+	static bool hangsFromSocket(const MObject& oGuideNode);
+
 	// True, with the reason in outError, when the node is a follower: it has no pins to edit, so a resize is refused.
 	static bool refuseFollower(const MObject& oGuideNode, std::string& outError);
 

@@ -429,6 +429,12 @@ MStatus RigGuideNode::compute(const MPlug& plug, MDataBlock& data)
 	guide.segmentLengths = guideSegmentLengthsFromText(data.inputValue(aSegmentLengths).asString().asChar());
 	guide.endOrient = static_cast<GuideEndOrient>(data.inputValue(aEndOrient).asShort());
 	guide.hasFootJoints = data.inputValue(aFootJoints).asBool();
+	// The solve needs only whether the guide hangs from another one (the Center plane rule skips it), not which: the scene hands it
+	// the set root's matrix as the parent for a root guide, so the matrix cannot say.
+	if (GuideScene::hangsFromSocket(thisMObject()))
+	{
+		guide.parent = GuideParent{ "", 0 };
+	}
 
 	const std::vector<std::string> pinNames = guidePinNames(guide);
 	for (const std::string& pinName : pinNames)

@@ -7,7 +7,7 @@
 //   3. A planar chain (a finger, a limb to its toe tip) has a full frame on its first joint and bends on Z only after it:
 //      every later joint's jointOrient is a turn about Z, so the chain lies in the first joint's XY plane. A limb's end
 //      joint may break the plane (endOrient pin), and the joints after it bend on Z in the end joint's plane.
-//   4. The pole, or a chain's up side, is the joints' -Y side. 5. A Center guide lies on X = 0, unless it is a point, marker or aim hanging from another guide.
+//   4. The pole, or a chain's up side, is the joints' -Y side. 5. A root Center guide's first pin lies on X = 0; its other pins are free, so a turned guide stays in one piece.
 //   6. A Right joint is its Left source reflected across X = 0 with all three axes then negated (mirrorBehaviour), so the
 //      same rotate values pose both sides mirror-wise and X points up the chain on the right.
 //   7. A leaf joint (no joint hangs under it anywhere in the set) has a zero jointOrient: it copies its parent's rotation.

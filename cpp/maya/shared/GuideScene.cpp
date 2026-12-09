@@ -868,6 +868,29 @@ bool GuideScene::isFollower(const MObject& oGuideNode)
 	return plugOf(oGuideNode, GuideNodeAttr::MirrorInput).numConnectedElements() > 0;
 }
 
+bool GuideScene::hangsFromSocket(const MObject& oGuideNode)
+{
+	MStatus status;
+	MPlug pPins = plugOf(oGuideNode, GuideNodeAttr::PinMatrix);
+	if (pPins.numConnectedElements() == 0)
+	{
+		return false;
+	}
+	const MPlug pFirst = pPins.elementByLogicalIndex(0, &status);
+	const MPlug pSource = pFirst.source(&status);
+	if (status != MS::kSuccess || pSource.isNull())
+	{
+		return false;
+	}
+	MFnDagNode fnPin(pSource.node(), &status);
+	if (status != MS::kSuccess || fnPin.parentCount() == 0)
+	{
+		return false;
+	}
+	MFnDagNode fnParent(fnPin.parent(0), &status);
+	return status == MS::kSuccess && fnParent.partialPathName() != SetRootName;
+}
+
 namespace
 {
 	MMatrix matrixOfPlug(const MPlug& pMatrix)

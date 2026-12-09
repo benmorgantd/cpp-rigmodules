@@ -503,22 +503,43 @@ CORE_TEST(guideSolveLimbEndBreaksThePlane)
 	CHECK_CLOSE(bendOffZ(flat.guides[0].joints[2]), 0.0, Tol);
 }
 
-// Rule 5: a Center guide is projected onto X = 0, with a warning for the pin that was off it.
-CORE_TEST(guideSolveCenterGuideLiesOnTheMidPlane)
+// Rule 5: a root Center guide's first pin is projected onto X = 0, with a warning when it was off it. The other pins are free: they sit
+// in the first pin's frame, so a guide turned about its root keeps its shape instead of being flattened onto the plane.
+CORE_TEST(guideSolveCenterGuideRootLiesOnTheMidPlane)
 {
-	const std::vector<Vec3> points{ { 0.0, 0.0, 0.0 }, { 0.0, 3.0, 0.0 }, { 2.0, 6.0, 1.0 } };
+	const std::vector<Vec3> points{ { 2.0, 0.0, 0.0 }, { 2.0, 3.0, 0.0 }, { 2.0, 6.0, 0.0 } };
 	const Solved solved = solveOk(makeSet({ makeChain("spine_00_M_GDE", "Center", false, points) }));
-	for (const GuideSolve::SolvedJoint& joint : solved.guides[0].joints)
-	{
-		CHECK_CLOSE(VectorMath::origin(joint.world).x, 0.0, Tol);
-	}
-	CHECK(anyContains(solved.report.warnings, "pin2"));
+	CHECK_CLOSE(VectorMath::origin(solved.guides[0].joints[0].world).x, 0.0, Tol);
 	CHECK(anyContains(solved.report.warnings, "X = 0"));
-	CHECK(!anyContains(solved.report.warnings, "pin1"));
 }
 
-// Rule 5 holds for a root guide and for a chain or limb, but not for a point under another guide: a skirt joint under a pelvis that is
-// turned about Y sits off X = 0 in the world, and that is not a mistake.
+CORE_TEST(guideSolveCenterChainTurnedAboutItsRootKeepsItsShape)
+{
+	// The pins are in the first pin's frame, which is turned 30 degrees about Z, so the chain leans off the plane as one piece.
+	const double angle = 30.0 * 3.14159265358979323846 / 180.0;
+	Guide chain = makeChain("spine_00_M_GDE", "Center", false, { { 0.0, 0.0, 0.0 }, { 0.0, 3.0, 0.0 }, { 0.0, 6.0, 0.0 } });
+	chain.pins[0].matrix = [&]
+	{
+		const Mat4 turned = rotation({ 0.0, 0.0, 1.0 }, 30.0);
+		std::array<double, 16> flat{};
+		for (std::size_t r = 0; r < 4; ++r)
+		{
+			for (std::size_t c = 0; c < 4; ++c)
+			{
+				flat[4 * r + c] = turned.m[r][c];
+			}
+		}
+		return flat;
+	}();
+	const Solved solved = solveOk(makeSet({ chain }));
+	CHECK(!anyContains(solved.report.warnings, "X = 0"));
+	const Vec3 last = VectorMath::origin(solved.guides[0].joints.back().world);
+	CHECK_CLOSE(std::fabs(last.x), 6.0 * std::sin(angle), Tol);
+	CHECK_CLOSE(last.y, 6.0 * std::cos(angle), Tol);
+}
+
+// Rule 5 does not reach a guide that hangs from another: a skirt joint under a pelvis that is turned about Y sits off X = 0 in the
+// world, and that is not a mistake.
 CORE_TEST(guideSolveCenterPointUnderAGuideIsNotHeldToTheMidPlane)
 {
 	Guide pelvis = makePoint("pelvis_00_M_GDE", "Center", GuideKind::Point, at({ 0.0, 5.0, 0.0 }, rotation({ 0.0, 1.0, 0.0 }, 40.0)));
@@ -529,7 +550,7 @@ CORE_TEST(guideSolveCenterPointUnderAGuideIsNotHeldToTheMidPlane)
 	// The skirt's pin is placed in the pelvis's frame, so turning the pelvis 40 degrees about Y carries it off the plane.
 	CHECK_CLOSE(VectorMath::origin(solved.guides[1].joints[0].world).x, 2.0 * std::cos(40.0 * 3.14159265358979323846 / 180.0), Tol);
 
-	// The same point with no parent is still projected, with a warning.
+	// The same point with no parent is a root guide, so its first pin is still projected, with a warning.
 	const Solved root = solveOk(makeSet({ makePoint("skirt_00_M_GDE", "Center", GuideKind::Point, at({ 2.0, 4.0, 0.0 })) }));
 	CHECK(anyContains(root.report.warnings, "X = 0"));
 	CHECK_CLOSE(VectorMath::origin(root.guides[0].joints[0].world).x, 0.0, Tol);
