@@ -74,7 +74,7 @@ Every joint a guide makes follows these rules, so every rig built on a guided sk
 2. Z is the bend axis.
 3. A planar chain bends on Z only after its first joint, which has a full three-axis orientation. A limb's end joint may break the plane (`endOrient` `pin`).
 4. The pole or up side is the joints' -Y side.
-5. A Center joint is on the X = 0 plane. The solve projects it, and a pin left off the plane draws a warning.
+5. A Center joint is on the X = 0 plane. The solve projects it, and a pin left off the plane draws a warning. A Center point, marker or aim that hangs from another guide is exempt: it is placed in that guide's frame, so rotating the parent (a skirt joint under a turned pelvis) moves it off the plane without a warning. A Center chain or limb is always held to the plane.
 6. Right is the behaviour mirror of Left: the Left joint reflected across X = 0 with all three axes negated, so the same rotate values pose both sides.
 7. A leaf joint (no child anywhere in the skeleton) has a zero `jointOrient`: it copies its parent's orientation. A chain's last joint is not a leaf when a guide hangs under it.
 8. Joint output is orthonormal, with unit scale and no shear. Scale on a pin, a guide or the set root moves positions only. The rest goes into `jointOrient` and `rotate` is zero.

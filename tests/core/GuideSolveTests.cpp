@@ -517,6 +517,24 @@ CORE_TEST(guideSolveCenterGuideLiesOnTheMidPlane)
 	CHECK(!anyContains(solved.report.warnings, "pin1"));
 }
 
+// Rule 5 holds for a root guide and for a chain or limb, but not for a point under another guide: a skirt joint under a pelvis that is
+// turned about Y sits off X = 0 in the world, and that is not a mistake.
+CORE_TEST(guideSolveCenterPointUnderAGuideIsNotHeldToTheMidPlane)
+{
+	Guide pelvis = makePoint("pelvis_00_M_GDE", "Center", GuideKind::Point, at({ 0.0, 5.0, 0.0 }, rotation({ 0.0, 1.0, 0.0 }, 40.0)));
+	Guide skirt = makePoint("skirt_00_M_GDE", "Center", GuideKind::Point, at({ 2.0, 4.0, 0.0 }));
+	skirt.parent = GuideParent{ "pelvis_00_M_GDE", 0 };
+	const Solved solved = solveOk(makeSet({ pelvis, skirt }));
+	CHECK(!anyContains(solved.report.warnings, "X = 0"));
+	// The skirt's pin is placed in the pelvis's frame, so turning the pelvis 40 degrees about Y carries it off the plane.
+	CHECK_CLOSE(VectorMath::origin(solved.guides[1].joints[0].world).x, 2.0 * std::cos(40.0 * 3.14159265358979323846 / 180.0), Tol);
+
+	// The same point with no parent is still projected, with a warning.
+	const Solved root = solveOk(makeSet({ makePoint("skirt_00_M_GDE", "Center", GuideKind::Point, at({ 2.0, 4.0, 0.0 })) }));
+	CHECK(anyContains(root.report.warnings, "X = 0"));
+	CHECK_CLOSE(VectorMath::origin(root.guides[0].joints[0].world).x, 0.0, Tol);
+}
+
 // Rule 6: a Right guide with the mirrored pins of a Left guide makes the Left joints reflected across X = 0 with the three
 // axes negated, so the same jointOrient values pose both sides mirror-wise and X points up the chain.
 CORE_TEST(guideSolveRightIsTheBehaviourMirrorOfLeft)
