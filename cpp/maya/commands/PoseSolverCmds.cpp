@@ -28,7 +28,7 @@ namespace
 	constexpr const char* kFixupsFlag{ "-fixups" };
 	constexpr const char* kControlPoseFlag{ "-controlPose" };
 	constexpr const char* kNameFlag{ "-name" };
-	constexpr const char* kToFlag{ "-to" };
+	constexpr const char* kToFlag{ "-toSolver" };
 	constexpr const char* kFileFlag{ "-file" };
 	constexpr const char* kSolversFlag{ "-solvers" };
 	constexpr const char* kNamespaceFlag{ "-namespace" };
@@ -291,7 +291,7 @@ MSyntax MirrorRigSolverPoseCmd::newSyntax()
 {
 	MSyntax syntax;
 	CHECK_MSTATUS(syntax.addFlag("-p", kPoseFlag, MSyntax::kString));
-	CHECK_MSTATUS(syntax.addFlag("-to", kToFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-ts", kToFlag, MSyntax::kString));
 	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
 	syntax.useSelectionAsDefault(false);
 	return syntax;

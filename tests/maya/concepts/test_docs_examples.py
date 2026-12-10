@@ -847,3 +847,71 @@ class ReverseFootDocExample(RigTestCase):
         self.build(template, joints, markers="reverse_foot", label="doc_reverse_foot")
         cmds.setAttr(rig_name("armIK_00_L_CTRL.footRoll"), 20)
         self.assertWorldTranslation(rig_name("hand_00_L_JNT"), [4.0, 4.573421, 0.347967], 1e-4)
+
+
+POSE_SOLVER_DOC = os.path.join(config.REPO_DIR, "docs", "pose-solver.md")
+
+# The page's modules (armFk, spine, deltoidHelper) are not in layout_rig, so its ids are swapped for ones that are.
+POSE_SOLVER_ID_SWAPS = {
+    "armFk_00_L_MOD.start": "fkchain_01_M_MOD.start",
+    "spine_00_M_MOD.end": "layout_00_M_MOD.end",
+    "deltoidHelper_00_L_MOD.start": "fkchain_02_L_MOD.start",
+}
+
+
+def pose_solver_doc_block(heading, fence):
+    """The first block of the given fence (json or python) under a heading in docs/pose-solver.md."""
+    with open(POSE_SOLVER_DOC, encoding="utf-8") as handle:
+        text = handle.read()
+    section = text.split(heading, 1)[1]
+    match = re.search(r"```" + fence + r"\s*\n(.*?)```", section, re.S)
+    if not match:
+        raise AssertionError("docs/pose-solver.md '%s' has no ```%s block" % (heading, fence))
+    return match.group(1)
+
+
+def swap_pose_solver_ids(text):
+    for old, new in POSE_SOLVER_ID_SWAPS.items():
+        text = text.replace(old, new)
+    return text
+
+
+class PoseSolverDocExamples(RigTestCase):
+    """docs/pose-solver.md: the poseSolvers example builds, its commands run, and the pose file example loads."""
+
+    SOLVER = rig_name("shoulderFix_00_L_CON")
+
+    def build_example(self):
+        entries = json.loads("{" + swap_pose_solver_ids(pose_solver_doc_block("## Example", "json")) + "}")["poseSolvers"]
+        for entry in entries:
+            entry.pop("poseFile", None)   # the example's file is not in the test's asset folder
+        template = fixtures.apply_edits(fixtures.load_template("layout_rig"), [{"set": "/poseSolvers", "value": entries}])
+        self.build(template, self.make_skeleton("layout_rig"), label="doc_pose_solver")
+
+    def test_the_template_example_builds_a_solver_and_a_fixup(self):
+        self.build_example()
+        self.assertEqual(len(cmds.ls(self.SOLVER, type="rigPoseSolver")), 1)
+        self.assertEqual(len(cmds.ls(type="rigFixup")), 1)
+
+    def test_the_command_example_runs_as_written(self):
+        self.build_example()
+        saved = os.path.join(config.WORK_DIR, "shoulder.rigposes.json").replace("\\", "/")
+        code = pose_solver_doc_block("## Example", "python")
+        code = code.replace("hero_body:shoulderFix_00_L_CON", self.SOLVER).replace("C:/assets/hero/poses/shoulder.rigposes.json", saved)
+        namespace = {}
+        for line in code.splitlines():
+            if "capture=True" in line:
+                cmds.setAttr(rig_name("fkchain1_00_M_CTRL.rotateZ"), 90)   # a capture is refused while every driver is at rest
+            exec(line, namespace)
+        self.assertTrue(os.path.isfile(saved))
+        with open(saved, encoding="utf-8") as handle:
+            self.assertEqual([p["name"] for p in json.load(handle)["poses"]], ["raise90"])
+
+    def test_the_pose_file_example_loads(self):
+        self.build_example()
+        path = os.path.join(config.WORK_DIR, "doc_poses.rigposes.json").replace("\\", "/")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(swap_pose_solver_ids(pose_solver_doc_block("## The pose file", "json")))
+        self.assertIn(cmds.loadRigSolverPoses(self.SOLVER, file=path), ("ok", "idMismatch"))   # the example's idHash is not this rig's
+        poses = json.loads(cmds.getRigPoseSolver(self.SOLVER))["poses"]["poses"]
+        self.assertEqual([p["name"] for p in poses], ["raise90", "forward90", "raiseForward"])

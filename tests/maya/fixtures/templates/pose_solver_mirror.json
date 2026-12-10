@@ -1,0 +1,17 @@
+{
+  "rigVersion": 1, "rigAuthor": "tests",
+  "rigTemplateName": "PoseSolverMirror",
+  "rigModules": [
+    { "moduleType": "FkChain", "name": "spine_00_M_MOD", "shapeType": "Box", "side": "Center",
+      "moduleArgs": { "joints": [ ["Center", "chest"] ] } },
+    { "moduleType": "FkChain", "name": "clavicle_00_L_MOD", "shapeType": "Box", "side": "Left", "mirror": true,
+      "moduleArgs": { "joints": [ ["Left", "clavicle"] ] }, "parentStructure": { "start": "spine_00_M_MOD.end" } },
+    { "moduleType": "FkChain", "name": "arm_00_L_MOD", "shapeType": "Circle", "side": "Left", "mirror": true,
+      "moduleArgs": { "joints": [ ["Left", "upperArm"], ["Left", "lowerArm"] ] }, "parentStructure": { "start": "clavicle_00_L_MOD.end" } }
+  ],
+  "poseSolvers": [
+    { "name": "armPose_00_L_CON", "mirror": true, "kernel": "linear",
+      "targets": [ "arm_00_L_MOD.start" ],
+      "drivers": [ { "source": "clavicle_00_L_MOD.end" } ] }
+  ]
+}
