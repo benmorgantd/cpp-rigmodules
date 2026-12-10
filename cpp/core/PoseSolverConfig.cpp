@@ -144,22 +144,7 @@ namespace PoseSolverConfig
 		if (pSource != nullptr)
 		{
 			// The mirror's lists are the source's, side swapped, entry for entry, so a source id maps to the mirror's by position.
-			std::map<std::string, std::string> idMap;
-			const std::vector<std::string> sourceDrivers = driverIds(*pSource);
-			for (std::size_t i = 0; i < sourceDrivers.size() && i < drivers.size(); ++i)
-			{
-				idMap[sourceDrivers[i]] = drivers[i];
-			}
-			for (std::size_t i = 0; i < pSource->targets.size() && i < solver.targets.size(); ++i)
-			{
-				idMap[pSource->targets[i]] = solver.targets[i];
-			}
-			loaded = loaded.mirrored([&idMap](const std::string& id)
-				{
-					const auto found = idMap.find(id);
-					return found == idMap.end() ? id : found->second;
-				},
-				negatesFloat);
+			loaded = loaded.mirrored(pairedIdMapper(driverIds(*pSource), drivers, pSource->targets, solver.targets), negatesFloat);
 		}
 
 		reconcileIds(loaded, drivers, solver.targets, outWarnings);
@@ -183,6 +168,25 @@ namespace PoseSolverConfig
 		}
 		outPoses = std::move(loaded);
 		return true;
+	}
+
+	std::function<std::string(const std::string&)> pairedIdMapper(const std::vector<std::string>& sourceDriverIds,
+		const std::vector<std::string>& driverIds, const std::vector<std::string>& sourceTargetIds, const std::vector<std::string>& targetIds)
+	{
+		std::map<std::string, std::string> idMap;
+		for (std::size_t i = 0; i < sourceDriverIds.size() && i < driverIds.size(); ++i)
+		{
+			idMap[sourceDriverIds[i]] = driverIds[i];
+		}
+		for (std::size_t i = 0; i < sourceTargetIds.size() && i < targetIds.size(); ++i)
+		{
+			idMap[sourceTargetIds[i]] = targetIds[i];
+		}
+		return [idMap = std::move(idMap)](const std::string& id)
+		{
+			const auto found = idMap.find(id);
+			return found == idMap.end() ? id : found->second;
+		};
 	}
 
 	std::string resolvePoseFile(const std::string& templatePath, const std::string& poseFile)

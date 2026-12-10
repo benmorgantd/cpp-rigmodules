@@ -103,3 +103,10 @@ CORE_TEST(vectorMathIsIdentityHasATolerance)
 	m.m[3][1] = 1.0e-3;
 	CHECK(!VectorMath::isIdentity(m));
 }
+
+CORE_TEST(vectorMathRoundedForTemplateKeepsSixDigits)
+{
+	CHECK_CLOSE(VectorMath::roundedForTemplate(0.30000001192), 0.3, 1.0e-12);
+	CHECK_CLOSE(VectorMath::roundedForTemplate(1.23456749), 1.234567, 1.0e-12);
+	CHECK_CLOSE(VectorMath::roundedForTemplate(-2.0000004), -2.0, 1.0e-12);
+}

@@ -926,6 +926,7 @@ namespace
 				channelArgs.source = channel.source;
 				channelArgs.connectTo = channel.connectTo;
 				channelArgs.range = { channel.inMin, channel.inMax, channel.outMin, channel.outMax, channel.clamp };
+				// Template validation has already refused a name parseInterp does not know, so the result is not checked again.
 				CurveEval::parseInterp(channel.interp, channelArgs.interp);
 				channelArgs.curve = channel.curve;
 				args.channels.push_back(std::move(channelArgs));

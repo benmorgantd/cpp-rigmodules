@@ -253,6 +253,9 @@ public:
 	// or the namespace is "".
 	static MString qualifyName(const MString& namespaceName, const std::string& name);
 
+	// "rig:ctrl.translateY" -> "ctrl.translateY": the plug as a template names it, relative to the rig's namespace.
+	static std::string templatePathOf(const MPlug& pPlug);
+
 	// The node's name without its namespace.
 	static std::string getShortName(const MObject& oNode);
 

@@ -60,7 +60,8 @@ MStatus RigPoseSolverNode::initialize()
 	MFnCompoundAttribute cAttr;
 	MFnMessageAttribute msgAttr;
 
-	// Rig-builder data (the template's poseSolvers entry), not animator channels: not keyable, so they stay out of poses.
+	// Rig-builder data (the template's poseSolvers entry), not animator channels: not keyable, so they stay out of poses. These helpers
+	// create and configure an attribute only: the caller adds it, because the driver's children are added to their compound instead.
 	const auto addEnum = [&](MObject& oAttr, const char* name, const auto& names)
 	{
 		oAttr = eAttr.create(name, name, 0, &status);
@@ -71,11 +72,14 @@ MStatus RigPoseSolverNode::initialize()
 		}
 		eAttr.setStorable(true);
 		eAttr.setKeyable(false);
-		return addAttribute(oAttr);
+		return status;
 	};
 	CHECK_MSTATUS_AND_RETURN_IT(addEnum(aMode, PoseSolverAttr::Mode, PoseSolverModes::All));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aMode));
 	CHECK_MSTATUS_AND_RETURN_IT(addEnum(aKernel, PoseSolverAttr::Kernel, PoseSolverKernels::All));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aKernel));
 	CHECK_MSTATUS_AND_RETURN_IT(addEnum(aMetric, PoseSolverAttr::Metric, PoseSolverMetrics::All));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aMetric));
 
 	const auto addSetting = [&](MObject& oAttr, const char* name, double defaultValue, double minimum, double maximum)
 	{
@@ -85,10 +89,12 @@ MStatus RigPoseSolverNode::initialize()
 		nAttr.setMax(maximum);
 		nAttr.setStorable(true);
 		nAttr.setKeyable(false);
-		return addAttribute(oAttr);
+		return status;
 	};
 	CHECK_MSTATUS_AND_RETURN_IT(addSetting(aRadius, PoseSolverAttr::Radius, 0.0, 0.0, 1.0e6));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aRadius));
 	CHECK_MSTATUS_AND_RETURN_IT(addSetting(aTranslationScale, PoseSolverAttr::TranslationScale, 1.0, 1.0e-6, 1.0e6));
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aTranslationScale));
 
 	const auto addString = [&](MObject& oAttr, const char* name)
 	{
@@ -258,7 +264,7 @@ void RigPoseSolverNode::configure(MDataBlock& data)
 	fValid = true;
 }
 
-void RigPoseSolverNode::evaluate(MDataBlock& data)
+void RigPoseSolverNode::evaluate(MDataBlock& data, MArrayDataHandle& hDrivers)
 {
 	if (!fValid)
 	{
@@ -266,7 +272,6 @@ void RigPoseSolverNode::evaluate(MDataBlock& data)
 	}
 
 	// The same physical order configure() read the drivers in, so a sparse array reads the same elements in both.
-	MArrayDataHandle hDrivers = data.inputArrayValue(aDrivers);
 	for (std::size_t d = 0; d < fDriverCount; ++d)
 	{
 		if (!hDrivers.jumpToArrayElement(static_cast<unsigned int>(d)))
@@ -366,10 +371,15 @@ MStatus RigPoseSolverNode::compute(const MPlug& plug, MDataBlock& data)
 		return MStatus::kUnknownParameter;
 	}
 
+	// The two outputs share the members below, and a solve is published to the second output through fSolveDirty, so the whole
+	// sequence of checking, solving and writing is one critical section. Uncontended, the lock costs nanoseconds.
+	const std::lock_guard<std::mutex> lock(fMutex);
+
 	// A driver added or removed changes the array's size without dirtying a plug this node watches (the array plug itself fires on every
 	// live driver change, so it is not watched), so the size is compared here.
 	// configure() allocates and parses JSON, which compute() otherwise never does: it runs on a change to the poses or settings only.
-	const bool needsConfigure = fNeedsConfigure.exchange(false) || data.inputArrayValue(aDrivers).elementCount() != fDriverCount;
+	MArrayDataHandle hDrivers = data.inputArrayValue(aDrivers);
+	const bool needsConfigure = fNeedsConfigure.exchange(false) || hDrivers.elementCount() != fDriverCount;
 	if (needsConfigure)
 	{
 		configure(data);
@@ -377,7 +387,7 @@ MStatus RigPoseSolverNode::compute(const MPlug& plug, MDataBlock& data)
 	// The weights and the fixup matrices come from one solve: whichever output is pulled first runs it, and the other reads its result.
 	if (fSolveDirty.exchange(false) || needsConfigure)
 	{
-		evaluate(data);
+		evaluate(data, hDrivers);
 	}
 
 	if (oAttr == aWeights)

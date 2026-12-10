@@ -124,3 +124,20 @@ CORE_TEST(poseSolverConfigMakeSettingsMapsTheEnumIndexes)
 	CHECK_CLOSE(settings.radius, 0.5, 1.0e-12);
 	CHECK_CLOSE(settings.translationScale, 3.0, 1.0e-12);
 }
+
+CORE_TEST(poseSolverConfigPairedIdMapperPairsByPositionAndKeepsOtherIds)
+{
+	const auto mapper = PoseSolverConfig::pairedIdMapper({ "shoulder_00_L_CTRL.rotateX", "arm_00_L_MOD.hand" }, { "shoulder_00_R_CTRL.rotateX", "arm_00_R_MOD.hand" },
+		{ "armTwist_00_L_MOD.start" }, { "armTwist_00_R_MOD.start" });
+	CHECK(mapper("shoulder_00_L_CTRL.rotateX") == "shoulder_00_R_CTRL.rotateX");
+	CHECK(mapper("arm_00_L_MOD.hand") == "arm_00_R_MOD.hand");
+	CHECK(mapper("armTwist_00_L_MOD.start") == "armTwist_00_R_MOD.start");
+	CHECK(mapper("spine_00_M_MOD.end") == "spine_00_M_MOD.end");   // no pair: itself
+}
+
+CORE_TEST(poseSolverConfigPairedIdMapperStopsAtTheShorterList)
+{
+	const auto mapper = PoseSolverConfig::pairedIdMapper({ "a.x", "b.x" }, { "c.x" }, {}, {});
+	CHECK(mapper("a.x") == "c.x");
+	CHECK(mapper("b.x") == "b.x");
+}

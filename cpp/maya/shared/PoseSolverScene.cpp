@@ -618,7 +618,9 @@ namespace
 		const std::string solverName = MFnDependencyNode(oSolver).name().asChar();
 		for (unsigned int d = 0; d < oDraws.length(); ++d)
 		{
-			if (MFnDependencyNode(oDraws[d]).findPlug(RigAttr::PoseDraw, false).asString().asChar() == solverName)
+			MStatus status;
+			const MPlug pMarker = MFnDependencyNode(oDraws[d]).findPlug(RigAttr::PoseDraw, false, &status);
+			if (status && pMarker.asString().asChar() == solverName)
 			{
 				return oDraws[d];
 			}
@@ -868,23 +870,20 @@ MStatus PoseSolverScene::queueCreateDisplays(const MObjectArray& oSolvers, MDagM
 
 	for (const GhostParts& ghost : ghosts)
 	{
-		dagMod.newPlugValueString(MPlug(ghost.oGhost, ghost.oMarker), MString(ghost.targetId.c_str()));
-		dagMod.newPlugValueShort(MPlug(ghost.oGhost, RigControlNode::aShapeType), static_cast<short>(ShapeType::Sphere));
-		dagMod.newPlugValueBool(MPlug(ghost.oGhost, RigControlNode::aFilled), true);
-		dagMod.newPlugValueBool(MPlug(ghost.oGhost, RigControlNode::aXray), true);
-		MPlug pColor(ghost.oGhost, RigControlNode::aWireColor);
-		for (unsigned int channel = 0; channel < 3; ++channel)
-		{
-			dagMod.newPlugValueFloat(pColor.child(channel), kGhostColor[channel]);
-		}
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(MPlug(ghost.oGhost, ghost.oMarker), MString(ghost.targetId.c_str())));
+		CHECK_MSTATUS_AND_RETURN_IT(PushOutScene::queueDisplayStyle(ghost.oGhost, static_cast<short>(ShapeType::Sphere), kGhostColor, dagMod));
 
 		const MFnDependencyNode fnCompose(ghost.oCompose);
 		const MPlug pRadius(ghost.oGhost, ghost.oRadius);
 		for (const char* scaleName : { "inputScaleX", "inputScaleY", "inputScaleZ" })
 		{
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pRadius, fnCompose.findPlug(scaleName, false, &status)));
+			MPlug pScale = fnCompose.findPlug(scaleName, false, &status);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pRadius, pScale));
 		}
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(fnCompose.findPlug("outputMatrix", false, &status), MPlug(ghost.oGhost, RigControlNode::aShapeTransform)));
+		MPlug pComposed = fnCompose.findPlug("outputMatrix", false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pComposed, MPlug(ghost.oGhost, RigControlNode::aShapeTransform)));
 
 		// The ghost's frame is where the control would be with no animation on it: its rest, then the delta the fixup passes on.
 		const MFnDependencyNode fnMult(ghost.oMult);
@@ -896,14 +895,16 @@ MStatus PoseSolverScene::queueCreateDisplays(const MObjectArray& oSolvers, MDagM
 		MPlug pDeltaIn = pMatrixIn.elementByLogicalIndex(1, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(MPlug(ghost.oFixup, RigFixupNode::aOutParentMatrix), pDeltaIn));
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(fnMult.findPlug("matrixSum", false, &status), MPlug(ghost.oGhost, MPxTransform::offsetParentMatrix)));
+		MPlug pPlace = fnMult.findPlug("matrixSum", false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pPlace, MPlug(ghost.oGhost, MPxTransform::offsetParentMatrix)));
 		oOutDisplays.append(ghost.oGhost);
 	}
 
 	for (const DrawParts& draw : draws)
 	{
-		dagMod.newPlugValueString(MPlug(draw.oDraw, draw.oMarker), MFnDependencyNode(draw.oSolver).name());
-		dagMod.newPlugValueDouble(MPlug(draw.oDraw, RigDrawNode::aSize), kDrawSize);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(MPlug(draw.oDraw, draw.oMarker), MFnDependencyNode(draw.oSolver).name()));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(MPlug(draw.oDraw, RigDrawNode::aSize), kDrawSize));
 
 		MIntArray styles;
 		MStringArray labels;
@@ -930,7 +931,9 @@ MStatus PoseSolverScene::queueCreateDisplays(const MObjectArray& oSolvers, MDagM
 				CHECK_MSTATUS_AND_RETURN_IT(status);
 				CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pStaticIn, frame.mStatic, dagMod));
 				CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(frame.pFollow, pMatrixIn.elementByLogicalIndex(1, &status)));
-				CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(fnMult.findPlug("matrixSum", false, &status), pFrame));
+				MPlug pFramePlace = fnMult.findPlug("matrixSum", false, &status);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pFramePlace, pFrame));
 			}
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(MPlug(draw.oSolver, RigPoseSolverNode::aWeights).elementByLogicalIndex(static_cast<unsigned int>(frame.poseIndex)),
 				pFrameWeights.elementByLogicalIndex(index, &status)));
@@ -998,12 +1001,17 @@ MStatus PoseSolverScene::queueResetGhosts(const MObjectArray& oGhosts, MDagModif
 {
 	for (unsigned int g = 0; g < oGhosts.length(); ++g)
 	{
-		const MFnDependencyNode fnGhost(oGhosts[g]);
-		for (const char* axis : { "X", "Y", "Z" })
+		for (const MObject* oTranslate : { &MPxTransform::translateX, &MPxTransform::translateY, &MPxTransform::translateZ })
 		{
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(fnGhost.findPlug((std::string("translate") + axis).c_str(), false), 0.0));
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueMAngle(fnGhost.findPlug((std::string("rotate") + axis).c_str(), false), MAngle(0.0)));
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(fnGhost.findPlug((std::string("scale") + axis).c_str(), false), 1.0));
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(MPlug(oGhosts[g], *oTranslate), 0.0));
+		}
+		for (const MObject* oRotate : { &MPxTransform::rotateX, &MPxTransform::rotateY, &MPxTransform::rotateZ })
+		{
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueMAngle(MPlug(oGhosts[g], *oRotate), MAngle(0.0)));
+		}
+		for (const MObject* oScale : { &MPxTransform::scaleX, &MPxTransform::scaleY, &MPxTransform::scaleZ })
+		{
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(MPlug(oGhosts[g], *oScale), 1.0));
 		}
 	}
 	return MStatus::kSuccess;

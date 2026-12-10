@@ -568,6 +568,13 @@ MString DagUtils::qualifyName(const MString& namespaceName, const std::string& n
 	return namespaceName + ":" + name.c_str();
 }
 
+std::string DagUtils::templatePathOf(const MPlug& pPlug)
+{
+	MFnDependencyNode fnNode(pPlug.node());
+	const MString attribute = pPlug.partialName(false, true, true, false, false, true);
+	return std::string(MNamespace::stripNamespaceFromName(fnNode.name()).asChar()) + "." + attribute.asChar();
+}
+
 MString DagUtils::getAbsoluteName(const MString& namespaceName, const MString& shortName)
 {
 	if (namespaceName.length() == 0)

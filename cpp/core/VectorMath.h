@@ -107,6 +107,12 @@ namespace VectorMath
 		return radians * 180.0 / kPi;
 	}
 
+	// Six digits are below any rig's tolerance and keep float noise (0.3 stored as 0.30000001) out of a template's text.
+	inline double roundedForTemplate(double value)
+	{
+		return std::round(value * 1.0e6) / 1.0e6;
+	}
+
 	// v turned by `angle` radians about the unit vector `axis`, right-handed (Rodrigues).
 	inline Vec3 rotateAboutAxis(const Vec3& v, const Vec3& axis, double angle)
 	{

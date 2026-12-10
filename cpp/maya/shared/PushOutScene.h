@@ -26,6 +26,10 @@ public:
 	// joint wired or a display node of the same name is already there.
 	static MStatus queueCreateDisplays(const MObjectArray& oPushOuts, MDagModifier& dagMod, MObjectArray& oOutDisplays, std::string& outError);
 
+	// Queues the look every temporary display control shares: its shape (a ShapeType value), filled and x-ray, in one wire colour. The
+	// pose solver's ghosts use it too. The caller runs doIt.
+	static MStatus queueDisplayStyle(const MObject& oDisplay, short shapeType, const float (&color)[3], MDagModifier& dagMod);
+
 	// Queues the deletion of each display and the two utility nodes it uses. The caller runs doIt.
 	static MStatus queueDeleteDisplays(const MObjectArray& oDisplays, MDagModifier& dagMod);
 

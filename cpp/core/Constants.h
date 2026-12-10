@@ -437,6 +437,7 @@ namespace RigAttr
 	inline constexpr const char* Constraints{ "constraints" };      // RigRoot message array
 	inline constexpr const char* ControlSpace{ "space" };           // dynamic enum on a constrained control
 	inline constexpr const char* Collisions{ "collisions" };        // RigRoot message array, one per rigPushOut node
+	// PoseSolvers and Remaps are the same strings as TemplateKey::PoseSolvers and TemplateKey::Remaps: they must stay equal.
 	inline constexpr const char* PoseSolvers{ "poseSolvers" };      // RigRoot message array, one per rigPoseSolver node
 	inline constexpr const char* Fixups{ "fixups" };                // RigRoot message array, one per rigFixup node
 	inline constexpr const char* Remaps{ "remaps" };                // RigRoot message array, one per rigRemap node
@@ -801,7 +802,8 @@ namespace TemplateKey
 	inline constexpr const char* OffsetRotate{ "rotate" };            // degrees, XYZ
 
 	// Pose solvers: the key of the list, then the keys of one entry. The name, drivers, mirror and weight reuse the
-	// constraint keys above.
+	// constraint keys above. The list key equals RigAttr::PoseSolvers, and mode, kernel, metric and translationScale equal
+	// PoseSolverAttr's: each pair must stay equal, since a template key is read into the node attribute of the same name.
 	inline constexpr const char* PoseSolvers{ "poseSolvers" };
 	inline constexpr const char* SolverMode{ "mode" };
 	inline constexpr const char* SolverTargets{ "targets" };          // "module.childPlug" ids, each given one rigFixup
@@ -815,6 +817,7 @@ namespace TemplateKey
 	inline constexpr const char* SolverRadiusAuto{ "auto" };
 
 	// Remaps: the key of the list, then the keys of one entry and of one channel. The remap's and the channel's name reuse Name.
+	// The list key equals RigAttr::Remaps: the pair must stay equal.
 	inline constexpr const char* Remaps{ "remaps" };
 	inline constexpr const char* RemapChannels{ "channels" };
 	inline constexpr const char* RemapSource{ "source" };         // "node.attribute" the channel reads
@@ -875,6 +878,7 @@ constexpr int enumIndexOf(const std::array<const char*, N>& names, std::string_v
 	return -1;
 }
 
+// The mode, kernel, metric and translationScale names equal TemplateKey's Solver* keys: each pair must stay equal.
 namespace PoseSolverAttr
 {
 	inline constexpr const char* Mode{ "mode" };
@@ -894,7 +898,7 @@ namespace PoseSolverAttr
 	inline constexpr const char* PoseData{ "poseData" };                   // the pose file's text (PoseSet::toJsonText)
 	inline constexpr const char* Weights{ "weights" };                     // one per pose, in the pose file's order
 	inline constexpr const char* FixupMatrices{ "fixupMatrices" };         // one per target
-	inline constexpr const char* RigRoot{ "rigRoot" };
+	inline constexpr const char* RigRoot{ RigAttr::RigRoot };   // the one name every node that hangs from a rig root uses
 }
 
 namespace FixupAttr
@@ -904,7 +908,7 @@ namespace FixupAttr
 	inline constexpr const char* ParentRest{ "parentRest" };
 	inline constexpr const char* ChildRest{ "childRest" };
 	inline constexpr const char* OutParentMatrix{ "outParentMatrix" };
-	inline constexpr const char* RigRoot{ "rigRoot" };
+	inline constexpr const char* RigRoot{ RigAttr::RigRoot };
 }
 
 // The types a template's collisions list holds. Strict values, like ConstraintTypes.
@@ -1005,7 +1009,7 @@ namespace RemapAttr
 	inline constexpr const char* Clamp{ "clamp" };
 	inline constexpr const char* Curve{ "curve" };             // child: a curve ramp
 	inline constexpr const char* Outputs{ "outputs" };         // double array, in channel order
-	inline constexpr const char* RigRoot{ "rigRoot" };
+	inline constexpr const char* RigRoot{ RigAttr::RigRoot };
 }
 
 // Keys inside the RigAttr::JointMarkup JSON. The side key reuses RigAttr::Side.

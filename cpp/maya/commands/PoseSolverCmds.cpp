@@ -351,21 +351,9 @@ MStatus MirrorRigSolverPoseCmd::doIt(const MArgList& args)
 	}
 
 	// The two solvers' ids pair by position, the way a template's mirror pairs them.
-	std::map<std::string, std::string> idMap;
-	for (std::size_t i = 0; i < source.driverIds.size(); ++i)
-	{
-		idMap[source.driverIds[i]] = other.driverIds[i];
-	}
-	for (std::size_t i = 0; i < source.targetIds.size(); ++i)
-	{
-		idMap[source.targetIds[i]] = other.targetIds[i];
-	}
 	const MString sourceNamespace = DagUtils::getTrimmedNamespace(source.oSolver);
-	const PoseSet reflected = source.poses.mirrored([&idMap](const std::string& id)
-		{
-			const auto found = idMap.find(id);
-			return found == idMap.end() ? id : found->second;
-		},
+	const PoseSet reflected = source.poses.mirrored(
+		PoseSolverConfig::pairedIdMapper(source.driverIds, other.driverIds, source.targetIds, other.targetIds),
 		[&sourceNamespace](const std::string& id)
 		{
 			return PoseSolverScene::channelNegates(sourceNamespace, id);

@@ -1,5 +1,6 @@
 #include "maya/nodes/Remap.h"
 #include "core/Constants.h"
+#include "core/VectorMath.h"
 #include "maya/shared/Utilities.h"
 
 #include <algorithm>
@@ -44,20 +45,6 @@ namespace
 	constexpr unsigned int kRampPositionChild = 0;
 	constexpr unsigned int kRampValueChild = 1;
 	constexpr unsigned int kRampInterpChild = 2;
-
-	// Six digits are enough for a template and keep float noise (0.3 stored as 0.30000001) out of it.
-	double roundedForTemplate(double value)
-	{
-		return std::round(value * 1.0e6) / 1.0e6;
-	}
-
-	// "rig:ctrl.translateY" -> "ctrl.translateY": the template's names are relative to the rig's namespace.
-	std::string templatePathOf(const MPlug& pPlug)
-	{
-		MFnDependencyNode fnNode(pPlug.node());
-		const MString attribute = pPlug.partialName(false, true, true, false, false, true);
-		return std::string(MNamespace::stripNamespaceFromName(fnNode.name()).asChar()) + "." + attribute.asChar();
-	}
 }
 
 RigRemapNode::RigRemapNode()
@@ -234,7 +221,8 @@ MStatus RigRemapNode::createRemap(const RemapBuildArgs& args, MDagModifier& dagM
 	}
 
 	MObject oRemap = dagMod.MDGModifier::createNode(RigRemapNode::id);
-	dagMod.renameNode(oRemap, args.name.c_str());
+	status = dagMod.renameNode(oRemap, args.name.c_str());
+	CHECK_MSTATUS_AND_RETURN_IT(status);
 	status = dagMod.doIt();
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
@@ -246,12 +234,12 @@ MStatus RigRemapNode::createRemap(const RemapBuildArgs& args, MDagModifier& dagM
 		MPlug pChannel = pChannels.elementByLogicalIndex(i, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 
-		dagMod.newPlugValueString(pChannel.child(aChannelName), channel.name.c_str());
-		dagMod.newPlugValueDouble(pChannel.child(aInMin), channel.range.inMin);
-		dagMod.newPlugValueDouble(pChannel.child(aInMax), channel.range.inMax);
-		dagMod.newPlugValueDouble(pChannel.child(aOutMin), channel.range.outMin);
-		dagMod.newPlugValueDouble(pChannel.child(aOutMax), channel.range.outMax);
-		dagMod.newPlugValueBool(pChannel.child(aClamp), channel.range.clamp);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(pChannel.child(aChannelName), channel.name.c_str()));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(pChannel.child(aInMin), channel.range.inMin));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(pChannel.child(aInMax), channel.range.inMax));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(pChannel.child(aOutMin), channel.range.outMin));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(pChannel.child(aOutMax), channel.range.outMax));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(pChannel.child(aClamp), channel.range.clamp));
 
 		// Every point of the curve gets the channel's interpolation. The values go through the modifier so a redo brings them back.
 		MPlug pCurve = pChannel.child(aCurve);
@@ -259,9 +247,9 @@ MStatus RigRemapNode::createRemap(const RemapBuildArgs& args, MDagModifier& dagM
 		{
 			MPlug pPoint = pCurve.elementByLogicalIndex(k, &status);
 			CHECK_MSTATUS_AND_RETURN_IT(status);
-			dagMod.newPlugValueFloat(pPoint.child(aRampPosition), static_cast<float>(channel.curve[k][0]));
-			dagMod.newPlugValueFloat(pPoint.child(aRampValue), static_cast<float>(channel.curve[k][1]));
-			dagMod.newPlugValueShort(pPoint.child(aRampInterp), static_cast<short>(channel.interp));
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pPoint.child(aRampPosition), static_cast<float>(channel.curve[k][0])));
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pPoint.child(aRampValue), static_cast<float>(channel.curve[k][1])));
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(pPoint.child(aRampInterp), static_cast<short>(channel.interp)));
 		}
 
 		if (!channel.source.empty())
@@ -295,10 +283,13 @@ MStatus RigRemapNode::createRemap(const RemapBuildArgs& args, MDagModifier& dagM
 	if (!args.oRigRoot.isNull())
 	{
 		MPlug pRigRootRemaps = MFnDependencyNode(args.oRigRoot).findPlug(RigAttr::Remaps, false, &status);
-		if (status && !pRigRootRemaps.isNull())
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		if (!pRigRootRemaps.isNull())
 		{
-			MPlug pSlot = pRigRootRemaps.elementByLogicalIndex(pRigRootRemaps.evaluateNumElements());
-			dagMod.connect(pSlot, MPlug(oRemap, aRigRoot));
+			MPlug pSlot = pRigRootRemaps.elementByLogicalIndex(pRigRootRemaps.evaluateNumElements(), &status);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+			status = dagMod.connect(pSlot, MPlug(oRemap, aRigRoot));
+			CHECK_MSTATUS_AND_RETURN_IT(status);
 		}
 	}
 
@@ -327,7 +318,7 @@ MStatus RigRemapNode::readChannelsJson(const MObject& oRemap, std::string& outJs
 		const MPlug pSource = pInput.source();
 		if (!pSource.isNull())
 		{
-			channel[TemplateKey::RemapSource] = templatePathOf(pSource);
+			channel[TemplateKey::RemapSource] = DagUtils::templatePathOf(pSource);
 		}
 		channel[TemplateKey::RemapInMin] = pChannel.child(aInMin).asDouble();
 		channel[TemplateKey::RemapInMax] = pChannel.child(aInMax).asDouble();
@@ -351,7 +342,7 @@ MStatus RigRemapNode::readChannelsJson(const MObject& oRemap, std::string& outJs
 		bool isMixed = false;
 		for (const CurveEval::Point& point : points)
 		{
-			curve.push_back({ roundedForTemplate(point.position), roundedForTemplate(point.value) });
+			curve.push_back({ VectorMath::roundedForTemplate(point.position), VectorMath::roundedForTemplate(point.value) });
 			isMixed = isMixed || point.interp != points.front().interp;
 		}
 		channel[TemplateKey::RemapCurve] = curve;
@@ -362,7 +353,7 @@ MStatus RigRemapNode::readChannelsJson(const MObject& oRemap, std::string& outJs
 		pOutputs.elementByLogicalIndex(pChannel.logicalIndex()).destinations(destinations);
 		if (destinations.length() > 0)
 		{
-			channel[TemplateKey::RemapConnectTo] = templatePathOf(destinations[0]);
+			channel[TemplateKey::RemapConnectTo] = DagUtils::templatePathOf(destinations[0]);
 		}
 		channels.push_back(channel);
 	}

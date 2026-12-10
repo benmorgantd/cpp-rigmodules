@@ -255,6 +255,22 @@ class PoseSolverInverse(SolveTestCase):
         for control in corrected:
             self.assertAlmostEqual(values_of(control).get("translateY", 0.0), 0.0, places=3)
 
+    def test_the_inverse_reproduces_a_fixup_that_moves_the_corrected_joints_by_exactly_the_authored_length(self):
+        # Worked by hand: RAISE translates the plug's frame by 0.5, and a rigid move of a frame moves every joint under it by 0.5
+        # whatever the frame's orientation. So the posed joints sit 0.5 from where they sit with the pose removed (the solver then
+        # outputs the identity), and the joints outside the corrected plug do not move. The inverse must land on the posed joints.
+        self.build_posed(LIVE_ENTRY)
+        _rest, posed_joints, _controls = self.round_trip({MOVER + ".rotateZ": 90})
+        self.assertJointsAt(posed_joints, tolerance=1e-3)
+        cmds.removeRigPose(SOLVER, pose="raised")
+        shifts = []
+        for joint, matrix in posed_joints.items():
+            now = cmds.xform(joint, query=True, worldSpace=True, translation=True)
+            shifts.append(sum((now[i] - matrix[12 + i]) ** 2 for i in range(3)) ** 0.5)
+        self.assertAlmostEqual(max(shifts), 0.5, places=3)
+        for shift in shifts:
+            self.assertTrue(abs(shift) < 1e-3 or abs(shift - 0.5) < 1e-3, shift)
+
     def test_a_float_solver_warns_that_the_pose_may_not_be_reproduced(self):
         self.build_posed(FLOAT_ENTRY)
         with CapturedWarnings() as warnings:
@@ -523,6 +539,38 @@ class PoseSolverGhosts(PoseSolverTestCase):
         cmds.undo()
         self.assertEqual(solver_report()["poses"]["poses"][0].get("fixups", {}), {})
         self.assertAlmostEqual(cmds.getAttr(ghosts()[0] + ".translateY"), 0.5, places=5)
+
+
+class PoseSolverFloatGhosts(PoseSolverTestCase):
+    """A float solver is captured from a ghost the same way a matrix solver is."""
+
+    def test_a_ghost_offset_becomes_the_fixup(self):
+        self.build_with_solver(FLOAT_ENTRY)
+        turn(30)
+        cmds.setRigPose(SOLVER, pose="raised")
+        cmds.showRigPoseSolvers(namespace=config.RIG_NAMESPACE)
+        cmds.setAttr(ghosts()[0] + ".translateY", 0.5)
+        cmds.setRigPose(SOLVER, pose="raised", capture=True)
+        for got, wanted in zip(fixup_translation(), (0.0, 0.5, 0.0)):
+            self.assertAlmostEqual(got, wanted, places=4)
+        self.assertAlmostEqual(cmds.getAttr(ghosts()[0] + ".translateY"), 0.0, places=6)
+
+
+class PoseSolverSpaceDriver(PoseSolverTestCase):
+    """A matrix driver measured in a space's frame is captured, weighed and drawn like one with no space."""
+
+    SPACE_ENTRY = dict(LIVE_ENTRY, drivers=[{"source": MOVER_ID, "space": DRIVER}])
+
+    def test_the_weight_is_1_at_the_pose_and_0_at_rest_and_the_draw_follows(self):
+        self.build_with_solver(self.SPACE_ENTRY)
+        turn(90)
+        capture("raised")
+        cmds.showRigPoseSolvers(namespace=config.RIG_NAMESPACE)
+        self.assertAlmostEqual(weights()[0], 1.0, places=4)
+        turn(0)
+        self.assertAlmostEqual(weights()[0], 0.0, places=4)
+        self.assertEqual(len(draws()), 1)
+        self.assertEqual(cmds.getAttr(draws()[0] + ".frameLabel"), ["raised"])
 
 
 class PoseSolverDraw(PoseSolverTestCase):

@@ -6,9 +6,11 @@
 #include "core/RbfSolve.h"
 
 #include <atomic>
+#include <mutex>
 #include <string>
 #include <vector>
 
+#include <maya/MArrayDataHandle.h>
 #include <maya/MDagModifier.h>
 #include <maya/MDataBlock.h>
 #include <maya/MMatrix.h>
@@ -98,13 +100,15 @@ private:
 
 	// Reads the drivers' live values, solves and fills fWeights and fFixups. Both outputs are served from this one solve: it runs again
 	// only after a plug of the node was dirtied (fSolveDirty), not once per output pulled.
-	void evaluate(MDataBlock& data);
+	void evaluate(MDataBlock& data, MArrayDataHandle& hDrivers);
 
 	// Each writes its output array (one value per pose, one matrix per target), in place when the elements already exist and through a
 	// builder when they do not.
 	void writeWeights(MDataBlock& data) const;
 	void writeFixups(MDataBlock& data) const;
 
+	// Guards everything below: compute() runs once per output plug, and the two may be pulled from different threads.
+	std::mutex fMutex;
 	std::atomic<bool> fNeedsConfigure{ true };
 	std::atomic<bool> fSolveDirty{ true };
 	bool fValid{ false };

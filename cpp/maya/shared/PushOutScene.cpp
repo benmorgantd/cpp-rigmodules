@@ -2,6 +2,7 @@
 #include "core/Constants.h"
 #include "core/JointMarkup.h"
 #include "core/PushOutSolve.h"
+#include "core/VectorMath.h"
 #include "maya/nodes/PushOut.h"
 #include "maya/nodes/RigControlNode.h"
 #include "maya/shared/JointMarkupScene.h"
@@ -40,12 +41,6 @@ namespace
 	bool isNodeOfType(const MObject& oNode, const char* typeName)
 	{
 		return !oNode.isNull() && MFnDependencyNode(oNode).typeName() == typeName;
-	}
-
-	// Three decimals would lose a joint-sized offset, ten make the text long: six is below any rig's tolerance.
-	double rounded(double value)
-	{
-		return std::round(value * 1.0e6) / 1.0e6;
 	}
 
 	// The node on the other end of a matrix plug's connection, or a null object.
@@ -193,14 +188,7 @@ MStatus PushOutScene::queueCreateDisplays(const MObjectArray& oPushOuts, MDagMod
 		dagMod.newPlugValueDouble(MPlug(part.oDisplay, part.oHalfLength), MPlug(part.oPushOut, RigPushOutNode::aHalfLength).asDouble());
 		dagMod.newPlugValueString(MPlug(part.oDisplay, part.oMarker), fnPushOut.name());
 
-		dagMod.newPlugValueShort(MPlug(part.oDisplay, RigControlNode::aShapeType), static_cast<short>(ShapeType::Capsule));
-		dagMod.newPlugValueBool(MPlug(part.oDisplay, RigControlNode::aFilled), true);
-		dagMod.newPlugValueBool(MPlug(part.oDisplay, RigControlNode::aXray), true);
-		MPlug pColor(part.oDisplay, RigControlNode::aWireColor);
-		for (unsigned int channel = 0; channel < 3; ++channel)
-		{
-			dagMod.newPlugValueFloat(pColor.child(channel), DisplayWireColor[channel]);
-		}
+		CHECK_MSTATUS_AND_RETURN_IT(queueDisplayStyle(part.oDisplay, static_cast<short>(ShapeType::Capsule), DisplayWireColor, dagMod));
 
 		// The size drives the shape: the diagonal is (halfLength, radius, radius), which RigControlNode reads as the capsule.
 		const MFnDependencyNode fnCompose(part.oCompose);
@@ -231,6 +219,19 @@ MStatus PushOutScene::queueCreateDisplays(const MObjectArray& oPushOuts, MDagMod
 	for (const DisplayParts& part : parts)
 	{
 		oOutDisplays.append(part.oDisplay);
+	}
+	return MStatus::kSuccess;
+}
+
+MStatus PushOutScene::queueDisplayStyle(const MObject& oDisplay, short shapeType, const float (&color)[3], MDagModifier& dagMod)
+{
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oDisplay, RigControlNode::aShapeType), shapeType));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oDisplay, RigControlNode::aFilled), true));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oDisplay, RigControlNode::aXray), true));
+	MPlug pColor(oDisplay, RigControlNode::aWireColor);
+	for (unsigned int channel = 0; channel < 3; ++channel)
+	{
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(channel), color[channel]));
 	}
 	return MStatus::kSuccess;
 }
@@ -298,11 +299,13 @@ bool PushOutScene::readCapsule(const MObject& oDisplay, std::string& outCapsuleJ
 
 	nlohmann::ordered_json capsule = nlohmann::ordered_json::object();
 	capsule[TemplateKey::CapsuleFollow] = { markup.side, markup.usage };
-	capsule[TemplateKey::CapsuleRadius] = rounded(radius);
-	capsule[TemplateKey::CapsuleHalfLength] = rounded(halfLength);
-	capsule[TemplateKey::CapsuleOffset][TemplateKey::OffsetTranslate] = { rounded(mOffset[3][0]), rounded(mOffset[3][1]), rounded(mOffset[3][2]) };
-	capsule[TemplateKey::CapsuleOffset][TemplateKey::OffsetRotate] = { rounded(VectorMath::toDegrees(euler.x)), rounded(VectorMath::toDegrees(euler.y)),
-		rounded(VectorMath::toDegrees(euler.z)) };
+	using VectorMath::roundedForTemplate;
+	capsule[TemplateKey::CapsuleRadius] = roundedForTemplate(radius);
+	capsule[TemplateKey::CapsuleHalfLength] = roundedForTemplate(halfLength);
+	capsule[TemplateKey::CapsuleOffset][TemplateKey::OffsetTranslate] = { roundedForTemplate(mOffset[3][0]), roundedForTemplate(mOffset[3][1]),
+		roundedForTemplate(mOffset[3][2]) };
+	capsule[TemplateKey::CapsuleOffset][TemplateKey::OffsetRotate] = { roundedForTemplate(VectorMath::toDegrees(euler.x)),
+		roundedForTemplate(VectorMath::toDegrees(euler.y)), roundedForTemplate(VectorMath::toDegrees(euler.z)) };
 	outCapsuleJson = capsule.dump();
 	return true;
 }

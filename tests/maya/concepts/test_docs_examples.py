@@ -907,6 +907,30 @@ class PoseSolverDocExamples(RigTestCase):
         with open(saved, encoding="utf-8") as handle:
             self.assertEqual([p["name"] for p in json.load(handle)["poses"]], ["raise90"])
 
+    def test_the_authoring_example_runs_as_written(self):
+        self.build_example()
+        saved = os.path.join(config.WORK_DIR, "authored.rigposes.json").replace("\\", "/")
+        code = pose_solver_doc_block("## Authoring", "python")
+        code = code.replace("hero_body:shoulderFix_00_L_CON", self.SOLVER).replace('namespace="hero_body"', "namespace=config.RIG_NAMESPACE")
+        code = code.replace("C:/assets/hero/poses/shoulder.rigposes.json", saved)
+        namespace = {"cmds": cmds, "config": config}
+        captures = 0
+        for line in code.splitlines():
+            if "# pose the arm" in line:
+                cmds.setAttr(rig_name("fkchain1_00_M_CTRL.rotateZ"), 90)   # a capture is refused while every driver is at rest
+            elif "# move the deltoid's ghost" in line:
+                ghosts = [n for n in cmds.ls(type="rigControlNode") if cmds.attributeQuery("rigPoseGhost", node=n, exists=True)]
+                self.assertEqual(len(ghosts), 1)
+                cmds.setAttr(ghosts[0] + ".translateY", 0.5)
+            elif line.strip() and not line.startswith("#"):
+                captures += "capture=True" in line
+                exec(line, namespace)
+        self.assertEqual(captures, 2)
+        with open(saved, encoding="utf-8") as handle:
+            pose = json.load(handle)["poses"][0]
+        self.assertEqual(pose["name"], "raise90")
+        self.assertAlmostEqual(pose["fixups"]["fkchain_02_L_MOD.start"]["translate"][1], 0.5, places=3)
+
     def test_the_pose_file_example_loads(self):
         self.build_example()
         path = os.path.join(config.WORK_DIR, "doc_poses.rigposes.json").replace("\\", "/")

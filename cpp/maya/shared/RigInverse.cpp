@@ -332,6 +332,8 @@ namespace
 		std::vector<int> fClipParents;
 		std::vector<MMatrix> fClipRestWorld;
 		mutable std::set<std::string> fWarnings;
+		mutable std::vector<double> fFixupInputs;    // scratch for fixupMatrix, which runs per fixup per frame
+		mutable std::vector<double> fFixupWeights;
 		RigInverse::ChannelNames fDerived;
 		RigInverse::ChannelNames fSupplied;
 	};
@@ -774,7 +776,8 @@ namespace
 	MMatrix Solver::fixupMatrix(const FixupState& fixup) const
 	{
 		const PoseSolverState& state = fPoseSolvers[static_cast<std::size_t>(fixup.solver)];
-		std::vector<double> inputs(state.driver.size() * 16, 0.0);
+		std::vector<double>& inputs = fFixupInputs;
+		inputs.assign(state.driver.size() * 16, 0.0);
 		for (std::size_t d = 0; d < state.driver.size(); ++d)
 		{
 			// A driver the inverse cannot follow is at rest, so its motion is the identity.
@@ -795,7 +798,8 @@ namespace
 			}
 		}
 
-		std::vector<double> weights(state.poseCount, 0.0);
+		std::vector<double>& weights = fFixupWeights;
+		weights.assign(state.poseCount, 0.0);
 		state.solver.evaluate(inputs.data(), weights.data());
 		const FixupBlend::Vector9 blended = FixupBlend::blend(weights.data(), state.fixupVectors.data() + fixup.target * state.poseCount, state.poseCount);
 		return MMatrix(FixupBlend::toMatrix(blended).m);

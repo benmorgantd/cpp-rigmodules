@@ -39,6 +39,11 @@ namespace PoseSolverConfig
 		const std::function<bool(const std::string&)>& negatesFloat, PoseSet& outPoses, std::vector<std::string>& outWarnings,
 		std::string& outError);
 
+	// Maps an id of a source solver to the id of the same position in its mirror, drivers with drivers and targets with targets: the
+	// two lists are the same length entry for entry (the shorter bounds the pairing). An id with no pair maps to itself.
+	std::function<std::string(const std::string&)> pairedIdMapper(const std::vector<std::string>& sourceDriverIds,
+		const std::vector<std::string>& driverIds, const std::vector<std::string>& sourceTargetIds, const std::vector<std::string>& targetIds);
+
 	// The ids the pose file keys a solver's drivers and targets by, in the template's order.
 	std::vector<std::string> driverIds(const RigPoseSolverData& solver);
 
