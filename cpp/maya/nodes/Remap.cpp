@@ -4,7 +4,6 @@
 #include "maya/shared/Utilities.h"
 
 #include <algorithm>
-#include <cmath>
 
 #include <nlohmann/json.hpp>
 
@@ -18,7 +17,6 @@
 #include <maya/MFnTypedAttribute.h>
 #include <maya/MGlobal.h>
 #include <maya/MIntArray.h>
-#include <maya/MNamespace.h>
 #include <maya/MPlugArray.h>
 #include <maya/MRampAttribute.h>
 

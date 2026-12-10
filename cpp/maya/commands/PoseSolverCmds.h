@@ -74,7 +74,7 @@ public:
 	static const char* aCommandString;
 };
 
-// cmds.mirrorRigSolverPose("shoulder_00_L_CON", pose="raise90", to="shoulder_00_R_CON")
+// cmds.mirrorRigSolverPose("shoulder_00_L_CON", pose="raise90", toSolver="shoulder_00_R_CON")
 //   Copies the pose onto the other side's solver, reflected across X (translation X and rotation Y and Z change sign, and a
 //   mirrorNegate float driver changes sign). The two solvers' drivers and targets pair by position. A combo needs its parents
 //   on the other solver already. The other solver's pose of that name is replaced.

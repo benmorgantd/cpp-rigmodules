@@ -184,9 +184,9 @@ MStatus PushOutScene::queueCreateDisplays(const MObjectArray& oPushOuts, MDagMod
 	for (const DisplayParts& part : parts)
 	{
 		const MFnDependencyNode fnPushOut(part.oPushOut);
-		dagMod.newPlugValueDouble(MPlug(part.oDisplay, part.oRadius), MPlug(part.oPushOut, RigPushOutNode::aRadius).asDouble());
-		dagMod.newPlugValueDouble(MPlug(part.oDisplay, part.oHalfLength), MPlug(part.oPushOut, RigPushOutNode::aHalfLength).asDouble());
-		dagMod.newPlugValueString(MPlug(part.oDisplay, part.oMarker), fnPushOut.name());
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(MPlug(part.oDisplay, part.oRadius), MPlug(part.oPushOut, RigPushOutNode::aRadius).asDouble()));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(MPlug(part.oDisplay, part.oHalfLength), MPlug(part.oPushOut, RigPushOutNode::aHalfLength).asDouble()));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(MPlug(part.oDisplay, part.oMarker), fnPushOut.name()));
 
 		CHECK_MSTATUS_AND_RETURN_IT(queueDisplayStyle(part.oDisplay, static_cast<short>(ShapeType::Capsule), DisplayWireColor, dagMod));
 
@@ -194,10 +194,18 @@ MStatus PushOutScene::queueCreateDisplays(const MObjectArray& oPushOuts, MDagMod
 		const MFnDependencyNode fnCompose(part.oCompose);
 		const MPlug pRadius(part.oDisplay, part.oRadius);
 		const MPlug pHalfLength(part.oDisplay, part.oHalfLength);
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pHalfLength, fnCompose.findPlug("inputScaleX", false, &status)));
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pRadius, fnCompose.findPlug("inputScaleY", false, &status)));
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pRadius, fnCompose.findPlug("inputScaleZ", false, &status)));
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(fnCompose.findPlug("outputMatrix", false, &status), MPlug(part.oDisplay, RigControlNode::aShapeTransform)));
+		const MPlug pScaleX = fnCompose.findPlug("inputScaleX", false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		const MPlug pScaleY = fnCompose.findPlug("inputScaleY", false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		const MPlug pScaleZ = fnCompose.findPlug("inputScaleZ", false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		const MPlug pComposed = fnCompose.findPlug("outputMatrix", false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pHalfLength, pScaleX));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pRadius, pScaleY));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pRadius, pScaleZ));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pComposed, MPlug(part.oDisplay, RigControlNode::aShapeTransform)));
 
 		// The display's place is the stored offset times the joint's live world.
 		const MFnDependencyNode fnMult(part.oMult);
@@ -211,7 +219,9 @@ MStatus PushOutScene::queueCreateDisplays(const MObjectArray& oPushOuts, MDagMod
 		MPlug pJointWorld = MPlug(part.oJoint, MPxTransform::worldMatrix).elementByLogicalIndex(0, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pJointWorld, pJointIn));
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(fnMult.findPlug("matrixSum", false, &status), MPlug(part.oDisplay, MPxTransform::offsetParentMatrix)));
+		const MPlug pMatrixSum = fnMult.findPlug("matrixSum", false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pMatrixSum, MPlug(part.oDisplay, MPxTransform::offsetParentMatrix)));
 	}
 	status = dagMod.doIt();
 	CHECK_MSTATUS_AND_RETURN_IT(status);
