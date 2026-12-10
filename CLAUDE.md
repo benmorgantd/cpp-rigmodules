@@ -57,9 +57,9 @@ Work on a branch (D20 and D21, amended 2026-12-01).
 
 - **A commit needs:** the build to succeed and the suite filtered to the changed area to pass, both through `maya-runner`. It also carries the docs that cut searching: `docs/source-map.md` rows for added or moved files, `CLAUDE.md` and rules edits, decision entries.
 - **Before `git push` or a merge into main**, one pass over `main..HEAD`: write the branch's tests (`tests/CLAUDE.md`), run the full suite, do the docs pass (`docs/CLAUDE.md`), then run `convention-reviewer`, `api-surface-diff` and `docs-auditor` once each on the range. Main only gets tested, documented work.
-- **Do not rerun the suite when it already passed** (author, 2026-11-18): if it passed on the current build and no source, test or build file has changed since, cite that run's TOTAL line instead.
+- **Do not rerun the suite when it already passed** (author, 2026-11-18): if it passed on the current build and no source, test or build file has changed since, cite its TOTAL line.
 - Report the TOTAL line, and any tier that failed, crashed or was blocked.
-- **Benchmarks** (`bench`, the fps and floor checks in `tools/perf/`) are slow and are not the suite. Run them only when the author asks (author, 2026-12-10: the run takes many minutes and the rig has been about 15 fps against the 30 fps target since the modules were added, so a new module or node no longer gets a bench run). For a change that could affect evaluation cost, say so and offer a run.
+- **Benchmarks** (`bench`, the fps and floor checks in `tools/perf/`) are slow and not the suite. Run them only when the author asks (author, 2026-12-10: a run takes many minutes, so new modules and nodes skip it). For a change that could affect evaluation cost, say so and offer a run.
 
 **Commit messages are documentation.** An imperative summary line under about 72 characters, a blank line, then bullets that cover:
 - what changed, grouped by area (core, plugin, tests, docs, tools)
@@ -80,7 +80,7 @@ Work on a branch (D20 and D21, amended 2026-12-01).
 ## Conventions that apply everywhere
 
 - **Long flag names** everywhere (`-usage`, never `-us`). Short names appear only inside `newSyntax()`, which needs them. Code reads flags through file-local long-name constants.
-- **No MEL anywhere** (docs, `design/`, code, comments, tests, replies) except an Attribute Editor template, `scripts/AE<nodeType>Template.mel` (author, 2026-12-10): Maya finds one only as that global MEL procedure. A Python route is unconfirmed. Command examples are Python `maya.cmds` with long flag names, a list for a multi-use flag: `cmds.rigJointMarkup("skel:arm_00_M_JNT", usage="arm", side="Left", export=True)`.
+- **Command examples are Python `maya.cmds`, never MEL** (Attribute Editor templates excepted: `.claude/rules/cpp.md`), in docs, `design/`, comments, commit messages and replies: `cmds.rigJointMarkup("skel:arm_00_M_JNT", usage="arm", side="Left", export=True)`. Keywords are the long flag names, and a multi-use flag takes a list.
 - **No import aliases in Python.** Write `import bmaya.core.asset` and call `bmaya.core.asset.Asset.create(...)`. The one exception is `import maya.cmds as cmds`.
 - **Sibling repo mayadev** (`C:\Users\bmorgan\Documents\dev\maya\mayadev`, package `bmaya`) depends on RigModules, never the reverse. Before renaming, removing or reshaping a command, flag, return value or `rigmodules` function, search mayadev's `py/scripts`, `toolsets` and `tests` (`mayadev-callsites`) and list the call sites it breaks. Propose mayadev edits, never make them. The rest is in `.claude/rules/mayadev-boundary.md`.
 

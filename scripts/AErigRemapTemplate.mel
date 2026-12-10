@@ -1,4 +1,4 @@
-// Attribute Editor template for the rigRemap node. This is the one MEL file in the repo.
+// Attribute Editor template for the rigRemap node.
 //
 // Maya finds an Attribute Editor template only as the global MEL procedure AE<nodeType>Template, found by file name on
 // MAYA_SCRIPT_PATH, so the file is named for the node type. RigModules.mod puts this folder on the path.

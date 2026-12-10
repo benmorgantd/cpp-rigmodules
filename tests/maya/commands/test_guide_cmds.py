@@ -323,7 +323,13 @@ class GuideFiles(GuideTestCase):
             handle.write("{not json")
         self.assertMayaError(lambda: cmds.loadRigGuides(file=self.path), "failed validation")
         self.assertMayaError(lambda: cmds.loadRigGuides(file="nowhere.json"), "guides file")
-        self.assertMayaError(lambda: cmds.loadRigGuides(file="nowhere"), "RIGMODULES_GUIDES")
+        # The runner loads RigModules.mod, which sets the variable, so unset it to test a session without the module file.
+        folder = os.environ.pop("RIGMODULES_GUIDES", None)
+        try:
+            self.assertMayaError(lambda: cmds.loadRigGuides(file="nowhere"), "RIGMODULES_GUIDES")
+        finally:
+            if folder is not None:
+                os.environ["RIGMODULES_GUIDES"] = folder
         self.assertEqual(len(cmds.ls()), nodes)
 
     def test_load_undoes_in_one_step(self):

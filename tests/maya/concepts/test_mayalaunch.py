@@ -80,6 +80,18 @@ class EnvironmentTests(unittest.TestCase):
             self.assertEqual(env["TMP"], env["TEMP"])
             self.assertTrue(os.path.isdir(env["TEMP"]))
 
+    def test_the_repo_root_with_the_module_file_leads_the_module_path(self):
+        self.assertTrue(os.path.isfile(os.path.join(process.MODULE_ROOT, "RigModules.mod")))
+        old = os.environ.pop("MAYA_MODULE_PATH", None)
+        try:
+            self.assertEqual(process.child_environment()["MAYA_MODULE_PATH"], process.MODULE_ROOT)
+            os.environ["MAYA_MODULE_PATH"] = "elsewhere"
+            self.assertEqual(process.child_environment()["MAYA_MODULE_PATH"], process.MODULE_ROOT + os.pathsep + "elsewhere")
+        finally:
+            os.environ.pop("MAYA_MODULE_PATH", None)
+            if old is not None:
+                os.environ["MAYA_MODULE_PATH"] = old
+
     def test_extra_values_are_strings(self):
         self.assertEqual(process.child_environment(extra={"PERF_COUNT": 5})["PERF_COUNT"], "5")
 
