@@ -4,6 +4,7 @@
 #include "core/JointMarkup.h"
 #include "maya/ModuleRegistry.h"
 #include "maya/nodes/Constraints.h"
+#include "maya/nodes/Fixup.h"
 #include "maya/nodes/PushOut.h"
 #include "maya/shared/JointMarkupScene.h"
 #include "maya/shared/ModuleInverse.h"
@@ -618,6 +619,23 @@ namespace
 				readPushOut(oPushOut, clipJointByMarkup, plug.pushOut);
 				plug.mParentRest = DagUtils::getMatrixFromPlug(MPlug(oPushOut, RigPushOutNode::aParentRest));
 				pParentMatrix = MPlug(oPushOut, RigPushOutNode::aParentMatrix);
+				pSource = pParentMatrix.source();
+				if (pSource.isNull())
+				{
+					continue;
+				}
+			}
+
+			// A fixup sits between the constraint and the push out. Its correction depends on the solved driver controls, which the
+			// inverse does not know until their modules are solved, so it is read through (what feeds it is read as usual, with
+			// the rest the fixup holds) and the solve says the correction may not be reproduced.
+			if (MFnDependencyNode(pSource.node()).typeId() == RigFixupNode::id)
+			{
+				const MObject oFixup = pSource.node();
+				plug.mParentRest = DagUtils::getMatrixFromPlug(MPlug(oFixup, RigFixupNode::aParentRest));
+				pParentMatrix = MPlug(oFixup, RigFixupNode::aParentMatrix);
+				fWarnings.insert("The fixup " + std::string(MFnDependencyNode(oFixup).name().asChar())
+					+ " is not followed by the inverse: the pose it corrects may not be reproduced.");
 				pSource = pParentMatrix.source();
 				if (pSource.isNull())
 				{

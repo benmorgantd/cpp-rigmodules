@@ -39,6 +39,8 @@ public:
 	static MObject aRigTemplateName;
 	static MObject aConstraints;
 	static MObject aCollisions;
+	static MObject aPoseSolvers;
+	static MObject aFixups;
 	static MObject aJointDisplayLayer;
 	static MObject aMeshDisplayLayer;
 	static MObject aControlDisplayLayer;

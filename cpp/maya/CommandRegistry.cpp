@@ -5,6 +5,7 @@
 #include "maya/commands/GuideCmds.h"
 #include "maya/commands/JointMarkupCmd.h"
 #include "maya/commands/MarkerCmds.h"
+#include "maya/commands/PoseSolverCmds.h"
 #include "maya/commands/PushOutCmds.h"
 #include "maya/commands/RenameRigNodesCmd.h"
 #include "maya/commands/RigControlCmds.h"
@@ -74,6 +75,14 @@ const std::vector<CommandDescriptor>& CommandRegistry::all()
 		{ ShowRigPushOutsCmd::aCommandString, ShowRigPushOutsCmd::creator, ShowRigPushOutsCmd::newSyntax },
 		{ HideRigPushOutsCmd::aCommandString, HideRigPushOutsCmd::creator, HideRigPushOutsCmd::newSyntax },
 		{ GetRigPushOutCapsuleCmd::aCommandString, GetRigPushOutCapsuleCmd::creator, GetRigPushOutCapsuleCmd::newSyntax },
+		{ SetRigPoseCmd::aCommandString, SetRigPoseCmd::creator, SetRigPoseCmd::newSyntax },
+		{ RemoveRigPoseCmd::aCommandString, RemoveRigPoseCmd::creator, RemoveRigPoseCmd::newSyntax },
+		{ RenameRigPoseCmd::aCommandString, RenameRigPoseCmd::creator, RenameRigPoseCmd::newSyntax },
+		{ MirrorRigSolverPoseCmd::aCommandString, MirrorRigSolverPoseCmd::creator, MirrorRigSolverPoseCmd::newSyntax },
+		{ SaveRigPosesCmd::aCommandString, SaveRigPosesCmd::creator, SaveRigPosesCmd::newSyntax },
+		{ LoadRigPosesCmd::aCommandString, LoadRigPosesCmd::creator, LoadRigPosesCmd::newSyntax },
+		{ GetRigPoseSolverCmd::aCommandString, GetRigPoseSolverCmd::creator, GetRigPoseSolverCmd::newSyntax },
+		{ CreateRigPoseSolversCmd::aCommandString, CreateRigPoseSolversCmd::creator, CreateRigPoseSolversCmd::newSyntax },
 		{ CreateRigGuideCmd::aCommandString, CreateRigGuideCmd::creator, CreateRigGuideCmd::newSyntax },
 		{ SetRigGuideJointCountCmd::aCommandString, SetRigGuideJointCountCmd::creator, SetRigGuideJointCountCmd::newSyntax },
 		{ InsertRigGuidePinCmd::aCommandString, InsertRigGuidePinCmd::creator, InsertRigGuidePinCmd::newSyntax },

@@ -1,0 +1,144 @@
+#pragma once
+
+#include <maya/MArgList.h>
+#include <maya/MDagModifier.h>
+#include <maya/MPxCommand.h>
+#include <maya/MStatus.h>
+#include <maya/MString.h>
+#include <maya/MSyntax.h>
+
+// The pose solver's commands (design/rbf-and-remap.md section 8). The logic is maya/shared/PoseSolverScene and core/PoseSet: these
+// parse flags and delegate. A solver is named by its rigPoseSolver node. Every edit writes the solver's pose data through one modifier,
+// so it undoes. The pose file is `*.rigposes.json`, version 1. A float driver's value is the channel's stored value (radians for an
+// angle), the number the solver reads.
+
+// The undo and redo every command that edits the scene shares: the subclass's doIt queues into fDagMod and runs it.
+class PoseSolverEditCmd : public MPxCommand
+{
+public:
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+protected:
+	MDagModifier fDagMod;
+};
+
+// cmds.setRigPose("shoulder_00_L_CON", pose="raise90")
+//   -> the pose's name. Adds a pose with no location: its weight is 0 and its fixups are the identity, so the rig builds with it
+//   before anyone authors it. Fails when the name is taken.
+// cmds.setRigPose("shoulder_00_L_CON", pose="raise90", capture=True, fixups=json.dumps({"deltoid_00_L_MOD.start": {"translate": [0, 0.4, 0]}}))
+//   -> the pose's name. Captures the live drivers as the pose's location, and `fixups` (target id to translate, rotate in degrees and
+//   scale; a target left out is the identity) as what the rig should do here. The stored fixup is the residual that makes the solver
+//   output that value, so a pose that other poses already move is not counted twice. Fails where the live weight of the pose is under
+//   0.001 (the drivers are not on it), or the poses cannot be solved (two in one place, one on the rest). Without `fixups` only the
+//   location is captured and the pose keeps its fixups. An existing pose is captured again the same way.
+// cmds.setRigPose("shoulder_00_L_CON", pose="raiseForward", capture=True, combo=["raise90", "forward90"], fixups=...)
+//   -> a combo of 2 to 4 base poses: no location, its weight is the product of its parents', its fixup a residual on top of theirs.
+//   `controlPose` (JSON text, control name to channel values) is stored as the pose's snapshot for tooling.
+class SetRigPoseCmd : public PoseSolverEditCmd
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+};
+
+// cmds.removeRigPose("shoulder_00_L_CON", pose="raise90")
+//   Removes the pose. Fails while a combo names it as a parent.
+class RemoveRigPoseCmd : public PoseSolverEditCmd
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+};
+
+// cmds.renameRigPose("shoulder_00_L_CON", pose="raise90", name="armUp")
+//   Renames the pose, and the parent entries of the combos that name it. A pose name is public API: saved pose files use it.
+class RenameRigPoseCmd : public PoseSolverEditCmd
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+};
+
+// cmds.mirrorRigSolverPose("shoulder_00_L_CON", pose="raise90", to="shoulder_00_R_CON")
+//   Copies the pose onto the other side's solver, reflected across X (translation X and rotation Y and Z change sign, and a
+//   mirrorNegate float driver changes sign). The two solvers' drivers and targets pair by position. A combo needs its parents
+//   on the other solver already. The other solver's pose of that name is replaced.
+class MirrorRigSolverPoseCmd : public PoseSolverEditCmd
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+};
+
+// cmds.saveRigPoses("shoulder_00_L_CON", file="C:/assets/hero/poses/shoulder.rigposes.json")
+//   Writes the solver's poses as a version 1 pose file, stamped with a hash of its driver and target ids. Not undoable.
+class SaveRigPosesCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+};
+
+// cmds.loadRigPoses("shoulder_00_L_CON", file="C:/assets/hero/poses/shoulder.rigposes.json")
+//   -> "ok", or "idMismatch" when the file was made for other driver and target lists: poses for ids the solver lacks are dropped with
+//   a warning and new ids sit at the identity. A mismatch is a status, not an error. Replaces the solver's poses. Fails for a bad file,
+//   or poses that cannot be solved. Undoable.
+class LoadRigPosesCmd : public PoseSolverEditCmd
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+};
+
+// cmds.getRigPoseSolver("shoulder_00_L_CON")
+//   -> JSON text: {"name", "mode", "drivers": [ids], "targets": [ids], "status": "" or why the solve is not running,
+//   "weights": {pose name: live weight}, "poses": the pose file's object}. Not undoable.
+class GetRigPoseSolverCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+};
+
+// cmds.createRigPoseSolvers(solvers=json.dumps([...]), namespace="skel", templateFile="C:/assets/hero/rigs/body/template.json")
+//   -> the names of the solver nodes it made. `solvers` is a template's `poseSolvers` list, with the same keys and checks, built on the
+//   modules and controls that exist in the namespace, with or without a rig. A relative `poseFile` is read against templateFile the way a
+//   build reads it. Entries are not mirrored: list both sides. Undoable.
+class CreateRigPoseSolversCmd : public PoseSolverEditCmd
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MString fNamespace;   // without colons at its ends, "" for the root
+};

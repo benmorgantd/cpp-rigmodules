@@ -9,7 +9,9 @@
 #include "maya/modules/SingleJointModule.h"
 #include "maya/modules/TwoBoneIkModule.h"
 #include "maya/nodes/Constraints.h"
+#include "maya/nodes/Fixup.h"
 #include "maya/nodes/LookRoot.h"
+#include "maya/nodes/PoseSolver.h"
 #include "maya/nodes/PushOut.h"
 #include "maya/nodes/RigRoot.h"
 #include "maya/shared/RigModule.h"
@@ -79,6 +81,16 @@ const std::vector<ModuleDescriptor>& ModuleRegistry::all()
             "rigPushOut", "RigPushOut", RigPushOutNode::id,
             RigPushOutNode::creator, RigPushOutNode::initialize,
             {}, nullptr, nullptr, false   // built by RigPushOutNode::createPushOut, not as a module
+        },
+        {
+            "rigPoseSolver", "RigPoseSolver", RigPoseSolverNode::id,
+            RigPoseSolverNode::creator, RigPoseSolverNode::initialize,
+            {}, nullptr, nullptr, false   // built by PoseSolverScene::build, not as a module
+        },
+        {
+            "rigFixup", "RigFixup", RigFixupNode::id,
+            RigFixupNode::creator, RigFixupNode::initialize,
+            {}, nullptr, nullptr, false   // built by RigFixupNode::createFixup, not as a module
         },
         {
             "lookRoot", "LookRoot", LookRootNode::id,

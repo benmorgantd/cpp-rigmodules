@@ -168,6 +168,7 @@
     <ClCompile Include="core\ControlAnimFile.cpp" />
     <ClCompile Include="core\RigKeys.cpp" />
     <ClCompile Include="core\PoseBlend.cpp" />
+    <ClCompile Include="core\PoseSolverConfig.cpp" />
     <ClCompile Include="core\PushOutSolve.cpp" />
     <ClCompile Include="core\PoseSet.cpp" />
     <ClCompile Include="core\RbfSolve.cpp" />
@@ -212,6 +213,7 @@
     <ClCompile Include="maya\commands\RigPoseCmds.cpp" />
     <ClCompile Include="maya\commands\MarkerCmds.cpp" />
     <ClCompile Include="maya\commands\GuideCmds.cpp" />
+    <ClCompile Include="maya\commands\PoseSolverCmds.cpp" />
     <ClCompile Include="maya\commands\PushOutCmds.cpp" />
     <ClCompile Include="maya\commands\SkeletonCmds.cpp" />
     <ClCompile Include="maya\commands\SkinWeightCmds.cpp" />
@@ -225,6 +227,8 @@
     <ClCompile Include="maya\modules\SingleJointModule.cpp" />
     <ClCompile Include="maya\modules\TwoBoneIkModule.cpp" />
     <ClCompile Include="maya\nodes\Constraints.cpp" />
+    <ClCompile Include="maya\nodes\Fixup.cpp" />
+    <ClCompile Include="maya\nodes\PoseSolver.cpp" />
     <ClCompile Include="maya\nodes\PushOut.cpp" />
     <ClCompile Include="maya\nodes\RigControlNode.cpp" />
     <ClCompile Include="maya\nodes\RigDrawNode.cpp" />
@@ -251,6 +255,7 @@
     <ClCompile Include="maya\shared\SelectionSetScene.cpp" />
     <ClCompile Include="maya\shared\MarkerScene.cpp" />
     <ClCompile Include="maya\shared\GuideScene.cpp" />
+    <ClCompile Include="maya\shared\PoseSolverScene.cpp" />
     <ClCompile Include="maya\shared\PushOutScene.cpp" />
     <ClCompile Include="maya\shared\SkeletonScene.cpp" />
     <ClCompile Include="maya\shared\LookScene.cpp" />
@@ -307,6 +312,7 @@
     <ClInclude Include="core\ControlAnimFile.h" />
     <ClInclude Include="core\RigKeys.h" />
     <ClInclude Include="core\PoseBlend.h" />
+    <ClInclude Include="core\PoseSolverConfig.h" />
     <ClInclude Include="core\PushOutSolve.h" />
     <ClInclude Include="core\PoseSet.h" />
     <ClInclude Include="core\RbfSolve.h" />
@@ -353,6 +359,7 @@
     <ClInclude Include="maya\commands\RigPoseCmds.h" />
     <ClInclude Include="maya\commands\MarkerCmds.h" />
     <ClInclude Include="maya\commands\GuideCmds.h" />
+    <ClInclude Include="maya\commands\PoseSolverCmds.h" />
     <ClInclude Include="maya\commands\PushOutCmds.h" />
     <ClInclude Include="maya\commands\SkeletonCmds.h" />
     <ClInclude Include="maya\commands\SkinWeightCmds.h" />
@@ -369,6 +376,8 @@
     <ClInclude Include="maya\shared\RigBuild.h" />
     <ClInclude Include="maya\shared\TwoBoneIkSolve.h" />
     <ClInclude Include="maya\nodes\Constraints.h" />
+    <ClInclude Include="maya\nodes\Fixup.h" />
+    <ClInclude Include="maya\nodes\PoseSolver.h" />
     <ClInclude Include="maya\nodes\PushOut.h" />
     <ClInclude Include="maya\nodes\RigControlNode.h" />
     <ClInclude Include="maya\nodes\RigDrawNode.h" />
@@ -393,6 +402,7 @@
     <ClInclude Include="maya\shared\SelectionSetScene.h" />
     <ClInclude Include="maya\shared\MarkerScene.h" />
     <ClInclude Include="maya\shared\GuideScene.h" />
+    <ClInclude Include="maya\shared\PoseSolverScene.h" />
     <ClInclude Include="maya\shared\PushOutScene.h" />
     <ClInclude Include="maya\shared\SkeletonScene.h" />
     <ClInclude Include="maya\shared\LookScene.h" />

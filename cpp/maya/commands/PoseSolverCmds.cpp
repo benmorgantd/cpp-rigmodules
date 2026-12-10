@@ -1,0 +1,625 @@
+#include "maya/commands/PoseSolverCmds.h"
+#include "core/Constants.h"
+#include "core/PoseSet.h"
+#include "core/PoseSolverConfig.h"
+#include "core/RigTemplateValidation.h"
+#include "core/StringUtils.h"
+#include "maya/nodes/PoseSolver.h"
+#include "maya/shared/PoseSolverScene.h"
+#include "maya/shared/Utilities.h"
+
+#include <algorithm>
+#include <map>
+#include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include <maya/MArgDatabase.h>
+#include <maya/MFnDependencyNode.h>
+#include <maya/MGlobal.h>
+#include <maya/MStringArray.h>
+
+namespace
+{
+	constexpr const char* kPoseFlag{ "-pose" };
+	constexpr const char* kCaptureFlag{ "-capture" };
+	constexpr const char* kComboFlag{ "-combo" };
+	constexpr const char* kFixupsFlag{ "-fixups" };
+	constexpr const char* kControlPoseFlag{ "-controlPose" };
+	constexpr const char* kNameFlag{ "-name" };
+	constexpr const char* kToFlag{ "-to" };
+	constexpr const char* kFileFlag{ "-file" };
+	constexpr const char* kSolversFlag{ "-solvers" };
+	constexpr const char* kNamespaceFlag{ "-namespace" };
+	constexpr const char* kTemplateFlag{ "-templateFile" };
+
+	// The solver the command's one object names, read back.
+	MStatus openSolver(const MArgDatabase& argData, const char* commandName, PoseSolverInfo& outInfo)
+	{
+		MString solverName;
+		CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readSingleObject(argData, commandName, "pose solver", solverName));
+		MObject oSolver;
+		if (!DagUtils::getMObjectFromName(solverName, oSolver) || MFnDependencyNode(oSolver).typeId() != RigPoseSolverNode::id)
+		{
+			MGlobal::displayError(solverName + " is not a rigPoseSolver node.");
+			return MStatus::kFailure;
+		}
+		return PoseSolverScene::readSolver(oSolver, outInfo);
+	}
+
+	MStatus readString(const MArgDatabase& argData, const char* flag, const char* commandName, std::string& outValue)
+	{
+		if (!argData.isFlagSet(flag))
+		{
+			MGlobal::displayError(MString(commandName) + " needs " + flag + ".");
+			return MStatus::kFailure;
+		}
+		MString text;
+		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(flag, 0, text));
+		outValue = text.asChar();
+		return MStatus::kSuccess;
+	}
+
+	// The poses as they would be saved must hold together and have a solve, or nothing is written.
+	bool isSolvable(const PoseSolverInfo& info, const PoseSet& poses, std::string& outError)
+	{
+		RbfSolve::Solver trial;
+		return poses.validate(outError) && trial.configure(poses, info.driverIds, info.driverWeights, info.settings, outError);
+	}
+
+	MStatus commit(const PoseSolverInfo& info, const PoseSet& poses, MDagModifier& dagMod, const char* commandName)
+	{
+		std::string error;
+		if (!isSolvable(info, poses, error))
+		{
+			MGlobal::displayError(MString(commandName) + ": " + error.c_str());
+			return MStatus::kFailure;
+		}
+		CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::writePoses(info.oSolver, info, poses, dagMod));
+		return dagMod.doIt();
+	}
+
+	// The solver's namespace without colons at its ends.
+	MString solverNamespace(const MObject& oSolver)
+	{
+		return StringUtils::trim(DagUtils::getAbsoluteNamespace(oSolver).asChar(), ':').c_str();
+	}
+}
+
+// PoseSolverEditCmd ------------------------------------------------------------------------------
+MStatus PoseSolverEditCmd::redoIt()
+{
+	return fDagMod.doIt();
+}
+
+MStatus PoseSolverEditCmd::undoIt()
+{
+	return fDagMod.undoIt();
+}
+
+bool PoseSolverEditCmd::isUndoable() const
+{
+	return true;
+}
+
+// setRigPose -------------------------------------------------------------------------------------
+const char* SetRigPoseCmd::aCommandString = "setRigPose";
+
+void* SetRigPoseCmd::creator()
+{
+	return new SetRigPoseCmd();
+}
+
+MSyntax SetRigPoseCmd::newSyntax()
+{
+	MSyntax syntax;
+	CHECK_MSTATUS(syntax.addFlag("-p", kPoseFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-cap", kCaptureFlag, MSyntax::kBoolean));
+	CHECK_MSTATUS(syntax.addFlag("-cmb", kComboFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.makeFlagMultiUse(kComboFlag));
+	CHECK_MSTATUS(syntax.addFlag("-fx", kFixupsFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-cp", kControlPoseFlag, MSyntax::kString));
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus SetRigPoseCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	PoseSolverInfo info;
+	CHECK_MSTATUS_AND_RETURN_IT(openSolver(argData, aCommandString, info));
+	std::string poseName;
+	CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kPoseFlag, aCommandString, poseName));
+
+	bool capture = false;
+	if (argData.isFlagSet(kCaptureFlag))
+	{
+		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kCaptureFlag, 0, capture));
+	}
+	std::vector<std::string> combo;
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringList(argData, kComboFlag, combo));
+	if (!capture && (!combo.empty() || argData.isFlagSet(kFixupsFlag)))
+	{
+		MGlobal::displayError(MString(aCommandString) + ": -combo and -fixups need -capture.");
+		return MStatus::kFailure;
+	}
+
+	PoseSet poses = info.poses;
+	std::string error;
+	if (!capture)
+	{
+		if (poses.indexOf(poseName) >= 0)
+		{
+			MGlobal::displayError(MString(aCommandString) + ": the solver already has a pose '" + poseName.c_str() + "'.");
+			return MStatus::kFailure;
+		}
+		Pose undefinedPose;
+		undefinedPose.name = poseName;
+		poses.poses.push_back(undefinedPose);
+	}
+	else
+	{
+		std::map<std::string, FixupBlend::Trs> posed;
+		bool hasFixups = false;
+		if (argData.isFlagSet(kFixupsFlag))
+		{
+			std::string text;
+			CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kFixupsFlag, aCommandString, text));
+			if (!PoseSet::fixupsFromJsonText(text, posed, error))
+			{
+				MGlobal::displayError(MString(aCommandString) + ": " + error.c_str());
+				return MStatus::kFailure;
+			}
+			hasFixups = true;
+		}
+		if (!PoseSolverScene::capturePose(info, poseName, combo, hasFixups ? &posed : nullptr, poses, error))
+		{
+			MGlobal::displayError(MString(aCommandString) + ": " + error.c_str());
+			return MStatus::kFailure;
+		}
+	}
+
+	if (argData.isFlagSet(kControlPoseFlag))
+	{
+		std::string text;
+		CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kControlPoseFlag, aCommandString, text));
+		const nlohmann::json controlPose = nlohmann::json::parse(text, nullptr, false);
+		if (!controlPose.is_object())
+		{
+			MGlobal::displayError(MString(aCommandString) + ": -controlPose must be a JSON object of control names to channel values.");
+			return MStatus::kFailure;
+		}
+		const int index = poses.indexOf(poseName);
+		poses.poses[static_cast<std::size_t>(index)].controlPose = controlPose;
+	}
+
+	CHECK_MSTATUS_AND_RETURN_IT(commit(info, poses, fDagMod, aCommandString));
+	setResult(MString(poseName.c_str()));
+	return MStatus::kSuccess;
+}
+
+// removeRigPose ----------------------------------------------------------------------------------
+const char* RemoveRigPoseCmd::aCommandString = "removeRigPose";
+
+void* RemoveRigPoseCmd::creator()
+{
+	return new RemoveRigPoseCmd();
+}
+
+MSyntax RemoveRigPoseCmd::newSyntax()
+{
+	MSyntax syntax;
+	CHECK_MSTATUS(syntax.addFlag("-p", kPoseFlag, MSyntax::kString));
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus RemoveRigPoseCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	PoseSolverInfo info;
+	CHECK_MSTATUS_AND_RETURN_IT(openSolver(argData, aCommandString, info));
+	std::string poseName;
+	CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kPoseFlag, aCommandString, poseName));
+
+	PoseSet poses = info.poses;
+	const int index = poses.indexOf(poseName);
+	if (index < 0)
+	{
+		MGlobal::displayError(MString(aCommandString) + ": the solver has no pose '" + poseName.c_str() + "'.");
+		return MStatus::kFailure;
+	}
+	for (const Pose& pose : poses.poses)
+	{
+		if (std::find(pose.parents.begin(), pose.parents.end(), poseName) != pose.parents.end())
+		{
+			MGlobal::displayError(MString(aCommandString) + ": the combo '" + pose.name.c_str() + "' names '" + poseName.c_str() + "'. Remove it first.");
+			return MStatus::kFailure;
+		}
+	}
+	poses.poses.erase(poses.poses.begin() + index);
+	return commit(info, poses, fDagMod, aCommandString);
+}
+
+// renameRigPose ----------------------------------------------------------------------------------
+const char* RenameRigPoseCmd::aCommandString = "renameRigPose";
+
+void* RenameRigPoseCmd::creator()
+{
+	return new RenameRigPoseCmd();
+}
+
+MSyntax RenameRigPoseCmd::newSyntax()
+{
+	MSyntax syntax;
+	CHECK_MSTATUS(syntax.addFlag("-p", kPoseFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-n", kNameFlag, MSyntax::kString));
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus RenameRigPoseCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	PoseSolverInfo info;
+	CHECK_MSTATUS_AND_RETURN_IT(openSolver(argData, aCommandString, info));
+	std::string poseName;
+	std::string newName;
+	CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kPoseFlag, aCommandString, poseName));
+	CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kNameFlag, aCommandString, newName));
+
+	PoseSet poses = info.poses;
+	const int index = poses.indexOf(poseName);
+	if (index < 0)
+	{
+		MGlobal::displayError(MString(aCommandString) + ": the solver has no pose '" + poseName.c_str() + "'.");
+		return MStatus::kFailure;
+	}
+	poses.poses[static_cast<std::size_t>(index)].name = newName;
+	for (Pose& pose : poses.poses)
+	{
+		std::replace(pose.parents.begin(), pose.parents.end(), poseName, newName);
+	}
+	CHECK_MSTATUS_AND_RETURN_IT(commit(info, poses, fDagMod, aCommandString));
+	setResult(MString(newName.c_str()));
+	return MStatus::kSuccess;
+}
+
+// mirrorRigSolverPose ----------------------------------------------------------------------------------
+const char* MirrorRigSolverPoseCmd::aCommandString = "mirrorRigSolverPose";
+
+void* MirrorRigSolverPoseCmd::creator()
+{
+	return new MirrorRigSolverPoseCmd();
+}
+
+MSyntax MirrorRigSolverPoseCmd::newSyntax()
+{
+	MSyntax syntax;
+	CHECK_MSTATUS(syntax.addFlag("-p", kPoseFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-to", kToFlag, MSyntax::kString));
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus MirrorRigSolverPoseCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	PoseSolverInfo source;
+	CHECK_MSTATUS_AND_RETURN_IT(openSolver(argData, aCommandString, source));
+	std::string poseName;
+	std::string otherName;
+	CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kPoseFlag, aCommandString, poseName));
+	CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kToFlag, aCommandString, otherName));
+
+	MObject oOther;
+	PoseSolverInfo other;
+	if (!DagUtils::getMObjectFromName(otherName.c_str(), oOther))
+	{
+		MGlobal::displayError(MString(aCommandString) + ": no node " + otherName.c_str() + ".");
+		return MStatus::kFailure;
+	}
+	CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::readSolver(oOther, other));
+
+	if (source.isFloat != other.isFloat || source.driverIds.size() != other.driverIds.size() || source.targetIds.size() != other.targetIds.size())
+	{
+		MGlobal::displayError(MString(aCommandString) + ": the two solvers must have the same mode and the same number of drivers and targets.");
+		return MStatus::kFailure;
+	}
+	const int index = source.poses.indexOf(poseName);
+	if (index < 0)
+	{
+		MGlobal::displayError(MString(aCommandString) + ": the solver has no pose '" + poseName.c_str() + "'.");
+		return MStatus::kFailure;
+	}
+
+	// The two solvers' ids pair by position, the way a template's mirror pairs them.
+	std::map<std::string, std::string> idMap;
+	for (std::size_t i = 0; i < source.driverIds.size(); ++i)
+	{
+		idMap[source.driverIds[i]] = other.driverIds[i];
+	}
+	for (std::size_t i = 0; i < source.targetIds.size(); ++i)
+	{
+		idMap[source.targetIds[i]] = other.targetIds[i];
+	}
+	const MString sourceNamespace = solverNamespace(source.oSolver);
+	const PoseSet reflected = source.poses.mirrored([&idMap](const std::string& id)
+		{
+			const auto found = idMap.find(id);
+			return found == idMap.end() ? id : found->second;
+		},
+		[&sourceNamespace](const std::string& id)
+		{
+			return PoseSolverScene::channelNegates(sourceNamespace, id);
+		});
+
+	PoseSet poses = other.poses;
+	const Pose& mirroredPose = reflected.poses[static_cast<std::size_t>(index)];
+	const int existing = poses.indexOf(poseName);
+	if (existing >= 0)
+	{
+		poses.poses[static_cast<std::size_t>(existing)] = mirroredPose;
+	}
+	else
+	{
+		poses.poses.push_back(mirroredPose);
+	}
+	CHECK_MSTATUS_AND_RETURN_IT(commit(other, poses, fDagMod, aCommandString));
+	setResult(MString(poseName.c_str()));
+	return MStatus::kSuccess;
+}
+
+// saveRigPoses -----------------------------------------------------------------------------------
+const char* SaveRigPosesCmd::aCommandString = "saveRigPoses";
+
+void* SaveRigPosesCmd::creator()
+{
+	return new SaveRigPosesCmd();
+}
+
+bool SaveRigPosesCmd::isUndoable() const
+{
+	return false;
+}
+
+MSyntax SaveRigPosesCmd::newSyntax()
+{
+	MSyntax syntax;
+	CHECK_MSTATUS(syntax.addFlag("-f", kFileFlag, MSyntax::kString));
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus SaveRigPosesCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	PoseSolverInfo info;
+	CHECK_MSTATUS_AND_RETURN_IT(openSolver(argData, aCommandString, info));
+	MString path;
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readFilePath(argData, kFileFlag, aCommandString, path));
+
+	PoseSet stamped = info.poses;
+	stamped.idHash = PoseSet::idListHash(info.driverIds, info.targetIds);
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::writeTextFile(path, "pose", stamped.toJsonText()));
+	setResult(path);
+	return MStatus::kSuccess;
+}
+
+// loadRigPoses -----------------------------------------------------------------------------------
+const char* LoadRigPosesCmd::aCommandString = "loadRigPoses";
+
+void* LoadRigPosesCmd::creator()
+{
+	return new LoadRigPosesCmd();
+}
+
+MSyntax LoadRigPosesCmd::newSyntax()
+{
+	MSyntax syntax;
+	CHECK_MSTATUS(syntax.addFlag("-f", kFileFlag, MSyntax::kString));
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus LoadRigPosesCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	PoseSolverInfo info;
+	CHECK_MSTATUS_AND_RETURN_IT(openSolver(argData, aCommandString, info));
+	MString path;
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readFilePath(argData, kFileFlag, aCommandString, path));
+	std::string text;
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readTextFile(path, "pose", text));
+
+	PoseSet poses;
+	std::string error;
+	if (!PoseSet::fromJsonText(text, poses, error))
+	{
+		MGlobal::displayError(MString(aCommandString) + ": " + path + ": " + error.c_str());
+		return MStatus::kFailure;
+	}
+	std::vector<std::string> warnings;
+	const bool mismatch = PoseSolverConfig::reconcileIds(poses, info.driverIds, info.targetIds, warnings);
+	for (const std::string& warning : warnings)
+	{
+		MGlobal::displayWarning(MString(aCommandString) + ": " + warning.c_str());
+	}
+
+	CHECK_MSTATUS_AND_RETURN_IT(commit(info, poses, fDagMod, aCommandString));
+	setResult(MString(mismatch ? "idMismatch" : "ok"));
+	return MStatus::kSuccess;
+}
+
+// getRigPoseSolver -------------------------------------------------------------------------------
+const char* GetRigPoseSolverCmd::aCommandString = "getRigPoseSolver";
+
+void* GetRigPoseSolverCmd::creator()
+{
+	return new GetRigPoseSolverCmd();
+}
+
+bool GetRigPoseSolverCmd::isUndoable() const
+{
+	return false;
+}
+
+MSyntax GetRigPoseSolverCmd::newSyntax()
+{
+	MSyntax syntax;
+	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus GetRigPoseSolverCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	PoseSolverInfo info;
+	CHECK_MSTATUS_AND_RETURN_IT(openSolver(argData, aCommandString, info));
+
+	nlohmann::json report = nlohmann::json::object();
+	report["name"] = info.name;
+	report["mode"] = info.isFloat ? PoseSolverModes::Float : PoseSolverModes::Matrix;
+	report["drivers"] = info.driverIds;
+	report["targets"] = info.targetIds;
+	report["status"] = info.status;
+	nlohmann::json weights = nlohmann::json::object();
+	const std::vector<double> live = PoseSolverScene::liveWeights(info.oSolver, info.poses.poses.size());
+	for (std::size_t i = 0; i < live.size(); ++i)
+	{
+		weights[info.poses.poses[i].name] = live[i];
+	}
+	report["weights"] = weights;
+	report["poses"] = nlohmann::json::parse(info.poses.toJsonText());
+	setResult(MString(report.dump().c_str()));
+	return MStatus::kSuccess;
+}
+
+// createRigPoseSolvers ---------------------------------------------------------------------------
+const char* CreateRigPoseSolversCmd::aCommandString = "createRigPoseSolvers";
+
+void* CreateRigPoseSolversCmd::creator()
+{
+	return new CreateRigPoseSolversCmd();
+}
+
+MSyntax CreateRigPoseSolversCmd::newSyntax()
+{
+	MSyntax syntax;
+	CHECK_MSTATUS(syntax.addFlag("-sl", kSolversFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-ns", kNamespaceFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-tf", kTemplateFlag, MSyntax::kString));
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus CreateRigPoseSolversCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	std::string text;
+	CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kSolversFlag, aCommandString, text));
+	MString rigNamespace;
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readNamespace(argData, kNamespaceFlag, rigNamespace));
+	MString templatePath;
+	if (argData.isFlagSet(kTemplateFlag))
+	{
+		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kTemplateFlag, 0, templatePath));
+	}
+
+	const nlohmann::json list = nlohmann::json::parse(text, nullptr, false);
+	ValidationReport report;
+	if (list.is_discarded())
+	{
+		report.addError(kSolversFlag, "is not valid JSON");
+	}
+	else
+	{
+		RigTemplateValidation::checkPoseSolverList(list, report);
+	}
+	std::vector<RigPoseSolverData> solvers;
+	if (!report.hasErrors())
+	{
+		try
+		{
+			solvers = list.get<std::vector<RigPoseSolverData>>();
+		}
+		catch (const std::exception& e)
+		{
+			report.addError(kSolversFlag, std::string("a value has the wrong type: ") + e.what());
+		}
+	}
+	for (const RigPoseSolverData& solver : solvers)
+	{
+		if (solver.mirror)
+		{
+			report.addError(solver.name, "'mirror' is expanded by a template build: list both sides here");
+		}
+	}
+	if (!report.hasErrors())
+	{
+		PoseSolverScene::checkPoseFiles(solvers, templatePath, report);
+	}
+	ReportUtils::displayReport(report);
+	if (report.hasErrors())
+	{
+		return MStatus::kFailure;
+	}
+
+	// Nodes are created in the current namespace, so it is the rig's while they are made.
+	fNamespace = rigNamespace;
+	ScopedRigNamespace scopedNamespace(rigNamespace);
+	CHECK_MSTATUS_AND_RETURN_IT(scopedNamespace.status());
+	status = PoseSolverScene::build(solvers, rigNamespace, templatePath, MObject::kNullObj, fDagMod);
+	if (!status)
+	{
+		fDagMod.undoIt();
+		return status;
+	}
+
+	MStringArray names;
+	for (const RigPoseSolverData& solver : solvers)
+	{
+		names.append(rigNamespace.length() == 0 ? MString(solver.name.c_str()) : rigNamespace + ":" + solver.name.c_str());
+	}
+	setResult(names);
+	return MStatus::kSuccess;
+}
+
+MStatus CreateRigPoseSolversCmd::redoIt()
+{
+	ScopedRigNamespace scopedNamespace(fNamespace);
+	CHECK_MSTATUS_AND_RETURN_IT(scopedNamespace.status());
+	return fDagMod.doIt();
+}

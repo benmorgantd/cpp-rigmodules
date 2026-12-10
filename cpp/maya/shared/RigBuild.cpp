@@ -20,6 +20,7 @@
 #include "maya/shared/DisplayLayerScene.h"
 #include "maya/shared/JointMarkupScene.h"
 #include "maya/shared/MarkerScene.h"
+#include "maya/shared/PoseSolverScene.h"
 #include "maya/shared/RigModule.h"
 #include "maya/shared/RigTraversal.h"
 #include "maya/shared/SelectionSetScene.h"
@@ -398,6 +399,7 @@ namespace
 		std::vector<RigTemplateValidation::CollisionDependency> collisionDependencies;
 		resolveCollisions(rigData, markedJoints, outStamps, collisionDependencies, report);
 		RigTemplateValidation::validateConnections(rigData, interfaces, report, collisionDependencies);
+		PoseSolverScene::checkPoseFiles(rigData.rigPoseSolvers, inputs.templatePath, report);
 		RigTemplateValidation::validateBlendDrivers(rigData, interfaces, report);
 		RigTemplateValidation::validateControlMarkup(rigData, interfaces, report);
 
@@ -1013,6 +1015,18 @@ namespace
 			if (!status)
 			{
 				MGlobal::displayError("Failed locking the controls the parent rig drives.");
+				dagMod.undoIt();
+				return status;
+			}
+		}
+
+		// After the constraints and before the collisions, so a plug's chain is constraint, fixup, push out.
+		if (!rigData.rigPoseSolvers.empty())
+		{
+			status = PoseSolverScene::build(rigData.rigPoseSolvers, rigNamespace, inputs.templatePath, oRigRoot, dagMod);
+			if (!status)
+			{
+				MGlobal::displayError("Failed building rig pose solvers.");
 				dagMod.undoIt();
 				return status;
 			}
