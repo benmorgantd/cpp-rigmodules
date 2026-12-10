@@ -195,4 +195,18 @@ namespace PoseSolverConfig
 		}
 		return (assetFolder / pose).lexically_normal().generic_string();
 	}
+
+	std::vector<FixupBlend::Vector9> fixupVectors(const PoseSet& poses, const std::vector<std::string>& targetIds)
+	{
+		std::vector<FixupBlend::Vector9> vectors;
+		vectors.reserve(targetIds.size() * poses.poses.size());
+		for (const std::string& targetId : targetIds)
+		{
+			for (const Pose& pose : poses.poses)
+			{
+				vectors.push_back(FixupBlend::toVector(pose.fixupFor(targetId)));
+			}
+		}
+		return vectors;
+	}
 }

@@ -21,16 +21,6 @@
 
 namespace
 {
-	// An id's module or control name in the rig's namespace, unless it already has one.
-	MString qualified(const MString& rigNamespace, const std::string& name)
-	{
-		if (name.find(':') != std::string::npos || rigNamespace.length() == 0)
-		{
-			return name.c_str();
-		}
-		return rigNamespace + ":" + name.c_str();
-	}
-
 	// The control and the plug of a float driver's "control.channel".
 	MStatus resolveChannel(const MString& rigNamespace, const std::string& driverId, MPlug& outPlug)
 	{
@@ -42,7 +32,7 @@ namespace
 			return MStatus::kFailure;
 		}
 		MObject oControl;
-		CHECK_MSTATUS_AND_RETURN_IT(RigTraversal::getRigControl(qualified(rigNamespace, controlName), oControl));
+		CHECK_MSTATUS_AND_RETURN_IT(RigTraversal::getRigControl(DagUtils::qualifyName(rigNamespace, controlName), oControl));
 		MStatus status;
 		outPlug = MFnDependencyNode(oControl).findPlug(channelName.c_str(), false, &status);
 		if (!status || outPlug.isNull())
@@ -61,11 +51,6 @@ namespace
 		outPlug = RigConstraintNode::getDriverMatrixPlug(info);
 		outRest = info.mRestWorld;
 		return MStatus::kSuccess;
-	}
-
-	double plugNumber(const MPlug& pPlug)
-	{
-		return pPlug.asDouble();
 	}
 }
 
@@ -104,7 +89,7 @@ bool PoseSolverScene::channelNegates(const MString& rigNamespace, const std::str
 	std::string controlName;
 	std::string channelName;
 	MObject oControl;
-	if (!StringUtils::splitIdentifier(driverId, controlName, channelName) || !RigTraversal::getRigControl(qualified(rigNamespace, controlName), oControl))
+	if (!StringUtils::splitIdentifier(driverId, controlName, channelName) || !RigTraversal::getRigControl(DagUtils::qualifyName(rigNamespace, controlName), oControl))
 	{
 		return false;
 	}
@@ -191,7 +176,7 @@ MStatus PoseSolverScene::build(const std::vector<RigPoseSolverData>& solvers, co
 			StringUtils::splitIdentifier(solver.targets[t], moduleName, plugName);
 			MObject oModule;
 			RigModuleChildPlugInfo plugInfo;
-			CHECK_MSTATUS_AND_RETURN_IT(RigModuleNodeBase::findModuleByName(qualified(rigNamespace, moduleName), oModule));
+			CHECK_MSTATUS_AND_RETURN_IT(RigModuleNodeBase::findModuleByName(DagUtils::qualifyName(rigNamespace, moduleName), oModule));
 			CHECK_MSTATUS_AND_RETURN_IT(RigModuleNodeBase::resolveChildPlug(oModule, plugName.c_str(), plugInfo));
 			if (plugInfo.oTransform.isNull())
 			{
@@ -245,15 +230,15 @@ MStatus PoseSolverScene::readSolver(const MObject& oSolver, PoseSolverInfo& outI
 	const int mode = MPlug(oSolver, RigPoseSolverNode::aMode).asShort();
 	outInfo.isFloat = mode == PoseSolverModes::FloatIndex;
 	outInfo.settings = PoseSolverConfig::makeSettings(mode, MPlug(oSolver, RigPoseSolverNode::aKernel).asShort(),
-		MPlug(oSolver, RigPoseSolverNode::aMetric).asShort(), plugNumber(MPlug(oSolver, RigPoseSolverNode::aRadius)),
-		plugNumber(MPlug(oSolver, RigPoseSolverNode::aTranslationScale)));
+		MPlug(oSolver, RigPoseSolverNode::aMetric).asShort(), MPlug(oSolver, RigPoseSolverNode::aRadius).asDouble(),
+		MPlug(oSolver, RigPoseSolverNode::aTranslationScale).asDouble());
 
 	const MPlug pDrivers(oSolver, RigPoseSolverNode::aDrivers);
 	for (unsigned int d = 0; d < pDrivers.numElements(); ++d)
 	{
 		const MPlug pDriver = pDrivers.elementByPhysicalIndex(d);
 		outInfo.driverIds.push_back(pDriver.child(RigPoseSolverNode::aDriverId).asString().asChar());
-		outInfo.driverWeights.push_back(plugNumber(pDriver.child(RigPoseSolverNode::aDriverWeight)));
+		outInfo.driverWeights.push_back(pDriver.child(RigPoseSolverNode::aDriverWeight).asDouble());
 	}
 
 	std::string error;
@@ -307,21 +292,6 @@ namespace
 			DagUtils::getMatrixFromPlug(pDriver.child(RigPoseSolverNode::aDriverSpaceMatrix)),
 			DagUtils::getMatrixFromPlug(pDriver.child(RigPoseSolverNode::aDriverSpaceRest)));
 	}
-
-	bool isIdentity(const VectorMath::Mat4& matrix)
-	{
-		for (int r = 0; r < 4; ++r)
-		{
-			for (int c = 0; c < 4; ++c)
-			{
-				if (std::fabs(matrix.m[r][c] - (r == c ? 1.0 : 0.0)) > 1.0e-9)
-				{
-					return false;
-				}
-			}
-		}
-		return true;
-	}
 }
 
 MStatus PoseSolverScene::readLocation(const PoseSolverInfo& info, std::map<std::string, DriverValue>& outDrivers)
@@ -343,7 +313,7 @@ MStatus PoseSolverScene::readLocation(const PoseSolverInfo& info, std::map<std::
 			continue;
 		}
 		const VectorMath::Mat4 motion = MathUtils::toMat4(liveMotion(pDriver));
-		if (!isIdentity(motion))
+		if (!VectorMath::isIdentity(motion))
 		{
 			value.motion = FixupBlend::fromMatrix(motion);
 			outDrivers[info.driverIds[d]] = value;

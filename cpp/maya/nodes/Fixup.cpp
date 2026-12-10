@@ -138,7 +138,8 @@ MStatus RigFixupNode::createFixup(const FixupBuildArgs& args, MDagModifier& dagM
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
 	MObject oFixup = dagMod.MDGModifier::createNode(RigFixupNode::id);
-	dagMod.renameNode(oFixup, args.name.c_str());
+	status = dagMod.renameNode(oFixup, args.name.c_str());
+	CHECK_MSTATUS_AND_RETURN_IT(status);
 	status = dagMod.doIt();
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
@@ -146,26 +147,29 @@ MStatus RigFixupNode::createFixup(const FixupBuildArgs& args, MDagModifier& dagM
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	MPlug pChildRest(oFixup, aChildRest);
 	MPlug pParentRestStored(oFixup, aParentRest);
-	DagUtils::setMatrixPlug(pChildRest, mChildRest, dagMod);
-	DagUtils::setMatrixPlug(pParentRestStored, mParentRest, dagMod);
+	CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pChildRest, mChildRest, dagMod));
+	CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pParentRestStored, mParentRest, dagMod));
 
-	dagMod.disconnect(pSource, pPlugParentMatrix);
+	status = dagMod.disconnect(pSource, pPlugParentMatrix);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
 	status = dagMod.connect(pSource, MPlug(oFixup, aParentMatrix));
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	status = dagMod.connect(MPlug(oFixup, aOutParentMatrix), pPlugParentMatrix);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
 	// The fixup's output is already a delta, so the plug's rest is identity, as after a constraint.
-	DagUtils::setMatrixPlug(pPlugParentRest, MMatrix::identity, dagMod);
+	CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pPlugParentRest, MMatrix::identity, dagMod));
 
 	if (!args.oRigRoot.isNull())
 	{
 		MPlug pRigRootFixups = MFnDependencyNode(args.oRigRoot).findPlug(RigAttr::Fixups, false, &status);
-		if (status && !pRigRootFixups.isNull())
-		{
-			MPlug pSlot = pRigRootFixups.elementByLogicalIndex(pRigRootFixups.evaluateNumElements());
-			dagMod.connect(pSlot, MPlug(oFixup, aRigRoot));
-		}
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		const unsigned int slot = pRigRootFixups.evaluateNumElements(&status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		MPlug pSlot = pRigRootFixups.elementByLogicalIndex(slot, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = dagMod.connect(pSlot, MPlug(oFixup, aRigRoot));
+		CHECK_MSTATUS_AND_RETURN_IT(status);
 	}
 
 	status = dagMod.doIt();

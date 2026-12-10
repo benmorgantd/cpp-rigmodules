@@ -244,6 +244,13 @@ public:
 	// A namespace given without colons at its ends as an absolute path for MNamespace calls: ":rig", or ":" for the root.
 	static MString toAbsoluteNamespace(const MString& namespaceName);
 
+	// The node's namespace without colons at its ends: "rig", or "" for the root.
+	static MString getTrimmedNamespace(const MObject& oNode);
+
+	// A name in a namespace given without colons at its ends: "rig:name", or the name as it is when it already has a namespace
+	// or the namespace is "".
+	static MString qualifyName(const MString& namespaceName, const std::string& name);
+
 	// The node's name without its namespace.
 	static std::string getShortName(const MObject& oNode);
 
@@ -335,6 +342,9 @@ public:
 
 	// Appends the string argument of every use of a multi-use flag, in the order given. None when the flag isn't set.
 	static MStatus readStringList(const MArgDatabase& argData, const char* flag, std::vector<std::string>& outValues);
+
+	// The string argument of a flag the command requires. An error that names the flag when it is not set.
+	static MStatus readStringFlag(const MArgDatabase& argData, const char* flag, const char* commandName, std::string& outValue);
 
 	// The same for a multi-use double flag, such as -weight.
 	static MStatus readDoubleList(const MArgDatabase& argData, const char* flag, std::vector<double>& outValues);

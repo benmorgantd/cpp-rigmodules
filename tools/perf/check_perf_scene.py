@@ -31,6 +31,17 @@ class ComplexTemplateData(RigTestCase):
         self.assertEqual(len(template["rigModules"]), 59)           # 8 Center chains, 22 Left chains, 3 Aim modules, 6 limbs, 4 split limbs (a TwoBoneIk and a Ribbon each), 1 Center and 3 Left ribbons, 2 Center and 2 Left FkHierarchies, 2 Center and 2 Left SingleJoints
         self.assertEqual(perf_scenes.built_constraint_count(template), 103)  # 7 Center, 48 mirrored (22 + 12 limb spaces + 8 split limb spaces + 3 arm ribbon swings + 3 forearm twists)
 
+    def test_pose_solvers_are_two_with_fourteen_fixups_on_chains_that_have_a_constraint_and_a_push_out(self):
+        template = perf_scenes.build_template()
+        self.assertEqual(len(template["poseSolvers"]), 2)   # the Left one is built on both sides
+        self.assertEqual(perf_scenes.built_fixup_count(template), 14)   # 5 feathers on 2 sides and 4 capes
+        constrained = {entry["target"] for entry in template["constraints"]}
+        pushed = {entry["target"] for entry in template["collisions"]}
+        for solver in template["poseSolvers"]:
+            for target in solver["targets"]:
+                self.assertIn(target, constrained, target)
+                self.assertIn(target, pushed, target)
+
     def test_every_module_type_is_used(self):
         types = {module["moduleType"] for module in perf_scenes.build_template()["rigModules"]}
         self.assertEqual(types, {"FkChain", "FkHierarchy", "SingleJoint", "Aim", "TwoBoneIk", "Ribbon"})
@@ -126,7 +137,7 @@ class ComplexRig(RigTestCase):
 
     @classmethod
     def build_files(cls):
-        template = perf_scenes.build_template()
+        template = perf_scenes.build_template(pose_dir=os.path.join(config.WORK_DIR, "poses"))
         cls.template_file = os.path.join(config.WORK_DIR, "complex_template.json").replace("\\", "/")
         with open(cls.template_file, "w", encoding="utf-8") as handle:
             json.dump(template, handle)

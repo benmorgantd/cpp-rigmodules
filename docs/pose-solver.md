@@ -73,7 +73,7 @@ The file needs no Maya: `core/PoseSet` reads and writes it.
 
 ## The inverse
 
-[`RigInverse`](architecture.md) reads through a fixup: it takes the fixup's parent placement and adds a warning that the pose a fixup corrects may not be reproduced. It does not run the fixup forward, because that needs the world matrices of the drivers, which the inverse does not track.
+[`RigInverse`](architecture.md) runs a fixup forward, between the plug's constraint and its push out, so the controls it restores reproduce a pose a fixup corrects. It reads the solver's matrix drivers through their modules' sockets, which it has solved by then. A driver that is a control, and a solver in `float` mode, are not followed: the inverse reads such a driver at rest and warns that the pose may not be reproduced.
 
 ## Commands
 

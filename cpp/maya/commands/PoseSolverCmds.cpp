@@ -48,19 +48,6 @@ namespace
 		return PoseSolverScene::readSolver(oSolver, outInfo);
 	}
 
-	MStatus readString(const MArgDatabase& argData, const char* flag, const char* commandName, std::string& outValue)
-	{
-		if (!argData.isFlagSet(flag))
-		{
-			MGlobal::displayError(MString(commandName) + " needs " + flag + ".");
-			return MStatus::kFailure;
-		}
-		MString text;
-		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(flag, 0, text));
-		outValue = text.asChar();
-		return MStatus::kSuccess;
-	}
-
 	// The poses as they would be saved must hold together and have a solve, or nothing is written.
 	bool isSolvable(const PoseSolverInfo& info, const PoseSet& poses, std::string& outError)
 	{
@@ -78,12 +65,6 @@ namespace
 		}
 		CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::writePoses(info.oSolver, info, poses, dagMod));
 		return dagMod.doIt();
-	}
-
-	// The solver's namespace without colons at its ends.
-	MString solverNamespace(const MObject& oSolver)
-	{
-		return StringUtils::trim(DagUtils::getAbsoluteNamespace(oSolver).asChar(), ':').c_str();
 	}
 }
 
@@ -134,7 +115,7 @@ MStatus SetRigPoseCmd::doIt(const MArgList& args)
 	PoseSolverInfo info;
 	CHECK_MSTATUS_AND_RETURN_IT(openSolver(argData, aCommandString, info));
 	std::string poseName;
-	CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kPoseFlag, aCommandString, poseName));
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringFlag(argData, kPoseFlag, aCommandString, poseName));
 
 	bool capture = false;
 	if (argData.isFlagSet(kCaptureFlag))
@@ -169,7 +150,7 @@ MStatus SetRigPoseCmd::doIt(const MArgList& args)
 		if (argData.isFlagSet(kFixupsFlag))
 		{
 			std::string text;
-			CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kFixupsFlag, aCommandString, text));
+			CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringFlag(argData, kFixupsFlag, aCommandString, text));
 			if (!PoseSet::fixupsFromJsonText(text, posed, error))
 			{
 				MGlobal::displayError(MString(aCommandString) + ": " + error.c_str());
@@ -187,7 +168,7 @@ MStatus SetRigPoseCmd::doIt(const MArgList& args)
 	if (argData.isFlagSet(kControlPoseFlag))
 	{
 		std::string text;
-		CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kControlPoseFlag, aCommandString, text));
+		CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringFlag(argData, kControlPoseFlag, aCommandString, text));
 		const nlohmann::json controlPose = nlohmann::json::parse(text, nullptr, false);
 		if (!controlPose.is_object())
 		{
@@ -229,7 +210,7 @@ MStatus RemoveRigPoseCmd::doIt(const MArgList& args)
 	PoseSolverInfo info;
 	CHECK_MSTATUS_AND_RETURN_IT(openSolver(argData, aCommandString, info));
 	std::string poseName;
-	CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kPoseFlag, aCommandString, poseName));
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringFlag(argData, kPoseFlag, aCommandString, poseName));
 
 	PoseSet poses = info.poses;
 	const int index = poses.indexOf(poseName);
@@ -278,8 +259,8 @@ MStatus RenameRigPoseCmd::doIt(const MArgList& args)
 	CHECK_MSTATUS_AND_RETURN_IT(openSolver(argData, aCommandString, info));
 	std::string poseName;
 	std::string newName;
-	CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kPoseFlag, aCommandString, poseName));
-	CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kNameFlag, aCommandString, newName));
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringFlag(argData, kPoseFlag, aCommandString, poseName));
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringFlag(argData, kNameFlag, aCommandString, newName));
 
 	PoseSet poses = info.poses;
 	const int index = poses.indexOf(poseName);
@@ -326,8 +307,8 @@ MStatus MirrorRigSolverPoseCmd::doIt(const MArgList& args)
 	CHECK_MSTATUS_AND_RETURN_IT(openSolver(argData, aCommandString, source));
 	std::string poseName;
 	std::string otherName;
-	CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kPoseFlag, aCommandString, poseName));
-	CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kToFlag, aCommandString, otherName));
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringFlag(argData, kPoseFlag, aCommandString, poseName));
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringFlag(argData, kToFlag, aCommandString, otherName));
 
 	MObject oOther;
 	PoseSolverInfo other;
@@ -360,7 +341,7 @@ MStatus MirrorRigSolverPoseCmd::doIt(const MArgList& args)
 	{
 		idMap[source.targetIds[i]] = other.targetIds[i];
 	}
-	const MString sourceNamespace = solverNamespace(source.oSolver);
+	const MString sourceNamespace = DagUtils::getTrimmedNamespace(source.oSolver);
 	const PoseSet reflected = source.poses.mirrored([&idMap](const std::string& id)
 		{
 			const auto found = idMap.find(id);
@@ -507,19 +488,19 @@ MStatus GetRigPoseSolverCmd::doIt(const MArgList& args)
 	CHECK_MSTATUS_AND_RETURN_IT(openSolver(argData, aCommandString, info));
 
 	nlohmann::json report = nlohmann::json::object();
-	report["name"] = info.name;
-	report["mode"] = info.isFloat ? PoseSolverModes::Float : PoseSolverModes::Matrix;
-	report["drivers"] = info.driverIds;
-	report["targets"] = info.targetIds;
-	report["status"] = info.status;
+	report[PoseSolverReport::Name] = info.name;
+	report[PoseSolverReport::Mode] = info.isFloat ? PoseSolverModes::Float : PoseSolverModes::Matrix;
+	report[PoseSolverReport::Drivers] = info.driverIds;
+	report[PoseSolverReport::Targets] = info.targetIds;
+	report[PoseSolverReport::Status] = info.status;
 	nlohmann::json weights = nlohmann::json::object();
 	const std::vector<double> live = PoseSolverScene::liveWeights(info.oSolver, info.poses.poses.size());
 	for (std::size_t i = 0; i < live.size(); ++i)
 	{
 		weights[info.poses.poses[i].name] = live[i];
 	}
-	report["weights"] = weights;
-	report["poses"] = nlohmann::json::parse(info.poses.toJsonText());
+	report[PoseSolverReport::Weights] = weights;
+	report[PoseSolverReport::Poses] =nlohmann::json::parse(info.poses.toJsonText());
 	setResult(MString(report.dump().c_str()));
 	return MStatus::kSuccess;
 }
@@ -549,7 +530,7 @@ MStatus CreateRigPoseSolversCmd::doIt(const MArgList& args)
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
 	std::string text;
-	CHECK_MSTATUS_AND_RETURN_IT(readString(argData, kSolversFlag, aCommandString, text));
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringFlag(argData, kSolversFlag, aCommandString, text));
 	MString rigNamespace;
 	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readNamespace(argData, kNamespaceFlag, rigNamespace));
 	MString templatePath;

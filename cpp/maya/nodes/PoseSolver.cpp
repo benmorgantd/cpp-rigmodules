@@ -170,6 +170,7 @@ MStatus RigPoseSolverNode::initialize()
 // A change to anything the solve is built from means it has to be built again. A live driver value is not one of them.
 MStatus RigPoseSolverNode::setDependentsDirty(const MPlug& plugBeingDirtied, MPlugArray& affectedPlugs)
 {
+	fSolveDirty = true;
 	const MObject oAttr = plugBeingDirtied.attribute();
 	const MObject* configAttrs[]{ &aMode, &aKernel, &aMetric, &aRadius, &aTranslationScale, &aDriverId, &aDriverWeight, &aTargetIds, &aPoseData };
 	for (const MObject* oConfig : configAttrs)
@@ -252,18 +253,11 @@ void RigPoseSolverNode::configure(MDataBlock& data)
 		return;
 	}
 
-	fFixupVectors.reserve(fTargetCount * fPoseCount);
-	for (const std::string& targetId : targetIds)
-	{
-		for (const Pose& pose : poses.poses)
-		{
-			fFixupVectors.push_back(FixupBlend::toVector(pose.fixupFor(targetId)));
-		}
-	}
+	fFixupVectors = PoseSolverConfig::fixupVectors(poses, targetIds);
 	fValid = true;
 }
 
-void RigPoseSolverNode::evaluate(MDataBlock& data, bool blendFixups)
+void RigPoseSolverNode::evaluate(MDataBlock& data)
 {
 	if (!fValid)
 	{
@@ -299,10 +293,6 @@ void RigPoseSolverNode::evaluate(MDataBlock& data, bool blendFixups)
 	}
 
 	fSolver.evaluate(fInputs.data(), fWeights.data());
-	if (!blendFixups)
-	{
-		return;
-	}
 
 	// At rest no pose has weight, and the blend of nothing is the identity: skip the exp, sin and cos of the conversion.
 	const bool anyWeight = std::any_of(fWeights.begin(), fWeights.end(), [](double weight)
@@ -377,11 +367,17 @@ MStatus RigPoseSolverNode::compute(const MPlug& plug, MDataBlock& data)
 
 	// A driver added or removed changes the array's size without dirtying a plug this node watches (the array plug itself fires on every
 	// live driver change, so it is not watched), so the size is compared here.
-	if (fNeedsConfigure.exchange(false) || data.inputArrayValue(aDrivers).elementCount() != fDriverCount)
+	// configure() allocates and parses JSON, which compute() otherwise never does: it runs on a change to the poses or settings only.
+	const bool needsConfigure = fNeedsConfigure.exchange(false) || data.inputArrayValue(aDrivers).elementCount() != fDriverCount;
+	if (needsConfigure)
 	{
 		configure(data);
 	}
-	evaluate(data, oAttr == aFixupMatrices);
+	// The weights and the fixup matrices come from one solve: whichever output is pulled first runs it, and the other reads its result.
+	if (fSolveDirty.exchange(false) || needsConfigure)
+	{
+		evaluate(data);
+	}
 
 	if (oAttr == aWeights)
 	{
@@ -409,17 +405,18 @@ MStatus RigPoseSolverNode::createPoseSolver(const PoseSolverBuildArgs& args, MDa
 	}
 
 	MObject oSolver = dagMod.MDGModifier::createNode(RigPoseSolverNode::id);
-	dagMod.renameNode(oSolver, args.name.c_str());
+	status = dagMod.renameNode(oSolver, args.name.c_str());
+	CHECK_MSTATUS_AND_RETURN_IT(status);
 	status = dagMod.doIt();
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
-	dagMod.newPlugValueShort(MPlug(oSolver, aMode), static_cast<short>(args.mode));
-	dagMod.newPlugValueShort(MPlug(oSolver, aKernel), static_cast<short>(args.kernel));
-	dagMod.newPlugValueShort(MPlug(oSolver, aMetric), static_cast<short>(args.metric));
-	dagMod.newPlugValueDouble(MPlug(oSolver, aRadius), args.radius);
-	dagMod.newPlugValueDouble(MPlug(oSolver, aTranslationScale), args.translationScale);
-	dagMod.newPlugValueString(MPlug(oSolver, aTargetIds), MString(JsonUtils::writeJsonString(args.targetIds).c_str()));
-	dagMod.newPlugValueString(MPlug(oSolver, aPoseData), MString(args.poseData.c_str()));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oSolver, aMode), static_cast<short>(args.mode)));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oSolver, aKernel), static_cast<short>(args.kernel)));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oSolver, aMetric), static_cast<short>(args.metric)));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(MPlug(oSolver, aRadius), args.radius));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(MPlug(oSolver, aTranslationScale), args.translationScale));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(MPlug(oSolver, aTargetIds), MString(JsonUtils::writeJsonString(args.targetIds).c_str())));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(MPlug(oSolver, aPoseData), MString(args.poseData.c_str())));
 
 	MPlug pDrivers(oSolver, aDrivers);
 	for (unsigned int i = 0; i < args.drivers.size(); ++i)
@@ -428,8 +425,8 @@ MStatus RigPoseSolverNode::createPoseSolver(const PoseSolverBuildArgs& args, MDa
 		MPlug pDriver = pDrivers.elementByLogicalIndex(i, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 
-		dagMod.newPlugValueString(pDriver.child(aDriverId), MString(driver.id.c_str()));
-		dagMod.newPlugValueDouble(pDriver.child(aDriverWeight), driver.weight);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(pDriver.child(aDriverId), MString(driver.id.c_str())));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(pDriver.child(aDriverWeight), driver.weight));
 		if (args.mode == PoseSolverModes::FloatIndex)
 		{
 			status = dagMod.connect(driver.pValue, pDriver.child(aDriverValue));
@@ -438,13 +435,13 @@ MStatus RigPoseSolverNode::createPoseSolver(const PoseSolverBuildArgs& args, MDa
 		}
 
 		MPlug pRest = pDriver.child(aDriverRest);
-		DagUtils::setMatrixPlug(pRest, driver.mRest, dagMod);
+		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pRest, driver.mRest, dagMod));
 		status = dagMod.connect(driver.pMatrix, pDriver.child(aDriverMatrix));
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		if (!driver.pSpaceMatrix.isNull())
 		{
 			MPlug pSpaceRest = pDriver.child(aDriverSpaceRest);
-			DagUtils::setMatrixPlug(pSpaceRest, driver.mSpaceRest, dagMod);
+			CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pSpaceRest, driver.mSpaceRest, dagMod));
 			status = dagMod.connect(driver.pSpaceMatrix, pDriver.child(aDriverSpaceMatrix));
 			CHECK_MSTATUS_AND_RETURN_IT(status);
 		}
@@ -461,11 +458,13 @@ MStatus RigPoseSolverNode::createPoseSolver(const PoseSolverBuildArgs& args, MDa
 	if (!args.oRigRoot.isNull())
 	{
 		MPlug pRigRootSolvers = MFnDependencyNode(args.oRigRoot).findPlug(RigAttr::PoseSolvers, false, &status);
-		if (status && !pRigRootSolvers.isNull())
-		{
-			MPlug pSlot = pRigRootSolvers.elementByLogicalIndex(pRigRootSolvers.evaluateNumElements());
-			dagMod.connect(pSlot, MPlug(oSolver, aRigRoot));
-		}
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		const unsigned int slot = pRigRootSolvers.evaluateNumElements(&status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		MPlug pSlot = pRigRootSolvers.elementByLogicalIndex(slot, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		status = dagMod.connect(pSlot, MPlug(oSolver, aRigRoot));
+		CHECK_MSTATUS_AND_RETURN_IT(status);
 	}
 
 	status = dagMod.doIt();

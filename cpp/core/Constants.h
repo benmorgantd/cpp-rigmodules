@@ -813,6 +813,18 @@ namespace PoseSolverModes
 	static_assert(All[FloatIndex] == Float, "FloatIndex must be the position of Float in All");
 }
 
+// The keys of getRigPoseSolver's JSON report, which tools read.
+namespace PoseSolverReport
+{
+	inline constexpr const char* Name{ "name" };
+	inline constexpr const char* Mode{ "mode" };
+	inline constexpr const char* Drivers{ "drivers" };
+	inline constexpr const char* Targets{ "targets" };
+	inline constexpr const char* Status{ "status" };
+	inline constexpr const char* Weights{ "weights" };
+	inline constexpr const char* Poses{ "poses" };
+}
+
 namespace PoseSolverKernels
 {
 	inline constexpr std::array<const char*, 3> All{ "gaussian", "inverseQuadratic", "linear" };

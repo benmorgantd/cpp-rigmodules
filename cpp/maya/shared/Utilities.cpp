@@ -536,6 +536,20 @@ MString DagUtils::getAbsoluteNamespace(const MObject& oNode)
 	return nodeNamespace.substring(0, 0) == ":" ? nodeNamespace : MString(":") + nodeNamespace;
 }
 
+MString DagUtils::getTrimmedNamespace(const MObject& oNode)
+{
+	return StringUtils::trim(getAbsoluteNamespace(oNode).asChar(), ':').c_str();
+}
+
+MString DagUtils::qualifyName(const MString& namespaceName, const std::string& name)
+{
+	if (name.find(':') != std::string::npos || namespaceName.length() == 0)
+	{
+		return name.c_str();
+	}
+	return namespaceName + ":" + name.c_str();
+}
+
 MString DagUtils::getAbsoluteName(const MString& namespaceName, const MString& shortName)
 {
 	if (namespaceName.length() == 0)
@@ -865,6 +879,19 @@ MStatus CommandUtils::readSingleObject(const MArgDatabase& argData, const char* 
 		return MStatus::kFailure;
 	}
 	outName = objects[0];
+	return MStatus::kSuccess;
+}
+
+MStatus CommandUtils::readStringFlag(const MArgDatabase& argData, const char* flag, const char* commandName, std::string& outValue)
+{
+	if (!argData.isFlagSet(flag))
+	{
+		MGlobal::displayError(MString(commandName) + " needs " + flag + ".");
+		return MStatus::kFailure;
+	}
+	MString text;
+	CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(flag, 0, text));
+	outValue = text.asChar();
 	return MStatus::kSuccess;
 }
 

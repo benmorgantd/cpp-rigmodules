@@ -96,8 +96,9 @@ private:
 	// Reads the settings, ids and pose data out of the data block and builds the solve. Allocates, so it runs on a change only.
 	void configure(MDataBlock& data);
 
-	// Reads the drivers' live values, solves and fills fWeights and fFixups.
-	void evaluate(MDataBlock& data, bool blendFixups);
+	// Reads the drivers' live values, solves and fills fWeights and fFixups. Both outputs are served from this one solve: it runs again
+	// only after a plug of the node was dirtied (fSolveDirty), not once per output pulled.
+	void evaluate(MDataBlock& data);
 
 	// Each writes its output array (one value per pose, one matrix per target), in place when the elements already exist and through a
 	// builder when they do not.
@@ -105,6 +106,7 @@ private:
 	void writeFixups(MDataBlock& data) const;
 
 	std::atomic<bool> fNeedsConfigure{ true };
+	std::atomic<bool> fSolveDirty{ true };
 	bool fValid{ false };
 	std::string fStatus;
 	bool fFloatMode{ false };

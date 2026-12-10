@@ -2,12 +2,15 @@
 #include "core/Constants.h"
 #include "core/ControlMarkup.h"
 #include "core/JointMarkup.h"
+#include "core/PoseSolverConfig.h"
 #include "maya/ModuleRegistry.h"
 #include "maya/nodes/Constraints.h"
 #include "maya/nodes/Fixup.h"
+#include "maya/nodes/PoseSolver.h"
 #include "maya/nodes/PushOut.h"
 #include "maya/shared/JointMarkupScene.h"
 #include "maya/shared/ModuleInverse.h"
+#include "maya/shared/PoseSolverScene.h"
 #include "maya/shared/RigModule.h"
 #include "maya/shared/RigPoseScene.h"
 #include "maya/shared/RigTraversal.h"
@@ -93,7 +96,29 @@ namespace
 		int clipJoint = -1;   // the clip joint the capsule follows, -1 when the source lacks it (the push out is then skipped)
 	};
 
-	// What feeds one child plug: nothing, a socket, or a space-switch constraint. A push out may sit after either.
+	// A pose solver's solve, read once and shared by the fixups it feeds. A driver's motion is read through its module's socket, as a
+	// constraint driver's is.
+	struct PoseSolverState
+	{
+		mutable RbfSolve::Solver solver;   // evaluate keeps scratch in it, so a const read of the state can still solve
+		std::size_t poseCount = 0;
+		std::vector<FixupBlend::Vector9> fixupVectors;   // [target * poseCount + pose]
+		std::vector<SocketRef> driver;
+		std::vector<MMatrix> driverRest;
+		std::vector<SocketRef> space;
+		std::vector<MMatrix> spaceRest;
+	};
+
+	// A fixup on a child plug, run forward after what feeds the plug: the solver's matrix for its target corrects the plug's delta. A
+	// fixup that cannot be run (a float solver, a solver with no solve) is left out, which is the identity the node outputs then too.
+	struct FixupState
+	{
+		int solver = -1;   // index into the solver's pose solvers, -1 when there is no fixup to run
+		unsigned int target = 0;
+		MMatrix mChildRest;
+	};
+
+	// What feeds one child plug: nothing, a socket, or a space-switch constraint. A fixup and then a push out may sit after either.
 	struct PlugState
 	{
 		enum class Kind
@@ -107,6 +132,7 @@ namespace
 		SocketRef socket;
 		MMatrix mParentRest;   // kSocket: the socket's rest, stored on the plug
 		ConstraintState constraint;
+		FixupState fixup;
 		PushOutState pushOut;
 	};
 
@@ -276,6 +302,10 @@ namespace
 		void readPlugs(ModuleState& module, std::size_t slotCount, const std::map<std::string, int>& moduleByKey, const std::map<std::string, int>& controlByKey,
 			const std::map<std::pair<std::string, std::string>, int>& clipJointByMarkup);
 		void readPushOut(const MObject& oPushOut, const std::map<std::pair<std::string, std::string>, int>& clipJointByMarkup, PushOutState& outPushOut) const;
+		// Reads the pose solver behind a fixup (once per solver) and the fixup's target in it. Leaves outFixup with no solver when it cannot be run.
+		void readFixup(const MObject& oFixup, const std::map<std::string, int>& moduleByKey, FixupState& outFixup);
+		// The fixup's matrix this frame, from the solver's drivers where their modules have been solved.
+		MMatrix fixupMatrix(const FixupState& fixup) const;
 		void readSlotDrivers(ModuleState& module, const std::map<std::string, int>& moduleByKey, const std::map<std::string, int>& controlByKey);
 		// The weight in the scene, and the control channel that carries it when it is on one: a weight on a control's channel is the
 		// sidecar's to give. The channel is found by the attribute's name.
@@ -296,6 +326,8 @@ namespace
 		std::vector<ModuleState> fModules;
 		std::vector<int> fOrder;   // fModules indices, parents first
 		std::vector<ControlState> fControls;
+		std::vector<PoseSolverState> fPoseSolvers;
+		std::map<std::string, int> fPoseSolverByName;
 		std::vector<int> fClipParents;
 		std::vector<MMatrix> fClipRestWorld;
 		mutable std::set<std::string> fWarnings;
@@ -626,16 +658,16 @@ namespace
 				}
 			}
 
-			// A fixup sits between the constraint and the push out. Its correction depends on the solved driver controls, which the
-			// inverse does not know until their modules are solved, so it is read through (what feeds it is read as usual, with
-			// the rest the fixup holds) and the solve says the correction may not be reproduced.
+			// A fixup sits between the constraint and the push out. What feeds it is read as usual, with the rest the fixup holds, and
+			// the fixup is run forward on that plug's delta: its solver's drivers are read through their modules' sockets, so their
+			// modules are solved before this one (sortModules).
 			if (MFnDependencyNode(pSource.node()).typeId() == RigFixupNode::id)
 			{
 				const MObject oFixup = pSource.node();
 				plug.mParentRest = DagUtils::getMatrixFromPlug(MPlug(oFixup, RigFixupNode::aParentRest));
 				pParentMatrix = MPlug(oFixup, RigFixupNode::aParentMatrix);
-				fWarnings.insert("The fixup " + std::string(MFnDependencyNode(oFixup).name().asChar())
-					+ " is not followed by the inverse: the pose it corrects may not be reproduced.");
+				plug.fixup.mChildRest = DagUtils::getMatrixFromPlug(MPlug(oFixup, RigFixupNode::aChildRest));
+				readFixup(oFixup, moduleByKey, plug.fixup);
 				pSource = pParentMatrix.source();
 				if (pSource.isNull())
 				{
@@ -681,6 +713,93 @@ namespace
 		}
 	}
 
+	void Solver::readFixup(const MObject& oFixup, const std::map<std::string, int>& moduleByKey, FixupState& outFixup)
+	{
+		const MPlug pMatrix = MPlug(oFixup, RigFixupNode::aFixupMatrix).source();
+		if (pMatrix.isNull() || MFnDependencyNode(pMatrix.node()).typeId() != RigPoseSolverNode::id)
+		{
+			return;
+		}
+		const MObject oSolver = pMatrix.node();
+		const std::string solverName = MFnDependencyNode(oSolver).name().asChar();
+
+		auto found = fPoseSolverByName.find(solverName);
+		if (found == fPoseSolverByName.end())
+		{
+			// The solver is read once, whatever number of fixups it feeds. -1 marks one that cannot be run.
+			int index = -1;
+			PoseSolverInfo info;
+			if (PoseSolverScene::readSolver(oSolver, info) && info.status.empty() && !info.poses.poses.empty())
+			{
+				if (info.isFloat)
+				{
+					fWarnings.insert("The pose solver " + solverName + " is driven by control channels, which the inverse does not follow: "
+						"the pose its fixups correct may not be reproduced.");
+				}
+				else
+				{
+					PoseSolverState state;
+					std::string error;
+					if (state.solver.configure(info.poses, info.driverIds, info.driverWeights, info.settings, error))
+					{
+						state.poseCount = info.poses.poses.size();
+						state.fixupVectors = PoseSolverConfig::fixupVectors(info.poses, info.targetIds);
+						const MPlug pDrivers(oSolver, RigPoseSolverNode::aDrivers);
+						for (unsigned int d = 0; d < pDrivers.numElements(); ++d)
+						{
+							const MPlug pDriver = pDrivers.elementByPhysicalIndex(d);
+							const SocketRef driverSocket = readSocketSource(pDriver.child(RigPoseSolverNode::aDriverMatrix), moduleByKey);
+							if (driverSocket.module < 0)
+							{
+								fWarnings.insert("The pose solver " + solverName + " has a control as a driver, which the inverse does not follow: "
+									"the pose its fixups correct may not be reproduced.");
+							}
+							state.driver.push_back(driverSocket);
+							state.driverRest.push_back(DagUtils::getMatrixFromPlug(pDriver.child(RigPoseSolverNode::aDriverRest)));
+							state.space.push_back(readSocketSource(pDriver.child(RigPoseSolverNode::aDriverSpaceMatrix), moduleByKey));
+							state.spaceRest.push_back(DagUtils::getMatrixFromPlug(pDriver.child(RigPoseSolverNode::aDriverSpaceRest)));
+						}
+						fPoseSolvers.push_back(std::move(state));
+						index = static_cast<int>(fPoseSolvers.size()) - 1;
+					}
+				}
+			}
+			found = fPoseSolverByName.emplace(solverName, index).first;
+		}
+		outFixup.solver = found->second;
+		outFixup.target = pMatrix.logicalIndex();
+	}
+
+	MMatrix Solver::fixupMatrix(const FixupState& fixup) const
+	{
+		const PoseSolverState& state = fPoseSolvers[static_cast<std::size_t>(fixup.solver)];
+		std::vector<double> inputs(state.driver.size() * 16, 0.0);
+		for (std::size_t d = 0; d < state.driver.size(); ++d)
+		{
+			// A driver the inverse cannot follow is at rest, so its motion is the identity.
+			const SocketRef& driver = state.driver[d];
+			const bool hasWorld = driver.module >= 0 && driver.socket < fModules[driver.module].socketWorld.size();
+			const MMatrix mWorld = hasWorld ? fModules[driver.module].socketWorld[driver.socket] : state.driverRest[d];
+			const SocketRef& space = state.space[d];
+			const bool hasSpace = space.module >= 0 && space.socket < fModules[space.module].socketWorld.size();
+			const MMatrix mSpaceWorld = hasSpace ? fModules[space.module].socketWorld[space.socket] : state.spaceRest[d];
+
+			const MMatrix mMotion = RigPoseSolverNode::driverMotion(mWorld, state.driverRest[d], mSpaceWorld, state.spaceRest[d]);
+			for (int r = 0; r < 4; ++r)
+			{
+				for (int c = 0; c < 4; ++c)
+				{
+					inputs[d * 16 + static_cast<std::size_t>(4 * r + c)] = mMotion[r][c];
+				}
+			}
+		}
+
+		std::vector<double> weights(state.poseCount, 0.0);
+		state.solver.evaluate(inputs.data(), weights.data());
+		const FixupBlend::Vector9 blended = FixupBlend::blend(weights.data(), state.fixupVectors.data() + fixup.target * state.poseCount, state.poseCount);
+		return MMatrix(FixupBlend::toMatrix(blended).m);
+	}
+
 	// Parents first: a module comes after every module that feeds one of its child plugs.
 	MStatus Solver::sortModules()
 	{
@@ -720,6 +839,20 @@ namespace
 					for (const auto& driver : plug.constraint.drivers)
 					{
 						dependencies[m].insert(driver.second.socket.module);
+					}
+				}
+
+				// A fixup reads its solver's drivers, so their modules come first.
+				if (plug.fixup.solver >= 0)
+				{
+					const PoseSolverState& solverState = fPoseSolvers[static_cast<std::size_t>(plug.fixup.solver)];
+					for (const SocketRef& driver : solverState.driver)
+					{
+						dependencies[m].insert(driver.module);
+					}
+					for (const SocketRef& space : solverState.space)
+					{
+						dependencies[m].insert(space.module);
 					}
 				}
 			}
@@ -1095,6 +1228,12 @@ namespace
 		else if (plug.kind == PlugState::Kind::kConstraint)
 		{
 			mDelta = constraintDelta(plug.constraint, written, values);
+		}
+
+		// The fixup runs forward too, between the constraint and the push out, as the chain does.
+		if (plug.fixup.solver >= 0)
+		{
+			mDelta = RigFixupNode::computeDelta(fixupMatrix(plug.fixup), plug.fixup.mChildRest, mDelta);
 		}
 
 		// The push out runs forward, after the constraint, with the capsule where the source's joint is.

@@ -244,6 +244,53 @@ def collision_specs():
     return specs
 
 
+def pose_solver_specs():
+    """Pose solvers (D98), written for the side the chains are on: the Left one is mirrored. `base` names the solver, `chains` are the
+    module bases whose start plugs get a fixup (they also have a space constraint and a push out, so the chain is the full
+    constraint, fixup, push out), `driver` the module id whose motion is measured, and `space` the module id whose frame it is
+    measured in. The feathers are corrected by the arm, the capes by the neck."""
+    return [
+        {"base": "featherPose", "side": "Left", "chains": ["feather%d" % (k + 1) for k in range(5)], "driver": ("arm", "Left", "end"),
+         "space": ("spine", "Center", "end")},
+        {"base": "capePose", "side": "Center", "chains": ["cape%d" % (k + 1) for k in range(4)], "driver": ("neck", "Center", "end"),
+         "space": None},
+    ]
+
+
+def _solver_ids(spec):
+    side = spec["side"]
+    targets = ["%s.start" % module_name(chain, side) for chain in spec["chains"]]
+    driver = "%s.%s" % (module_name(spec["driver"][0], spec["driver"][1]), spec["driver"][2])
+    space = "" if spec["space"] is None else "%s.%s" % (module_name(spec["space"][0], spec["space"][1]), spec["space"][2])
+    return driver, space, targets
+
+
+def pose_solver_file(spec):
+    """The pose file of one solver: two base poses (the driver turned about Z and about Y) and the combo of both, each with a fixup on
+    every target. Written for the solver's own side, as a mirrored solver reflects it."""
+    driver, _space, targets = _solver_ids(spec)
+
+    def fixups(scale):
+        return {target: {"translate": [0.0, 0.05 * scale, 0.02 * scale], "rotate": [0.0, 4.0 * scale, 2.0 * scale]} for target in targets}
+
+    return {"version": 1, "poses": [
+        {"name": "turnZ", "drivers": {driver: {"rotate": [0.0, 0.0, 60.0]}}, "fixups": fixups(1.0)},
+        {"name": "turnY", "drivers": {driver: {"rotate": [0.0, 60.0, 0.0]}}, "fixups": fixups(-1.0)},
+        {"name": "turnZY", "combo": ["turnZ", "turnY"], "fixups": fixups(0.5)}]}
+
+
+def write_pose_files(pose_dir):
+    """Writes every solver's pose file into pose_dir and returns the absolute path of each by solver base."""
+    os.makedirs(pose_dir, exist_ok=True)
+    paths = {}
+    for spec in pose_solver_specs():
+        path = os.path.join(pose_dir, spec["base"] + ".rigposes.json").replace("\\", "/")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(pose_solver_file(spec), handle, indent=2)
+        paths[spec["base"]] = path
+    return paths
+
+
 def side_suffix(side):
     return {"Center": "M", "Left": "L", "Right": "R"}[side]
 
@@ -502,7 +549,7 @@ def _constraint_entry(name, constraint_type, target, drivers, side, side_of):
     return entry
 
 
-def build_template(fk_style=False):
+def build_template(fk_style=False, pose_dir=None):
     """The template as a dict. Left chains carry "mirror": true. `fk_style` gives every ribbon an fk chain (D59)."""
     modules = []
     constraints = []
@@ -677,6 +724,20 @@ def build_template(fk_style=False):
         if side == "Left":
             entry["mirror"] = True
         collisions.append(entry)
+    pose_solvers = []
+    pose_files = write_pose_files(pose_dir) if pose_dir else {}
+    for spec in pose_solver_specs():
+        driver, space, targets = _solver_ids(spec)
+        solver = {
+            "name": constraint_name(spec["base"], spec["side"]),
+            "targets": targets,
+            "drivers": [{"source": driver, "space": space} if space else {"source": driver}],
+        }
+        if spec["base"] in pose_files:
+            solver["poseFile"] = pose_files[spec["base"]]
+        if spec["side"] == "Left":
+            solver["mirror"] = True
+        pose_solvers.append(solver)
     return {
         "formatVersion": 1,
         "rigName": "complex272",
@@ -685,6 +746,7 @@ def build_template(fk_style=False):
         "rigAuthor": "perf_scenes.py",
         "rigModules": modules,
         "constraints": constraints,
+        "poseSolvers": pose_solvers,
         "collisions": collisions,
     }
 
@@ -741,6 +803,11 @@ def built_constraint_count(template):
 
 def built_collision_count(template):
     return sum(2 if entry.get("mirror") else 1 for entry in template.get("collisions", []))
+
+
+def built_fixup_count(template):
+    """One fixup per target of every pose solver, a mirrored solver counted twice."""
+    return sum((2 if entry.get("mirror") else 1) * len(entry["targets"]) for entry in template.get("poseSolvers", []))
 
 
 # ---- Maya side ---------------------------------------------------------------------------------------
@@ -996,12 +1063,13 @@ def make_complex(args):
     from maya import cmds
     out = args.out
     os.makedirs(out, exist_ok=True)
-    template = build_template(args.fk_style)
+    template = build_template(args.fk_style, pose_dir=os.path.join(out, "poses"))
     constraints = built_constraint_count(template)
     joints = joint_layout()
     assert len(joints) == 420, len(joints)
     assert constraints == 103, constraints
     assert built_collision_count(template) == 16, built_collision_count(template)
+    assert built_fixup_count(template) == 14, built_fixup_count(template)
     template_file = os.path.join(out, "complex_template.json").replace("\\", "/")
     with open(template_file, "w", encoding="utf-8") as handle:
         json.dump(template, handle, indent=2)
