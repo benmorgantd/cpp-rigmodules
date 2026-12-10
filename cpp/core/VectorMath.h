@@ -168,6 +168,22 @@ namespace VectorMath
 		return result;
 	}
 
+	// True when every entry is within tolerance of the identity's.
+	inline bool isIdentity(const Mat4& a, double tolerance = 1.0e-9)
+	{
+		for (int r = 0; r < 4; ++r)
+		{
+			for (int c = 0; c < 4; ++c)
+			{
+				if (std::fabs(a.m[r][c] - (r == c ? 1.0 : 0.0)) > tolerance)
+				{
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
 	// The inverse of an affine matrix (any 3 x 3 part that has an inverse, so scale and shear are fine). The identity
 	// when the 3 x 3 part has none. RibbonMath::inverseRigid is the cheaper form for orthonormal axes.
 	inline Mat4 inverseAffine(const Mat4& a)
@@ -221,6 +237,86 @@ namespace VectorMath
 			return { toDegrees(std::atan2(-a.m[2][1], a.m[1][1])), y, 0.0 };
 		}
 		return { toDegrees(std::atan2(a.m[1][2], a.m[2][2])), toDegrees(std::asin(sinY)), toDegrees(std::atan2(a.m[0][1], a.m[0][0])) };
+	}
+
+	// The turn by `radians` about the unit vector `axis` through the origin, right-handed.
+	inline Mat4 rotationAboutAxis(const Vec3& axis, double radians)
+	{
+		return rotationAboutLine({}, axis, radians);
+	}
+
+	// The rotation matrix of X, Y and Z angles in degrees as Rx * Ry * Rz with row vectors: the inverse of eulerXyzDegrees.
+	inline Mat4 fromEulerXyzDegrees(const Vec3& degrees)
+	{
+		const Mat4 rx = rotationAboutAxis({ 1.0, 0.0, 0.0 }, toRadians(degrees.x));
+		const Mat4 ry = rotationAboutAxis({ 0.0, 1.0, 0.0 }, toRadians(degrees.y));
+		const Mat4 rz = rotationAboutAxis({ 0.0, 0.0, 1.0 }, toRadians(degrees.z));
+		return multiply(multiply(rx, ry), rz);
+	}
+
+	// The axis times the angle (radians) of a rotation matrix with row vectors: the rotation as one vector, which adds and scales
+	// where matrices do not. Near a half turn the antisymmetric part vanishes, so the axis is read from the diagonal instead.
+	inline Vec3 rotationVector(const Mat4& r)
+	{
+		const auto& m = r.m;
+		const Vec3 sineAxis{ (m[1][2] - m[2][1]) * 0.5, (m[2][0] - m[0][2]) * 0.5, (m[0][1] - m[1][0]) * 0.5 };
+		const double cosine = (m[0][0] + m[1][1] + m[2][2] - 1.0) * 0.5;
+		const double sine = length(sineAxis);
+		if (sine > 1.0e-6)
+		{
+			return scale(sineAxis, std::atan2(sine, cosine) / sine);
+		}
+		if (cosine > 0.0)
+		{
+			return sineAxis;
+		}
+		const double denominator = 1.0 - cosine;
+		Vec3 axis{ std::sqrt(std::fmax(0.0, (m[0][0] - cosine) / denominator)), std::sqrt(std::fmax(0.0, (m[1][1] - cosine) / denominator)),
+			std::sqrt(std::fmax(0.0, (m[2][2] - cosine) / denominator)) };
+		// The signs of the other two components come from the symmetric off-diagonal terms against the largest one.
+		if (axis.x >= axis.y && axis.x >= axis.z)
+		{
+			axis.y = std::copysign(axis.y, m[0][1] + m[1][0]);
+			axis.z = std::copysign(axis.z, m[0][2] + m[2][0]);
+		}
+		else if (axis.y >= axis.z)
+		{
+			axis.x = std::copysign(axis.x, m[0][1] + m[1][0]);
+			axis.z = std::copysign(axis.z, m[1][2] + m[2][1]);
+		}
+		else
+		{
+			axis.x = std::copysign(axis.x, m[0][2] + m[2][0]);
+			axis.y = std::copysign(axis.y, m[1][2] + m[2][1]);
+		}
+		return scale(normalized(axis, { 1.0, 0.0, 0.0 }), std::atan2(sine, cosine));
+	}
+
+	// The rotation matrix of an axis-angle vector (the axis times the angle in radians): the inverse of rotationVector. A zero vector
+	// is the identity.
+	inline Mat4 fromRotationVector(const Vec3& vector)
+	{
+		const double angle = length(vector);
+		return angle > kTiny ? rotationAboutAxis(scale(vector, 1.0 / angle), angle) : Mat4();
+	}
+
+	// The matrix of a rotation, a scale along each of its axes and a translation: scale first, then rotate, then translate, with row
+	// vectors (each row of the rotation is scaled by that axis' factor).
+	inline Mat4 composeScaleRotateTranslate(const Mat4& rotation, const Vec3& scaleFactors, const Vec3& translate)
+	{
+		Mat4 result = rotation;
+		const double factors[3]{ scaleFactors.x, scaleFactors.y, scaleFactors.z };
+		for (int r = 0; r < 3; ++r)
+		{
+			for (int c = 0; c < 3; ++c)
+			{
+				result.m[r][c] *= factors[r];
+			}
+		}
+		result.m[3][0] = translate.x;
+		result.m[3][1] = translate.y;
+		result.m[3][2] = translate.z;
+		return result;
 	}
 
 	// Vertex `vertex` of a buffer of x y z triples.
