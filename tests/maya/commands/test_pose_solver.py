@@ -10,7 +10,8 @@ import os
 from maya import cmds
 
 from rigtest import config, fixtures
-from rigtest.case import RigTestCase, rig_name
+from rigtest.case import CapturedWarnings, RigTestCase, rig_name
+from rigtest.jointclips import SolveTestCase, values_of
 
 SOLVER = rig_name("fkchainSolver_00_M_CON")
 FIXUP = rig_name("fkchainStartFixup_02_L_CON")
@@ -22,6 +23,15 @@ SOLVER_ENTRY = {
     "targets": [TARGET],
     "drivers": [{"source": DRIVER}],
 }
+
+
+# A driver the tests can move: fkchain_01_M_MOD's first control. The target's module is a child of it, so the solver reads what the
+# plug's own parent does. A linear kernel makes a weight the plain ratio of the distance travelled to the distance to the pose.
+MOVER_ID = "fkchain_01_M_MOD.start"
+MOVER = "fkchain1_00_M_CTRL"
+LIVE_ENTRY = dict(SOLVER_ENTRY, drivers=[{"source": MOVER_ID}], kernel="linear")
+FLOAT_ENTRY = dict(SOLVER_ENTRY, mode="float", drivers=[{"source": MOVER + ".rotateZ"}], kernel="linear")
+RAISE = {TARGET: {"translate": [0, 0.5, 0]}}
 
 
 def solver_report(solver=SOLVER):
@@ -124,6 +134,132 @@ class PoseSolverChain(PoseSolverTestCase):
         self.assertTrue(sources, "the fixup has no inputs")
         destinations = cmds.listConnections(FIXUP, source=False, destination=True) or []
         self.assertTrue(destinations, "the fixup feeds nothing")
+
+
+def turn(degrees):
+    cmds.setAttr(rig_name(MOVER + ".rotateZ"), degrees)
+
+
+def capture(pose, fixups=None):
+    return cmds.setRigPose(SOLVER, pose=pose, capture=True, fixups=json.dumps(fixups or RAISE))
+
+
+def weights():
+    # getAttr on an array of numbers gives a list with the whole array as one tuple in it, and [()] when it is empty.
+    return [float(w) for part in (cmds.getAttr(SOLVER + ".weights") or []) for w in (part if isinstance(part, (tuple, list)) else (part,))]
+
+
+def fixup_translation():
+    return cmds.getAttr(SOLVER + ".fixupMatrices[0]")[12:15]
+
+
+class PoseSolverLive(PoseSolverTestCase):
+    """The live evaluation, with weights worked out by hand. A linear kernel with the rest as the only other sample gives a
+    weight of (distance from rest) / (distance of the pose from rest): 0 at rest, 1 at the pose and 0.5 halfway."""
+
+    def setUp(self):
+        super().setUp()
+        self.build_with_solver(LIVE_ENTRY)
+        turn(90)
+        capture("raised")
+
+    def test_the_weight_is_0_at_rest_1_at_the_pose_and_half_way_between(self):
+        turn(0)
+        self.assertAlmostEqual(weights()[0], 0.0, places=4)
+        turn(90)
+        self.assertAlmostEqual(weights()[0], 1.0, places=4)
+        turn(45)
+        self.assertAlmostEqual(weights()[0], 0.5, delta=0.06)
+
+    def test_the_fixup_is_the_identity_at_rest_and_the_authored_value_at_the_pose(self):
+        turn(0)
+        for got in fixup_translation():
+            self.assertAlmostEqual(got, 0.0, places=5)
+        turn(90)
+        for got, wanted in zip(fixup_translation(), (0.0, 0.5, 0.0)):
+            self.assertAlmostEqual(got, wanted, places=4)
+
+    def test_the_fixup_node_moves_what_it_feeds_by_the_authored_length(self):
+        out = FIXUP + ".outParentMatrix"
+        turn(0)
+        at_rest = cmds.getAttr(out)
+        turn(90)
+        posed = cmds.getAttr(out)
+        offset = [a - b for a, b in zip(posed[12:15], at_rest[12:15])]
+        self.assertAlmostEqual(sum(v * v for v in offset) ** 0.5, 0.5, places=3)
+
+    def test_adding_a_pose_while_live_re_solves_with_one_more_weight(self):
+        self.assertEqual(len(weights()), 1)
+        turn(-90)
+        capture("lowered", {TARGET: {"translate": [0, -0.5, 0]}})
+        self.assertEqual(len(weights()), 2)
+        turn(-90)
+        self.assertAlmostEqual(weights()[1], 1.0, places=4)
+        self.assertAlmostEqual(weights()[0], 0.0, places=4)
+        turn(90)
+        self.assertAlmostEqual(weights()[0], 1.0, places=4)
+        self.assertAlmostEqual(weights()[1], 0.0, places=4)
+
+    def test_removing_a_pose_while_live_returns_the_fixup_to_the_identity(self):
+        cmds.removeRigPose(SOLVER, pose="raised")
+        turn(90)
+        self.assertEqual(weights(), [])
+        for got in fixup_translation():
+            self.assertAlmostEqual(got, 0.0, places=5)
+
+
+class PoseSolverFloatMode(PoseSolverTestCase):
+    """A float solver reads a control channel as a plain number."""
+
+    def test_the_weight_follows_the_channel(self):
+        self.build_with_solver(FLOAT_ENTRY)
+        turn(30)
+        capture("raised")
+        turn(0)
+        self.assertAlmostEqual(weights()[0], 0.0, places=4)
+        turn(15)
+        self.assertAlmostEqual(weights()[0], 0.5, places=3)
+        turn(30)
+        self.assertAlmostEqual(weights()[0], 1.0, places=4)
+        for got, wanted in zip(fixup_translation(), (0.0, 0.5, 0.0)):
+            self.assertAlmostEqual(got, wanted, places=4)
+
+
+class PoseSolverCycle(PoseSolverTestCase):
+
+    def test_a_driver_that_depends_on_the_corrected_plug_is_refused_and_builds_nothing(self):
+        # aim_01_R_MOD sits under fkchain_01_M_MOD.start, so correcting that plug from the aim's socket would loop through the solver.
+        # The module graph check in validation refuses it before createFixup's own check (a second guard) is reached.
+        entry = {"name": "loopSolver_00_M_CON", "targets": ["fkchain_01_M_MOD.start"], "drivers": [{"source": "aim_01_R_MOD.aim"}]}
+        self.assertMayaError(lambda: self.build_with_solver(entry), "cycle through")
+        self.assertNothingBuilt()
+
+
+class PoseSolverInverse(SolveTestCase):
+    """The inverse runs the fixup forward: the joints a fixup corrected come back from the driver's control alone, and the
+    corrected control is not asked to absorb the correction."""
+
+    def build_posed(self, entry):
+        template = fixtures.apply_edits(fixtures.load_template("layout_rig"), [{"set": "/poseSolvers", "value": [entry]}])
+        self.build(template, self.make_skeleton("layout_rig"), label="pose_solver_inverse")
+        turn(90)
+        capture("raised")
+        turn(0)
+
+    def test_a_matrix_driver_reproduces_the_corrected_joints_without_moving_the_corrected_control(self):
+        self.build_posed(LIVE_ENTRY)
+        _rest, posed_joints, controls = self.round_trip({MOVER + ".rotateZ": 90})
+        self.assertJointsAt(posed_joints, tolerance=1e-3)
+        corrected = [c for c in controls if "fkchain4" in c]
+        self.assertTrue(corrected)
+        for control in corrected:
+            self.assertAlmostEqual(values_of(control).get("translateY", 0.0), 0.0, places=3)
+
+    def test_a_float_solver_warns_that_the_pose_may_not_be_reproduced(self):
+        self.build_posed(FLOAT_ENTRY)
+        with CapturedWarnings() as warnings:
+            self.round_trip({MOVER + ".rotateZ": 90})
+        self.assertTrue(warnings.contain("is driven by control channels"), warnings.messages)
 
 
 class CreateRigPoseSolversOutsideARig(RigTestCase):
