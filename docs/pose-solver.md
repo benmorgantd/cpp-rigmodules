@@ -79,6 +79,27 @@ The file needs no Maya: `core/PoseSet` reads and writes it.
 
 [`RigInverse`](architecture.md) runs a fixup forward, between the plug's constraint and its push out, so the controls it restores reproduce a pose a fixup corrects. It reads the solver's matrix drivers through their modules' sockets, which it has solved by then. A driver that is a control, and a solver in `float` mode, are not followed: the inverse reads such a driver at rest and warns that the pose may not be reproduced.
 
+## Authoring
+
+A pose is authored with the rig posed and the ghosts shown. A session, left to right:
+
+```python
+cmds.showRigPoseSolvers(namespace="hero_body")                                  # ghosts and the pose display
+# pose the arm at 90 degrees, then:
+cmds.setRigPose("hero_body:shoulderFix_00_L_CON", pose="raise90")               # the slot, held at weight 0
+cmds.setRigPose("hero_body:shoulderFix_00_L_CON", pose="raise90", capture=True) # the drivers: the pose now has its location
+# move the deltoid's ghost to where the deltoid should be, then:
+cmds.setRigPose("hero_body:shoulderFix_00_L_CON", pose="raise90", capture=True) # the ghost's offset becomes the fixup
+cmds.saveRigSolverPoses("hero_body:shoulderFix_00_L_CON", file="C:/assets/hero/poses/shoulder.rigposes.json")
+cmds.hideRigPoseSolvers(namespace="hero_body")
+```
+
+- A ghost sits on the frame the control would have with no animation, with the fixup the solver makes at the current weights already in it. A capture composes the ghost's offset onto that live fixup, so moving a ghost a second time refines the pose instead of starting again. After a capture the ghosts return to no offset.
+- A capture needs the drivers to be on the pose (its weight above 0.001), and it stores the residual for a combo.
+- The capture also stores the controls of the drivers' channels as the pose's `controlPose`, so a tool can put the rig back to the pose.
+- The pose display draws a frame at the driver for each base pose (a matrix driver) or a bar on the control for each float pose, labelled with the pose's name and as bright as its weight. Show again after editing poses to redraw it.
+- Nothing is keyed and nothing here is part of the rig: a template builds the same solvers from the saved file.
+
 ## Commands
 
-[`setRigPose`](commands.md#setrigpose), [`removeRigPose`](commands.md#removerigpose), [`renameRigPose`](commands.md#renamerigpose), [`mirrorRigSolverPose`](commands.md#mirrorrigsolverpose), [`saveRigSolverPoses`](commands.md#saverigsolverposes), [`loadRigSolverPoses`](commands.md#loadrigsolverposes), [`getRigPoseSolver`](commands.md#getrigposesolver) and [`createRigPoseSolvers`](commands.md#createrigposesolvers).
+[`showRigPoseSolvers`](commands.md#showrigposesolvers), [`hideRigPoseSolvers`](commands.md#hiderigposesolvers), [`setRigPose`](commands.md#setrigpose), [`removeRigPose`](commands.md#removerigpose), [`renameRigPose`](commands.md#renamerigpose), [`mirrorRigSolverPose`](commands.md#mirrorrigsolverpose), [`saveRigSolverPoses`](commands.md#saverigsolverposes), [`loadRigSolverPoses`](commands.md#loadrigsolverposes), [`getRigPoseSolver`](commands.md#getrigposesolver) and [`createRigPoseSolvers`](commands.md#createrigposesolvers).

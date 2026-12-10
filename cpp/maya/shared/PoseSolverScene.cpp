@@ -6,6 +6,9 @@
 #include "maya/nodes/Constraints.h"
 #include "maya/nodes/Fixup.h"
 #include "maya/nodes/PoseSolver.h"
+#include "maya/nodes/RigControlNode.h"
+#include "maya/nodes/RigDrawNode.h"
+#include "maya/shared/PushOutScene.h"
 #include "maya/shared/RigModule.h"
 #include "maya/shared/RigPoseScene.h"
 #include "maya/shared/RigTraversal.h"
@@ -14,10 +17,26 @@
 #include <algorithm>
 #include <cmath>
 
+#include <maya/MAngle.h>
+#include <maya/MFnDagNode.h>
 #include <maya/MFnDependencyNode.h>
+#include <maya/MFnIntArrayData.h>
+#include <maya/MFnNumericAttribute.h>
+#include <maya/MFnStringArrayData.h>
+#include <maya/MFnTransform.h>
+#include <maya/MFnTypedAttribute.h>
 #include <maya/MGlobal.h>
+#include <maya/MIntArray.h>
 #include <maya/MItDependencyNodes.h>
+#include <maya/MNamespace.h>
+#include <maya/MObjectHandle.h>
 #include <maya/MPlug.h>
+#include <maya/MPlugArray.h>
+#include <maya/MPxTransform.h>
+#include <maya/MSelectionList.h>
+#include <maya/MStringArray.h>
+#include <maya/MTransformationMatrix.h>
+#include <maya/MVector.h>
 
 namespace
 {
@@ -448,4 +467,544 @@ bool PoseSolverScene::capturePose(const PoseSolverInfo& info, const std::string&
 	}
 	poses = std::move(working);
 	return true;
+}
+
+nlohmann::json PoseSolverScene::snapshotControls(const PoseSolverInfo& info)
+{
+	const MString rigNamespace = DagUtils::getTrimmedNamespace(info.oSolver);
+	MObjectArray oControls;
+	for (const std::string& driverId : info.driverIds)
+	{
+		std::string first;
+		std::string second;
+		if (!StringUtils::splitIdentifier(driverId, first, second))
+		{
+			continue;
+		}
+		if (info.isFloat)
+		{
+			MObject oControl;
+			if (RigTraversal::getRigControl(DagUtils::qualifyName(rigNamespace, first), oControl))
+			{
+				oControls.append(oControl);
+			}
+			continue;
+		}
+		MObject oModule;
+		MObjectArray oModuleControls;
+		if (RigModuleNodeBase::findModuleByName(DagUtils::qualifyName(rigNamespace, first), oModule) && RigTraversal::getModuleControls(oModule, oModuleControls))
+		{
+			for (unsigned int c = 0; c < oModuleControls.length(); ++c)
+			{
+				oControls.append(oModuleControls[c]);
+			}
+		}
+	}
+
+	nlohmann::json snapshot = nlohmann::json::object();
+	for (unsigned int c = 0; c < oControls.length(); ++c)
+	{
+		const std::string controlName = MNamespace::stripNamespaceFromName(MFnDependencyNode(oControls[c]).name()).asChar();
+		std::vector<RigPoseScene::Channel> channels;
+		if (snapshot.contains(controlName) || !RigPoseScene::getControlChannels(oControls[c], channels))
+		{
+			continue;
+		}
+		nlohmann::json values = nlohmann::json::object();
+		for (const RigPoseScene::Channel& channel : channels)
+		{
+			values[channel.info.name] = RigPoseScene::toUiUnits(channel, RigPoseScene::getChannelValue(channel));
+		}
+		snapshot[controlName] = values;
+	}
+	return snapshot;
+}
+
+// The temporary authoring display ------------------------------------------------------------------
+namespace
+{
+	constexpr const char* kMultMatrixType{ "multMatrix" };
+	constexpr const char* kComposeMatrixType{ "composeMatrix" };
+
+	// The ghosts are orange, apart from the push-out displays' blue and the rig's controls.
+	constexpr float kGhostColor[3]{ 1.0f, 0.6f, 0.1f };
+	constexpr double kGhostSize{ 2.0 };
+	// A rigDraw's axis length, a bar's length.
+	constexpr double kDrawSize{ 4.0 };
+	// A float driver's bars: the largest value of the driver sits this far along the control's X, and each driver is a row this far
+	// further along its Z.
+	constexpr double kBarSpan{ 10.0 };
+	constexpr double kBarRowSpacing{ 4.0 };
+
+	bool isNodeOfType(const MObject& oNode, const char* typeName)
+	{
+		return !oNode.isNull() && MFnDependencyNode(oNode).typeName() == typeName;
+	}
+
+	// The node on the other end of a plug's connection, or a null object.
+	MObject sourceNodeOf(const MPlug& pPlug)
+	{
+		const MPlug pSource = pPlug.source();
+		return pSource.isNull() ? MObject::kNullObj : pSource.node();
+	}
+
+	// The rigFixup that the solver's fixup output for target `index` feeds, or a null object.
+	MObject fixupOf(const MObject& oSolver, unsigned int index)
+	{
+		MPlugArray destinations;
+		MPlug(oSolver, RigPoseSolverNode::aFixupMatrices).elementByLogicalIndex(index).destinations(destinations);
+		for (unsigned int d = 0; d < destinations.length(); ++d)
+		{
+			if (MFnDependencyNode(destinations[d].node()).typeId() == RigFixupNode::id)
+			{
+				return destinations[d].node();
+			}
+		}
+		return MObject::kNullObj;
+	}
+
+	// The solver and the target index a ghost was made for, by following its wiring: ghost, multMatrix, fixup, solver's output.
+	bool ghostOrigin(const MObject& oGhost, MObject& oOutSolver, unsigned int& outIndex)
+	{
+		const MObject oMult = sourceNodeOf(MPlug(oGhost, MPxTransform::offsetParentMatrix));
+		if (!isNodeOfType(oMult, kMultMatrixType))
+		{
+			return false;
+		}
+		MStatus status;
+		const MPlug pMatrixIn = MFnDependencyNode(oMult).findPlug("matrixIn", false, &status);
+		if (!status)
+		{
+			return false;
+		}
+		const MObject oFixup = sourceNodeOf(pMatrixIn.elementByLogicalIndex(1));
+		if (oFixup.isNull() || MFnDependencyNode(oFixup).typeId() != RigFixupNode::id)
+		{
+			return false;
+		}
+		const MPlug pSolverOut = MPlug(oFixup, RigFixupNode::aFixupMatrix).source();
+		if (pSolverOut.isNull() || MFnDependencyNode(pSolverOut.node()).typeId() != RigPoseSolverNode::id)
+		{
+			return false;
+		}
+		oOutSolver = pSolverOut.node();
+		outIndex = pSolverOut.logicalIndex();
+		return true;
+	}
+
+	// The ghosts of one solver, by target index.
+	std::map<unsigned int, MObject> ghostsOf(const MObject& oSolver)
+	{
+		std::map<unsigned int, MObject> byTarget;
+		MObjectArray oGhosts;
+		PoseSolverScene::findGhosts(DagUtils::getAbsoluteNamespace(oSolver), oGhosts);
+		for (unsigned int g = 0; g < oGhosts.length(); ++g)
+		{
+			MObject oOwner;
+			unsigned int index = 0;
+			if (ghostOrigin(oGhosts[g], oOwner, index) && MObjectHandle(oOwner) == MObjectHandle(oSolver))
+			{
+				byTarget[index] = oGhosts[g];
+			}
+		}
+		return byTarget;
+	}
+
+	// The rigDraw shape of a solver's display, or a null object.
+	MObject drawOf(const MObject& oSolver)
+	{
+		MObjectArray oDraws;
+		PoseSolverScene::findPoseDraws(DagUtils::getAbsoluteNamespace(oSolver), oDraws);
+		const std::string solverName = MFnDependencyNode(oSolver).name().asChar();
+		for (unsigned int d = 0; d < oDraws.length(); ++d)
+		{
+			if (MFnDependencyNode(oDraws[d]).findPlug(RigAttr::PoseDraw, false).asString().asChar() == solverName)
+			{
+				return oDraws[d];
+			}
+		}
+		return MObject::kNullObj;
+	}
+
+	// A frame of a solver's draw, before it exists in the scene.
+	struct DrawFrame
+	{
+		MMatrix mStatic;        // placed in the frame of mFollow below, or the world when mFollow is null
+		MPlug pFollow;          // the world matrix the static matrix hangs from, or a null plug
+		int style{ 0 };         // frameAxesOnly
+		int poseIndex{ 0 };     // whose live weight dims it
+		std::string label;
+	};
+
+	// The frames a solver's poses are drawn as (see queueCreateDisplays).
+	std::vector<DrawFrame> poseFrames(const PoseSolverInfo& info)
+	{
+		std::vector<DrawFrame> frames;
+		const MPlug pDrivers(info.oSolver, RigPoseSolverNode::aDrivers);
+		const MString rigNamespace = DagUtils::getTrimmedNamespace(info.oSolver);
+
+		// A float driver's bars are scaled by the largest value any pose gives it.
+		std::vector<double> span(info.driverIds.size(), 0.0);
+		for (const Pose& pose : info.poses.poses)
+		{
+			for (std::size_t d = 0; d < info.driverIds.size(); ++d)
+			{
+				const auto found = pose.drivers.find(info.driverIds[d]);
+				if (found != pose.drivers.end())
+				{
+					span[d] = std::max(span[d], std::fabs(found->second.number));
+				}
+			}
+		}
+
+		for (std::size_t p = 0; p < info.poses.poses.size(); ++p)
+		{
+			const Pose& pose = info.poses.poses[p];
+			if (pose.kind != PoseKind::Base)
+			{
+				continue;
+			}
+			for (std::size_t d = 0; d < info.driverIds.size() && d < pDrivers.numElements(); ++d)
+			{
+				const auto found = pose.drivers.find(info.driverIds[d]);
+				if (found == pose.drivers.end())
+				{
+					continue;
+				}
+				DrawFrame frame;
+				frame.poseIndex = static_cast<int>(p);
+				frame.label = pose.name;
+				const MPlug pDriver = pDrivers.elementByPhysicalIndex(static_cast<unsigned int>(d));
+				if (info.isFloat)
+				{
+					MPlug pChannel;
+					if (!resolveChannel(rigNamespace, info.driverIds[d], pChannel))
+					{
+						continue;
+					}
+					MTransformationMatrix mBar;
+					mBar.setTranslation(MVector(span[d] > 0.0 ? found->second.number / span[d] * kBarSpan : 0.0, 0.0, kBarRowSpacing * static_cast<double>(d)), MSpace::kTransform);
+					frame.mStatic = mBar.asMatrix();
+					frame.pFollow = DagUtils::worldMatrixPlug(pChannel.node());
+					frame.style = DrawNodeAttr::FrameStyleBar;
+				}
+				else
+				{
+					// The driver's world at the pose: its rest in the space's frame, moved by the pose's motion, put back in the world by the
+					// space's live matrix. Without a space both are the identity.
+					const MMatrix mRest = DagUtils::getMatrixFromPlug(pDriver.child(RigPoseSolverNode::aDriverRest));
+					const MMatrix mSpaceRest = DagUtils::getMatrixFromPlug(pDriver.child(RigPoseSolverNode::aDriverSpaceRest));
+					frame.mStatic = mRest * mSpaceRest.inverse() * MathUtils::toMMatrix(FixupBlend::toMatrix(found->second.motion));
+					frame.pFollow = pDriver.child(RigPoseSolverNode::aDriverSpaceMatrix).source();
+					frame.style = 1;
+				}
+				frames.push_back(frame);
+			}
+		}
+		return frames;
+	}
+}
+
+void PoseSolverScene::findGhosts(const MString& absNamespace, MObjectArray& oOutGhosts)
+{
+	oOutGhosts.clear();
+	for (MItDependencyNodes it; !it.isDone(); it.next())
+	{
+		const MObject oNode = it.thisNode();
+		const MFnDependencyNode fnNode(oNode);
+		if (fnNode.typeId() == RigControlNode::id && fnNode.hasAttribute(RigAttr::PoseGhost) && DagUtils::getAbsoluteNamespace(oNode) == absNamespace)
+		{
+			oOutGhosts.append(oNode);
+		}
+	}
+}
+
+void PoseSolverScene::findPoseDraws(const MString& absNamespace, MObjectArray& oOutDraws)
+{
+	oOutDraws.clear();
+	for (MItDependencyNodes it; !it.isDone(); it.next())
+	{
+		const MObject oNode = it.thisNode();
+		const MFnDependencyNode fnNode(oNode);
+		if (fnNode.typeId() == RigDrawNode::id && fnNode.hasAttribute(RigAttr::PoseDraw) && DagUtils::getAbsoluteNamespace(oNode) == absNamespace)
+		{
+			oOutDraws.append(oNode);
+		}
+	}
+}
+
+MStatus PoseSolverScene::queueCreateDisplays(const MObjectArray& oSolvers, MDagModifier& dagMod, MObjectArray& oOutDisplays, std::string& outError)
+{
+	MStatus status;
+	outError.clear();
+	oOutDisplays.clear();
+	MGlobal::executeCommand("loadPlugin -quiet \"matrixNodes\"", false, false);
+
+	struct GhostParts
+	{
+		MObject oGhost;
+		MObject oMult;
+		MObject oCompose;
+		MObject oFixup;
+		MObject oRadius;
+		MObject oMarker;
+		std::string targetId;
+	};
+	struct DrawParts
+	{
+		MObject oSolver;
+		MObject oTransform;
+		MObject oDraw;
+		MObject oMarker;
+		std::vector<DrawFrame> frames;
+		std::vector<MObject> mults;   // one per frame that follows a matrix, null for one that does not
+	};
+	std::vector<GhostParts> ghosts;
+	std::vector<DrawParts> draws;
+
+	// The nodes, before they exist in the scene. An old draw goes first, so the new one can take its name.
+	for (unsigned int s = 0; s < oSolvers.length(); ++s)
+	{
+		PoseSolverInfo info;
+		if (!readSolver(oSolvers[s], info))
+		{
+			outError = std::string("the pose data of ") + MFnDependencyNode(oSolvers[s]).name().asChar() + " could not be read";
+			return MStatus::kFailure;
+		}
+		const std::map<unsigned int, MObject> existing = ghostsOf(oSolvers[s]);
+		for (unsigned int t = 0; t < info.targetIds.size(); ++t)
+		{
+			if (existing.count(t) != 0)
+			{
+				oOutDisplays.append(existing.at(t));
+				continue;
+			}
+			GhostParts ghost;
+			ghost.oFixup = fixupOf(oSolvers[s], t);
+			if (ghost.oFixup.isNull())
+			{
+				outError = "the target " + info.targetIds[t] + " of " + info.name + " has no rigFixup";
+				return MStatus::kFailure;
+			}
+			ghost.targetId = info.targetIds[t];
+			const MString ghostName = MNamespace::stripNamespaceFromName(MFnDependencyNode(ghost.oFixup).name()) + "_ghost";
+			MSelectionList taken;
+			const MString absNamespace = DagUtils::getAbsoluteNamespace(oSolvers[s]);
+			if (taken.add((absNamespace == ":" ? MString(":") : absNamespace + ":") + ghostName) == MStatus::kSuccess)
+			{
+				outError = std::string("a node named '") + ghostName.asChar() + "' already exists: hide the pose solvers first";
+				return MStatus::kFailure;
+			}
+			ghost.oGhost = dagMod.createNode(RigControlNode::id, MObject::kNullObj, &status);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(ghost.oGhost, ghostName));
+			ghost.oMult = dagMod.MDGModifier::createNode(MString(kMultMatrixType), &status);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(ghost.oMult, ghostName + "Frame"));
+			ghost.oCompose = dagMod.MDGModifier::createNode(MString(kComposeMatrixType), &status);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(ghost.oCompose, ghostName + "Size"));
+			ghosts.push_back(ghost);
+		}
+
+		DrawParts draw;
+		draw.oSolver = oSolvers[s];
+		draw.frames = poseFrames(info);
+		const MObject oOldDraw = drawOf(oSolvers[s]);
+		if (!oOldDraw.isNull())
+		{
+			MObjectArray oOld;
+			oOld.append(oOldDraw);
+			CHECK_MSTATUS_AND_RETURN_IT(queueDeleteDisplays(oOld, dagMod));
+		}
+		if (!draw.frames.empty())
+		{
+			const MString drawName = MString(info.name.c_str()) + "_poseDraw";
+			draw.oTransform = dagMod.createNode("transform", MObject::kNullObj, &status);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(draw.oTransform, drawName));
+			draw.oDraw = dagMod.createNode(RigDrawNode::id, draw.oTransform, &status);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(draw.oDraw, drawName + "Shape"));
+			for (const DrawFrame& frame : draw.frames)
+			{
+				MObject oMult;
+				if (!frame.pFollow.isNull())
+				{
+					oMult = dagMod.MDGModifier::createNode(MString(kMultMatrixType), &status);
+					CHECK_MSTATUS_AND_RETURN_IT(status);
+				}
+				draw.mults.push_back(oMult);
+			}
+			draws.push_back(draw);
+		}
+	}
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.doIt());
+
+	// Attributes before their connections: a ghost's size and its marker, and the marker of a draw.
+	MFnNumericAttribute nAttr;
+	MFnTypedAttribute tAttr;
+	for (GhostParts& ghost : ghosts)
+	{
+		ghost.oRadius = nAttr.create(RigAttr::DisplayRadius, RigAttr::DisplayRadius, MFnNumericData::kDouble, kGhostSize, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		nAttr.setMin(1.0e-6);
+		nAttr.setStorable(true);
+		nAttr.setChannelBox(true);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.addAttribute(ghost.oGhost, ghost.oRadius));
+		ghost.oMarker = tAttr.create(RigAttr::PoseGhost, RigAttr::PoseGhost, MFnData::kString, MObject::kNullObj, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		tAttr.setHidden(true);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.addAttribute(ghost.oGhost, ghost.oMarker));
+	}
+	for (DrawParts& draw : draws)
+	{
+		draw.oMarker = tAttr.create(RigAttr::PoseDraw, RigAttr::PoseDraw, MFnData::kString, MObject::kNullObj, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		tAttr.setHidden(true);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.addAttribute(draw.oDraw, draw.oMarker));
+	}
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.doIt());
+
+	for (const GhostParts& ghost : ghosts)
+	{
+		dagMod.newPlugValueString(MPlug(ghost.oGhost, ghost.oMarker), MString(ghost.targetId.c_str()));
+		dagMod.newPlugValueShort(MPlug(ghost.oGhost, RigControlNode::aShapeType), static_cast<short>(ShapeType::Sphere));
+		dagMod.newPlugValueBool(MPlug(ghost.oGhost, RigControlNode::aFilled), true);
+		dagMod.newPlugValueBool(MPlug(ghost.oGhost, RigControlNode::aXray), true);
+		MPlug pColor(ghost.oGhost, RigControlNode::aWireColor);
+		for (unsigned int channel = 0; channel < 3; ++channel)
+		{
+			dagMod.newPlugValueFloat(pColor.child(channel), kGhostColor[channel]);
+		}
+
+		const MFnDependencyNode fnCompose(ghost.oCompose);
+		const MPlug pRadius(ghost.oGhost, ghost.oRadius);
+		for (const char* scaleName : { "inputScaleX", "inputScaleY", "inputScaleZ" })
+		{
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pRadius, fnCompose.findPlug(scaleName, false, &status)));
+		}
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(fnCompose.findPlug("outputMatrix", false, &status), MPlug(ghost.oGhost, RigControlNode::aShapeTransform)));
+
+		// The ghost's frame is where the control would be with no animation on it: its rest, then the delta the fixup passes on.
+		const MFnDependencyNode fnMult(ghost.oMult);
+		MPlug pMatrixIn = fnMult.findPlug("matrixIn", false, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		MPlug pRestIn = pMatrixIn.elementByLogicalIndex(0, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pRestIn, DagUtils::getMatrixFromPlug(MPlug(ghost.oFixup, RigFixupNode::aChildRest)), dagMod));
+		MPlug pDeltaIn = pMatrixIn.elementByLogicalIndex(1, &status);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(MPlug(ghost.oFixup, RigFixupNode::aOutParentMatrix), pDeltaIn));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(fnMult.findPlug("matrixSum", false, &status), MPlug(ghost.oGhost, MPxTransform::offsetParentMatrix)));
+		oOutDisplays.append(ghost.oGhost);
+	}
+
+	for (const DrawParts& draw : draws)
+	{
+		dagMod.newPlugValueString(MPlug(draw.oDraw, draw.oMarker), MFnDependencyNode(draw.oSolver).name());
+		dagMod.newPlugValueDouble(MPlug(draw.oDraw, RigDrawNode::aSize), kDrawSize);
+
+		MIntArray styles;
+		MStringArray labels;
+		const MPlug pFrames(draw.oDraw, RigDrawNode::aFrameMatrix);
+		const MPlug pFrameWeights(draw.oDraw, RigDrawNode::aFrameWeight);
+		for (std::size_t f = 0; f < draw.frames.size(); ++f)
+		{
+			const DrawFrame& frame = draw.frames[f];
+			const unsigned int index = static_cast<unsigned int>(f);
+			styles.append(frame.style);
+			labels.append(MString(frame.label.c_str()));
+			MPlug pFrame = pFrames.elementByLogicalIndex(index, &status);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+			if (draw.mults[f].isNull())
+			{
+				CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pFrame, frame.mStatic, dagMod));
+			}
+			else
+			{
+				const MFnDependencyNode fnMult(draw.mults[f]);
+				MPlug pMatrixIn = fnMult.findPlug("matrixIn", false, &status);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				MPlug pStaticIn = pMatrixIn.elementByLogicalIndex(0, &status);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pStaticIn, frame.mStatic, dagMod));
+				CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(frame.pFollow, pMatrixIn.elementByLogicalIndex(1, &status)));
+				CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(fnMult.findPlug("matrixSum", false, &status), pFrame));
+			}
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(MPlug(draw.oSolver, RigPoseSolverNode::aWeights).elementByLogicalIndex(static_cast<unsigned int>(frame.poseIndex)),
+				pFrameWeights.elementByLogicalIndex(index, &status)));
+		}
+		MFnIntArrayData fnStyles;
+		MFnStringArrayData fnLabels;
+		MObject oStyles = fnStyles.create(styles);
+		MObject oLabels = fnLabels.create(labels);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValue(MPlug(draw.oDraw, RigDrawNode::aFrameAxesOnly), oStyles));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValue(MPlug(draw.oDraw, RigDrawNode::aFrameLabel), oLabels));
+		oOutDisplays.append(draw.oDraw);
+	}
+	return dagMod.doIt();
+}
+
+MStatus PoseSolverScene::queueDeleteDisplays(const MObjectArray& oDisplays, MDagModifier& dagMod)
+{
+	for (unsigned int i = 0; i < oDisplays.length(); ++i)
+	{
+		const MFnDependencyNode fnNode(oDisplays[i]);
+		if (fnNode.typeId() == RigControlNode::id)
+		{
+			// A ghost is built like a push-out display: a multMatrix for its place, a composeMatrix for its size.
+			MObjectArray oGhost;
+			oGhost.append(oDisplays[i]);
+			CHECK_MSTATUS_AND_RETURN_IT(PushOutScene::queueDeleteDisplays(oGhost, dagMod));
+			continue;
+		}
+		// A draw: the multMatrix of each frame that follows a matrix, then its transform, which takes the shape with it.
+		const MPlug pFrames(oDisplays[i], RigDrawNode::aFrameMatrix);
+		for (unsigned int f = 0; f < pFrames.numElements(); ++f)
+		{
+			const MObject oMult = sourceNodeOf(pFrames.elementByPhysicalIndex(f));
+			if (isNodeOfType(oMult, kMultMatrixType))
+			{
+				CHECK_MSTATUS_AND_RETURN_IT(dagMod.deleteNode(oMult));
+			}
+		}
+		const MFnDagNode fnDraw(oDisplays[i]);
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.deleteNode(fnDraw.parent(0)));
+	}
+	return MStatus::kSuccess;
+}
+
+void PoseSolverScene::readGhostFixups(const PoseSolverInfo& info, std::map<std::string, FixupBlend::Trs>& outPosed, MObjectArray& oOutGhosts)
+{
+	outPosed.clear();
+	oOutGhosts.clear();
+	for (const auto& [index, oGhost] : ghostsOf(info.oSolver))
+	{
+		if (index >= info.targetIds.size())
+		{
+			continue;
+		}
+		// The ghost sits at (offset * the frame the fixup now makes), and the frame is (fixup * the rest of the plug): the fixup the
+		// animator wants is the offset times the one that is live.
+		const MMatrix mOffset = MFnTransform(oGhost).transformation().asMatrix();
+		const MMatrix mLive = DagUtils::getMatrixFromPlug(MPlug(info.oSolver, RigPoseSolverNode::aFixupMatrices).elementByLogicalIndex(index));
+		outPosed[info.targetIds[index]] = FixupBlend::fromMatrix(MathUtils::toMat4(mOffset * mLive));
+		oOutGhosts.append(oGhost);
+	}
+}
+
+MStatus PoseSolverScene::queueResetGhosts(const MObjectArray& oGhosts, MDagModifier& dagMod)
+{
+	for (unsigned int g = 0; g < oGhosts.length(); ++g)
+	{
+		const MFnDependencyNode fnGhost(oGhosts[g]);
+		for (const char* axis : { "X", "Y", "Z" })
+		{
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(fnGhost.findPlug((std::string("translate") + axis).c_str(), false), 0.0));
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueMAngle(fnGhost.findPlug((std::string("rotate") + axis).c_str(), false), MAngle(0.0)));
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(fnGhost.findPlug((std::string("scale") + axis).c_str(), false), 1.0));
+		}
+	}
+	return MStatus::kSuccess;
 }

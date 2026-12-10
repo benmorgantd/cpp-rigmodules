@@ -52,7 +52,7 @@ A rename, a removed flag or a changed return shape in anything in the table brea
 | Commands take forward slashes | mayadev converts Windows paths with `.replace("\\", "/")` |
 | `loadRigSkinWeights` matches by the `meshId` in the file | The weight handler loads a folder, skipping files whose mesh isn't in the scene |
 | `animateRigFromJointClip(sidecar=)` takes the ControlAnim saved with the clip | An export folder holds `<name>.fbx` beside `<name>.controlanim.json` ([`library.md`](library.md)) |
-| `saveRigSolverPoses` writes exactly the path given, like the other save commands, and `loadRigSolverPoses` returns `"ok"` or `"idMismatch"` | A pose editor in mayadev is meant to read and write a solver's `*.rigposes.json` through these and `setRigPose`, `getRigPoseSolver` ([`pose-solver.md`](pose-solver.md)). Nothing in mayadev calls them yet, so tell the author to add them to mayadev's `docs/rigmodules.md` when an editor uses them |
+| `saveRigSolverPoses` writes exactly the path given, like the other save commands, and `loadRigSolverPoses` returns `"ok"` or `"idMismatch"` | A pose editor in mayadev is meant to read and write a solver's `*.rigposes.json` through these and `setRigPose`, `getRigPoseSolver`, `showRigPoseSolvers` and `hideRigPoseSolvers` ([`pose-solver.md`](pose-solver.md); the window is proposed in `design/rbf-and-remap.md` section 8.2). Nothing in mayadev calls them yet, so tell the author to add them to mayadev's `docs/rigmodules.md` when an editor uses them |
 
 ## Known mismatches
 

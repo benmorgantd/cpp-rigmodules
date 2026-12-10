@@ -106,7 +106,7 @@ Guides are one way, and the guide file records the skeleton hash it last made: l
 
 `setRigGuideDisplaySize(displaySize=7)` sizes every guide's pin spheres, axes and joint frames, and a guide made afterwards takes the same size. The default is 2, for a rig in metres: a rig in centimetres wants about 7. With no flag it returns the current size. The solved joints draw at 0.9 of it. `loadRigGuides` and `createRigGuide` take `displaySize` for the guides they make.
 
-The `rigGuide` node has `showPlane` (a limb or planar chain's plane, drawn as a faint quad), and the `rigDraw` node has `showAxes`, `showFills`, `opacity` and `size`.
+The `rigGuide` node has `showPlane` (a limb or planar chain's plane, drawn as a faint quad), and the `rigDraw` node has `showAxes`, `showFills`, `opacity` and `size`. A `rigDraw` frame can also carry a `frameWeight` (0 to 1, dims the frame), a `frameLabel` (drawn at it) and a `frameAxesOnly` of 2 (a bar instead of axes): the [pose solver display](pose-solver.md#authoring) uses them.
 
 ## The guide file
 

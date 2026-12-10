@@ -84,6 +84,8 @@ const std::vector<CommandDescriptor>& CommandRegistry::all()
 		{ LoadRigSolverPosesCmd::aCommandString, LoadRigSolverPosesCmd::creator, LoadRigSolverPosesCmd::newSyntax },
 		{ GetRigPoseSolverCmd::aCommandString, GetRigPoseSolverCmd::creator, GetRigPoseSolverCmd::newSyntax },
 		{ CreateRigPoseSolversCmd::aCommandString, CreateRigPoseSolversCmd::creator, CreateRigPoseSolversCmd::newSyntax },
+		{ ShowRigPoseSolversCmd::aCommandString, ShowRigPoseSolversCmd::creator, ShowRigPoseSolversCmd::newSyntax },
+		{ HideRigPoseSolversCmd::aCommandString, HideRigPoseSolversCmd::creator, HideRigPoseSolversCmd::newSyntax },
 		{ GetRigRemapCmd::aCommandString, GetRigRemapCmd::creator, GetRigRemapCmd::newSyntax },
 		{ CreateRigGuideCmd::aCommandString, CreateRigGuideCmd::creator, CreateRigGuideCmd::newSyntax },
 		{ SetRigGuideJointCountCmd::aCommandString, SetRigGuideJointCountCmd::creator, SetRigGuideJointCountCmd::newSyntax },

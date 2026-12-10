@@ -2,12 +2,14 @@
 #include "core/Constants.h"
 #include "maya/shared/Utilities.h"
 
+#include <algorithm>
 #include <cstddef>
 
 #include <maya/MDagPath.h>
 #include <maya/MFnMatrixAttribute.h>
 #include <maya/MFnMatrixData.h>
 #include <maya/MFnNumericAttribute.h>
+#include <maya/MFnStringArrayData.h>
 #include <maya/MFnTypedAttribute.h>
 #include <maya/MIntArray.h>
 #include <maya/MMatrix.h>
@@ -20,6 +22,8 @@ MString RigDrawNode::drawDbClassification("drawdb/geometry/rigDraw");
 MString RigDrawNode::drawRegistrantId("RigDrawNodePlugin");
 
 MObject RigDrawNode::aFrameMatrix;
+MObject RigDrawNode::aFrameWeight;
+MObject RigDrawNode::aFrameLabel;
 MObject RigDrawNode::aFrameParent;
 MObject RigDrawNode::aFrameAxesOnly;
 MObject RigDrawNode::aLineEnds;
@@ -39,6 +43,9 @@ namespace
 	constexpr double kSphereFraction{ 0.25 };
 	constexpr double kBoneFraction{ 0.2 };
 	constexpr double kRingFraction{ 0.6 };
+
+	// A frame whose weight is 0 is drawn at this fraction of full, so a pose out of reach is still there to read.
+	constexpr double kDimmestLevel{ 0.25 };
 
 	const MColor kAxisColors[3]{ MColor(1.0f, 0.35f, 0.31f), MColor(0.34f, 0.84f, 0.42f), MColor(0.36f, 0.55f, 1.0f) };
 
@@ -92,6 +99,12 @@ MStatus RigDrawNode::initialize()
 		tAttr.setStorable(false);
 		return addAttribute(oAttr);
 	};
+	aFrameWeight = nAttr.create(DrawNodeAttr::FrameWeight, DrawNodeAttr::FrameWeight, MFnNumericData::kDouble, 1.0, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	nAttr.setArray(true);
+	nAttr.setStorable(false);
+	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aFrameWeight));
+	CHECK_MSTATUS_AND_RETURN_IT(addTyped(aFrameLabel, DrawNodeAttr::FrameLabel, MFnData::kStringArray));
 	CHECK_MSTATUS_AND_RETURN_IT(addTyped(aFrameParent, GuideNodeAttr::FrameParent, MFnData::kIntArray));
 	CHECK_MSTATUS_AND_RETURN_IT(addTyped(aFrameAxesOnly, GuideNodeAttr::FrameAxesOnly, MFnData::kIntArray));
 	CHECK_MSTATUS_AND_RETURN_IT(addTyped(aLineEnds, GuideNodeAttr::LineEnds, MFnData::kPointArray));
@@ -195,18 +208,55 @@ MUserData* RigDrawOverride::prepareForDraw(
 		return MVector(mFrame[row][0], mFrame[row][1], mFrame[row][2]).normal();
 	};
 
+	// A frame's brightness (a frame with no weight is full) and label. A weight's logical index is the frame it belongs to.
+	std::vector<float> levels(frames.size(), 1.0f);
+	const MPlug pWeights(oNode, RigDrawNode::aFrameWeight);
+	for (unsigned int w = 0; w < pWeights.numElements(); ++w)
+	{
+		const MPlug pWeight = pWeights.elementByPhysicalIndex(w);
+		if (pWeight.logicalIndex() < levels.size())
+		{
+			const double weight = std::min(1.0, std::max(0.0, pWeight.asDouble()));
+			levels[pWeight.logicalIndex()] = static_cast<float>(kDimmestLevel + (1.0 - kDimmestLevel) * weight);
+		}
+	}
+	MStringArray labels;
+	const MObject oLabels = MPlug(oNode, RigDrawNode::aFrameLabel).asMObject();
+	if (oLabels.apiType() == MFn::kStringArrayData)
+	{
+		labels = MFnStringArrayData(oLabels).array();
+	}
+
 	for (unsigned int i = 0; i < frames.size(); ++i)
 	{
 		const MPoint origin = position(frames[i]);
+		const int style = i < axesOnly.length() ? axesOnly[i] : 0;
+		if (i < labels.length() && labels[i].length() > 0)
+		{
+			data->labelPoints.push_back(toLocal(origin));
+			data->labelTexts.push_back(labels[i]);
+			data->labelAlphas.push_back(levels[i]);
+		}
+		if (style == DrawNodeAttr::FrameStyleBar)
+		{
+			// One line along the frame's Y: a value on a bar's track. Brighter and thicker than an axis so it reads at a distance.
+			const MColor barColor(1.0f, 0.85f, 0.3f, levels[i]);
+			data->barPoints.append(toLocal(origin));
+			data->barPoints.append(toLocal(origin + axis(frames[i], 1) * size));
+			data->barColors.append(barColor);
+			data->barColors.append(barColor);
+			continue;
+		}
 		for (int a = 0; a < 3; ++a)
 		{
 			data->axisPoints.append(toLocal(origin));
 			data->axisPoints.append(toLocal(origin + axis(frames[i], a) * size));
 			// Opaque whatever the opacity: the solved joints' axes are what the guide is for, and opacity fades what surrounds them.
-			data->axisColors.append(kAxisColors[a]);
-			data->axisColors.append(kAxisColors[a]);
+			// A frame with a weight is the exception: its brightness is the weight.
+			data->axisColors.append(withAlpha(kAxisColors[a], levels[i]));
+			data->axisColors.append(withAlpha(kAxisColors[a], levels[i]));
 		}
-		if (i < axesOnly.length() && axesOnly[i] != 0)
+		if (style != 0)
 		{
 			continue;
 		}
@@ -341,6 +391,21 @@ void RigDrawOverride::addUIDrawables(
 	{
 		drawManager.setLineWidth(1.5f);
 		drawManager.mesh(MHWRender::MUIDrawManager::kLines, pData->linePoints, nullptr, &pData->lineColors);
+	}
+
+	if (pData->barPoints.length() > 0)
+	{
+		drawManager.setLineWidth(5.0f);
+		drawManager.mesh(MHWRender::MUIDrawManager::kLines, pData->barPoints, nullptr, &pData->barColors);
+	}
+	if (!pData->labelTexts.empty())
+	{
+		drawManager.setFontSize(MHWRender::MUIDrawManager::kSmallFontSize);
+		for (std::size_t i = 0; i < pData->labelTexts.size(); ++i)
+		{
+			drawManager.setColor(MColor(1.0f, 1.0f, 1.0f, pData->labelAlphas[i]));
+			drawManager.text(pData->labelPoints[i], pData->labelTexts[i], MHWRender::MUIDrawManager::kLeft);
+		}
 	}
 
 	// A ring is a warning: full alpha whatever the opacity, so fading the guides never hides one.

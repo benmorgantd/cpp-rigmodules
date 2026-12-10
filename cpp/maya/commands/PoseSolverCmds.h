@@ -36,6 +36,10 @@ protected:
 // cmds.setRigPose("shoulder_00_L_CON", pose="raiseForward", capture=True, combo=["raise90", "forward90"], fixups=...)
 //   -> a combo of 2 to 4 base poses: no location, its weight is the product of its parents', its fixup a residual on top of theirs.
 //   `controlPose` (JSON text, control name to channel values) is stored as the pose's snapshot for tooling.
+// With `capture` and no `fixups`, the ghosts of showRigPoseSolvers give the fixups: each target with a ghost is posed where its ghost is
+//   (the live fixup moved by the ghost's transform), and the ghosts go back to no offset. A solver with no ghosts captures the location
+//   only. Without `controlPose`, a capture stores the channels of the controls the drivers belong to as the pose's `controlPose`, so a
+//   tool can return the rig to the pose.
 class SetRigPoseCmd : public PoseSolverEditCmd
 {
 public:
@@ -119,6 +123,38 @@ class GetRigPoseSolverCmd : public MPxCommand
 public:
 	MStatus doIt(const MArgList& args) override;
 	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+};
+
+// cmds.showRigPoseSolvers(namespace="skel")
+//   -> the names of the nodes it shows. The temporary authoring display of every pose solver in the namespace (the current one when
+//   left out), not part of the rig: a ghost per fixup target and a rigDraw per solver that draws its poses. A ghost follows its
+//   target's frame as it is now, orange: move it to say what the fixup should be, then `setRigPose(capture=True)` reads it (and puts it
+//   back). The draw has a frame per pose and driver, labelled, dimmed by the pose's live weight. A ghost that is already there stays
+//   where it is and the draws are made again, so run this after editing poses to refresh them. Undoable.
+class ShowRigPoseSolversCmd : public PoseSolverEditCmd
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MString fNamespace;   // without colons at its ends, "" for the root
+};
+
+// cmds.hideRigPoseSolvers(namespace="skel")
+//   -> the names of the nodes it deleted: every ghost and draw of the namespace, and the utility nodes behind them. Undoable.
+class HideRigPoseSolversCmd : public PoseSolverEditCmd
+{
+public:
+	MStatus doIt(const MArgList& args) override;
 
 	static void* creator();
 	static MSyntax newSyntax();

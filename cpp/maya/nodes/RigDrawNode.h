@@ -18,7 +18,9 @@
 // feeds it (design/skeleton-guides.md section 8), and a rig can feed it for debug drawing.
 //
 // Frames: frameMatrix (world matrices) with frameParent and frameAxesOnly (int arrays, one per frame) draw each frame's axes
-// and, unless it is axes only, a sphere and a bone from its parent frame (-1 for none). The other lists are typed arrays:
+// and, unless it is axes only, a sphere and a bone from its parent frame (-1 for none). A frameAxesOnly of 2 draws a bar instead
+// of axes. frameWeight (one double per frame, connectable) dims a frame towards 0, and frameLabel (strings) names it.
+// The other lists are typed arrays:
 // lineEnds in pairs with lineColors, planePoints split into polygons by planeSizes, and ringPoints with ringColors. A colour is
 // a vector of r, g, b.
 // The node's own transform does not move the drawing: the plugs are world space, so it can sit anywhere in the DAG. It is not
@@ -37,6 +39,8 @@ public:
 
 	// Inputs
 	static MObject aFrameMatrix;   // matrix array
+	static MObject aFrameWeight;   // double array: a frame's brightness, 0 to 1 (a frame with none is full)
+	static MObject aFrameLabel;    // string array: a frame's label ("" for none)
 	static MObject aFrameParent;
 	static MObject aFrameAxesOnly;
 	static MObject aLineEnds;
@@ -75,6 +79,11 @@ public:
 		planeEdges.clear();
 		linePoints.clear();
 		lineColors.clear();
+		barPoints.clear();
+		barColors.clear();
+		labelPoints.clear();
+		labelTexts.clear();
+		labelAlphas.clear();
 		rings.clear();
 		ringColors.clear();
 	}
@@ -89,6 +98,11 @@ public:
 	MPointArray planeEdges;      // Pairs
 	MPointArray linePoints;      // Pairs, one colour per point
 	MColorArray lineColors;
+	MPointArray barPoints;       // Pairs, one colour per point
+	MColorArray barColors;
+	std::vector<MPoint> labelPoints;
+	std::vector<MString> labelTexts;
+	std::vector<float> labelAlphas;
 	std::vector<MPoint> rings;
 	MColorArray ringColors;      // One per ring
 	double ringRadius{ 0.0 };

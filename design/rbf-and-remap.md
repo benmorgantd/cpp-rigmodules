@@ -143,6 +143,25 @@ The C++ side exposes commands and a draw node. The editor window belongs in maya
 - **Visualizer:** the existing `rigDraw` locator (D93) draws the poses. A matrix driver pose is a small frame at the driver, labelled with the pose name and brightened by its live weight; a float driver shows a bar per pose on its axis. If `rigDraw` cannot draw text, the label is a small addition to it, not a new node.
 - Typical animator session: pose the rig, `setRigPose("raise90")` creates it, move the ghosts, `setRigPose("raise90", capture=True)`, pose a second time for the combo, `capture` stores the residual, `saveRigSolverPoses`. The poses can then be named in a template and rebuilt. Nothing is keyed.
 
+### 8.1 Built in step 4 (2026-12-10)
+
+`setRigPose(capture=True)` with no `fixups` reads the ghosts (the fixups it records are the live fixup moved by the ghost's transform, so a second pass refines the first), resets them, and stores a `controlPose` snapshot of the driver controls' channels unless `controlPose` is given. `showRigPoseSolvers` makes one orange `rigControlNode` ghost per fixup target (its `offsetParentMatrix` is the rest of the plug times the fixup's output) and one `rigDraw` per solver, with `frameWeight`, `frameLabel` and a bar style added to `rigDraw` (all generic: it still knows nothing of solvers; the weights are connected from the solver's `weights[]`). The draw is a snapshot of the poses, so the editor shows again after an edit; a ghost that exists is kept where it is. A matrix pose is a frame placed by `rest * spaceRest^-1 * motion` and the space's live world; a float pose is a bar along the driver control's X with the largest value 10 units out. Not run in a viewport: the draw is checked by its plugs, not by eye.
+
+### 8.2 Editor window (proposal for mayadev, not built)
+
+Belongs in mayadev (`bmaya.maya_ui`, Qt, `bmaya.maya_ui.theme`: dark, flat, icons, no ad-hoc colours; full module paths, no import aliases). A dockable "Pose Solvers" window. This repo makes no change for it beyond the commands below, and mayadev's `docs/rigmodules.md` gains them when it is built.
+
+Layout, left to right:
+
+- **Solver list** for the active rig's namespace (`rigmodules.query` finds the rig; solvers are `cmds.ls(type="rigPoseSolver")` in its namespace). A solver row shows its name, mode and status (`idMismatch` or a solve error in red).
+- **Pose list** for the selected solver, from `getRigPoseSolver`: name, kind (base, combo, undefined), the live weight as a bar. Buttons: Add (`setRigPose`), Remove (`removeRigPose`), Rename (`renameRigPose`), Mirror to... (`mirrorRigSolverPose`, enabled when the solver has a `mirror` twin, found by the L/R side of its name).
+- **Pose detail:** a read-only table of the drivers' values and each target's fixup; the pose's combo parents; Go to pose (writes the pose's `controlPose` onto the controls through the existing pose commands); Capture (below).
+- **Toolbar:** Show ghosts and Hide ghosts (`showRigPoseSolvers`, `hideRigPoseSolvers`), Save and Load (`saveRigSolverPoses`, `loadRigSolverPoses`, the system's `poses/` folder), and Refresh.
+
+Workflow in the window: pick a solver, Show ghosts, pose the rig (or Go to pose), Add pose, Capture (location), move a ghost, Capture again (fixup), Save. Capture is always one command with `capture=True`; a combo adds `combo=[...]`. After any edit the window calls `showRigPoseSolvers` again so the draw shows the new poses. Closing the window calls `hideRigPoseSolvers`, since the display is not saved with the rig.
+
+Commands the window calls: `getRigPoseSolver`, `setRigPose`, `removeRigPose`, `renameRigPose`, `mirrorRigSolverPose`, `saveRigSolverPoses`, `loadRigSolverPoses`, `showRigPoseSolvers`, `hideRigPoseSolvers`, and the existing rig query and pose commands for Go to pose. It would call no node plug directly. Open points for the author: whether Go to pose belongs in this window or the animation pose tools; whether a combo's parents are picked in a dialog or by multi-select in the list.
+
 ## 9. Export, pose libraries, versioning, mirror, inverse
 
 - **Export (D46 open):** the engine can evaluate the same pose file, since the run-time maths is a kernel, a N x N multiply and a TRS sum. The file is the contract, and `K^-1` is derived on load, not stored. The `rigPoseSolver`'s weights and the fixup matrices are the values to bake.

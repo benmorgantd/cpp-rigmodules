@@ -18,6 +18,7 @@
 #include <maya/MArgDatabase.h>
 #include <maya/MFnDependencyNode.h>
 #include <maya/MGlobal.h>
+#include <maya/MObjectArray.h>
 #include <maya/MStringArray.h>
 
 namespace
@@ -132,6 +133,7 @@ MStatus SetRigPoseCmd::doIt(const MArgList& args)
 
 	PoseSet poses = info.poses;
 	std::string error;
+	MObjectArray oGhosts;
 	if (!capture)
 	{
 		if (poses.indexOf(poseName) >= 0)
@@ -158,10 +160,25 @@ MStatus SetRigPoseCmd::doIt(const MArgList& args)
 			}
 			hasFixups = true;
 		}
+		else
+		{
+			// With no fixups given, the ghosts (showRigPoseSolvers) say what the rig should do here. A solver with none is captured
+			// for its location only.
+			PoseSolverScene::readGhostFixups(info, posed, oGhosts);
+			hasFixups = oGhosts.length() > 0;
+		}
 		if (!PoseSolverScene::capturePose(info, poseName, combo, hasFixups ? &posed : nullptr, poses, error))
 		{
 			MGlobal::displayError(MString(aCommandString) + ": " + error.c_str());
 			return MStatus::kFailure;
+		}
+		if (!argData.isFlagSet(kControlPoseFlag))
+		{
+			nlohmann::json snapshot = PoseSolverScene::snapshotControls(info);
+			if (!snapshot.empty())
+			{
+				poses.poses[static_cast<std::size_t>(poses.indexOf(poseName))].controlPose = std::move(snapshot);
+			}
 		}
 	}
 
@@ -179,6 +196,8 @@ MStatus SetRigPoseCmd::doIt(const MArgList& args)
 		poses.poses[static_cast<std::size_t>(index)].controlPose = controlPose;
 	}
 
+	// The fixup output moves to where the ghosts were, so they start again from the new frame.
+	CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::queueResetGhosts(oGhosts, fDagMod));
 	CHECK_MSTATUS_AND_RETURN_IT(commit(info, poses, fDagMod, aCommandString));
 	setResult(MString(poseName.c_str()));
 	return MStatus::kSuccess;
@@ -502,6 +521,108 @@ MStatus GetRigPoseSolverCmd::doIt(const MArgList& args)
 	report[PoseSolverReport::Weights] = weights;
 	report[PoseSolverReport::Poses] =nlohmann::json::parse(info.poses.toJsonText());
 	setResult(MString(report.dump().c_str()));
+	return MStatus::kSuccess;
+}
+
+// showRigPoseSolvers -----------------------------------------------------------------------------
+const char* ShowRigPoseSolversCmd::aCommandString = "showRigPoseSolvers";
+
+void* ShowRigPoseSolversCmd::creator()
+{
+	return new ShowRigPoseSolversCmd();
+}
+
+MSyntax ShowRigPoseSolversCmd::newSyntax()
+{
+	MSyntax syntax;
+	CHECK_MSTATUS(syntax.addFlag("-ns", kNamespaceFlag, MSyntax::kString));
+	return syntax;
+}
+
+MStatus ShowRigPoseSolversCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readNamespace(argData, kNamespaceFlag, fNamespace));
+
+	MObjectArray oSolvers;
+	PoseSolverScene::findSolvers(MString(":") + fNamespace, oSolvers);
+	if (oSolvers.length() == 0)
+	{
+		MGlobal::displayWarning(MString(aCommandString) + ": there are no pose solvers in the namespace '" + fNamespace + "'.");
+		setResult(MStringArray());
+		return MStatus::kSuccess;
+	}
+
+	// Nodes are created relative to the current namespace, so it is the rig's while they are made.
+	ScopedRigNamespace scopedNamespace(fNamespace);
+	CHECK_MSTATUS_AND_RETURN_IT(scopedNamespace.status());
+	MObjectArray oDisplays;
+	std::string error;
+	status = PoseSolverScene::queueCreateDisplays(oSolvers, fDagMod, oDisplays, error);
+	if (!status)
+	{
+		MGlobal::displayError(MString(aCommandString) + ": " + (error.empty() ? "the displays could not be made" : error.c_str()));
+		fDagMod.undoIt();
+		return MStatus::kFailure;
+	}
+	MStringArray names;
+	for (unsigned int i = 0; i < oDisplays.length(); ++i)
+	{
+		names.append(DagUtils::getPartialPathName(oDisplays[i]));
+	}
+	setResult(names);
+	return MStatus::kSuccess;
+}
+
+MStatus ShowRigPoseSolversCmd::redoIt()
+{
+	ScopedRigNamespace scopedNamespace(fNamespace);
+	CHECK_MSTATUS_AND_RETURN_IT(scopedNamespace.status());
+	return fDagMod.doIt();
+}
+
+// hideRigPoseSolvers -----------------------------------------------------------------------------
+const char* HideRigPoseSolversCmd::aCommandString = "hideRigPoseSolvers";
+
+void* HideRigPoseSolversCmd::creator()
+{
+	return new HideRigPoseSolversCmd();
+}
+
+MSyntax HideRigPoseSolversCmd::newSyntax()
+{
+	MSyntax syntax;
+	CHECK_MSTATUS(syntax.addFlag("-ns", kNamespaceFlag, MSyntax::kString));
+	return syntax;
+}
+
+MStatus HideRigPoseSolversCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	MString rigNamespace;
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readNamespace(argData, kNamespaceFlag, rigNamespace));
+
+	MObjectArray oGhosts;
+	MObjectArray oDraws;
+	PoseSolverScene::findGhosts(MString(":") + rigNamespace, oGhosts);
+	PoseSolverScene::findPoseDraws(MString(":") + rigNamespace, oDraws);
+	MObjectArray oAll;
+	MStringArray names;
+	for (const MObjectArray* pList : { &oGhosts, &oDraws })
+	{
+		for (unsigned int i = 0; i < pList->length(); ++i)
+		{
+			oAll.append((*pList)[i]);
+			names.append(DagUtils::getPartialPathName((*pList)[i]));
+		}
+	}
+	CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::queueDeleteDisplays(oAll, fDagMod));
+	CHECK_MSTATUS_AND_RETURN_IT(fDagMod.doIt());
+	setResult(names);
 	return MStatus::kSuccess;
 }
 

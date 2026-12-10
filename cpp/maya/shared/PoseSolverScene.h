@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include <maya/MDagModifier.h>
 #include <maya/MObject.h>
 #include <maya/MObjectArray.h>
@@ -76,4 +78,34 @@ public:
 
 	// Whether a control channel is mirrorNegate, for a float driver id "control.channel" in rigNamespace. A channel it cannot find copies.
 	static bool channelNegates(const MString& rigNamespace, const std::string& driverId);
+
+	// The channels of the controls the solver's drivers belong to (a float driver's control, or every control of a matrix driver's
+	// module), as a pose's `controlPose`: control name (no namespace) to channel name to value in the units a pose file holds.
+	static nlohmann::json snapshotControls(const PoseSolverInfo& info);
+
+	// The temporary authoring display (design/rbf-and-remap.md section 8), not part of the rig: nothing refers to it.
+	// - A ghost per fixup target: a rigControlNode that follows the target's frame as it is now (the rest placement times the fixup's
+	//   output, so the live pose weights are in it) through its offsetParentMatrix. The animator moves it, and capture reads how far it
+	//   moved. Its transform is the offset from the live frame.
+	// - A rigDraw per solver with one frame per pose and driver (base poses only): a matrix driver's pose is a frame placed where the
+	//   driver is at that pose, in its space's frame, and a float driver's pose is a bar along the X of its control (a row of bars per
+	//   driver). Each is labelled with its pose's name and dimmed by the pose's live weight.
+	// The draw is a snapshot of the poses: after a pose edit, show again (a ghost that exists is kept where it is, the draw is rebuilt).
+	static void findGhosts(const MString& absNamespace, MObjectArray& oOutGhosts);
+	static void findPoseDraws(const MString& absNamespace, MObjectArray& oOutDraws);
+
+	// Queues a ghost for each target of each solver that has none, and replaces each solver's draw. Runs the modifier's doIt itself,
+	// because attributes must exist before they are connected. The matrixNodes plugin is loaded if it is not. outDisplays lists every
+	// ghost and draw of the solvers. False, with the reason in outError, when a solver cannot be read or a target has no fixup.
+	static MStatus queueCreateDisplays(const MObjectArray& oSolvers, MDagModifier& dagMod, MObjectArray& oOutDisplays, std::string& outError);
+
+	// Queues the deletion of ghosts and draws (the nodes findGhosts and findPoseDraws return) and the utility nodes behind them.
+	static MStatus queueDeleteDisplays(const MObjectArray& oDisplays, MDagModifier& dagMod);
+
+	// What the solver's ghosts say the fixups should be: for each target with a ghost, the fixup now (its live matrix) moved by the
+	// ghost's transform, as translate, rotate and scale. oOutGhosts lists the ghosts read. Empty when the solver has no ghost.
+	static void readGhostFixups(const PoseSolverInfo& info, std::map<std::string, FixupBlend::Trs>& outPosed, MObjectArray& oOutGhosts);
+
+	// Queues a ghost back to no offset. After a capture the fixup output has moved to where the ghost was, so the ghost starts again.
+	static MStatus queueResetGhosts(const MObjectArray& oGhosts, MDagModifier& dagMod);
 };

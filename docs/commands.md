@@ -1501,8 +1501,10 @@ Object: a `rigPoseSolver` node. A name already in the solver is an error, and so
 | `pose` | string | The pose's name. Required |
 | `capture` | bool | Read the drivers, and the targets' fixups, from the scene. A combo's stored fixup is the residual over what its parents already do |
 | `combo` | string, multi-use | The two to four base poses a combo is made of. Needs `capture` |
-| `fixups` | string | JSON text: target id to `translate`, `rotate` (degrees) and `scale`. Used in place of reading the targets. Needs `capture` |
-| `controlPose` | string | JSON text of the control channels that were posed, kept with the pose for tools. The solver never reads it |
+| `fixups` | string | JSON text: target id to `translate`, `rotate` (degrees) and `scale`. Used in place of reading the ghosts. Needs `capture` |
+| `controlPose` | string | JSON text of the control channels that were posed, kept with the pose for tools. The solver never reads it. A capture without it stores the channels of the controls the drivers belong to |
+
+With `capture` and no `fixups`, the [ghosts](#showrigposesolvers) give the fixups: each target that has a ghost is posed where its ghost is, and the ghosts go back to no offset. A solver with no ghosts captures the drivers' location only, and the pose keeps the fixups it had.
 
 Undoable.
 
@@ -1593,3 +1595,37 @@ cmds.createRigPoseSolvers(
 | `solvers` | string | JSON text of a `poseSolvers` list. Required. Checked like a template's, and `mirror` is not accepted here: list both sides |
 | `namespace` | string | The rig's namespace. Defaults to the current one |
 | `templateFile` | string | The template's path, so a relative `poseFile` resolves from its asset folder |
+
+## showRigPoseSolvers
+
+Shows the authoring display of every [pose solver](pose-solver.md) in a namespace, and returns the names of the nodes. The display is temporary and not part of the rig: nothing refers to it, and the poses live in the solver.
+
+```python
+cmds.showRigPoseSolvers(namespace="hero_body")
+# Returns ['hero_body:deltoidHelperStartFixup_00_L_CON_ghost', 'hero_body:shoulderFix_00_L_CON_poseDraw']
+```
+
+- A **ghost** for each fixup target: an orange sphere, named `<fixup name>_ghost`, that follows where the control would be with no animation on it, with the live fixup in it. Move and rotate it to say what the fixup should be here, then `cmds.setRigPose(solver, pose="raise90", capture=True)` reads it. The ghost's transform is its offset from the live frame; its `radius` attribute sizes it.
+- A **rigDraw** for each solver with poses, named `<solver name>_poseDraw`: one frame per base pose and matrix driver (the driver as it is at that pose, in its space's frame), or one bar per pose and float driver (along the control's X, the largest value 10 units out, a row for each driver). Each is labelled with its pose and dimmed by the pose's live weight.
+
+A ghost that is already there stays where it is, and the draws are made again, so run it after editing poses to refresh them. A draw is a snapshot of the poses and is not kept in a saved scene: hide before saving.
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `namespace` | string | The rig's namespace. Defaults to the current one |
+
+Undoable.
+
+## hideRigPoseSolvers
+
+Deletes every ghost and draw of a namespace, and the utility nodes behind them. Returns their names.
+
+```python
+cmds.hideRigPoseSolvers(namespace="hero_body")
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `namespace` | string | The rig's namespace. Defaults to the current one |
+
+Undoable.

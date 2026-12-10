@@ -324,6 +324,11 @@ namespace GuideNodeAttr
 namespace DrawNodeAttr
 {
 	inline constexpr const char* FrameMatrix{ "frameMatrix" };
+	// Optional per frame, by the frame's index: a weight from 0 to 1 that dims a frame (a frame with none is full), and a label drawn at it.
+	inline constexpr const char* FrameWeight{ "frameWeight" };
+	inline constexpr const char* FrameLabel{ "frameLabel" };
+	// frameAxesOnly values: 0 a joint, 1 axes only, 2 a bar (one line along the frame's Y, as long as the node's size)
+	inline constexpr int FrameStyleBar{ 2 };
 	inline constexpr const char* ShowAxes{ "showAxes" };
 	inline constexpr const char* ShowFills{ "showFills" };
 	inline constexpr const char* Opacity{ "opacity" };
@@ -435,6 +440,10 @@ namespace RigAttr
 	// A temporary capsule display node: a rigControlNode with these attributes. The string holds the JSON of
 	// its PushOut: the collision's name and the joint it follows. The doubles are the capsule's size.
 	inline constexpr const char* PushOutDisplay{ "rigPushOutDisplay" };
+	// The pose solver display (showRigPoseSolvers): a ghost control per fixup target, and a rigDraw per solver. The string is the
+	// target id of a ghost, the solver's name for a draw.
+	inline constexpr const char* PoseGhost{ "rigPoseGhost" };
+	inline constexpr const char* PoseDraw{ "rigPoseDraw" };
 	inline constexpr const char* DisplayRadius{ "radius" };
 	inline constexpr const char* DisplayHalfLength{ "halfLength" };
 

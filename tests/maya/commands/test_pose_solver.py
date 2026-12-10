@@ -400,5 +400,169 @@ class PoseSolverCommandCycle(RigTestCase):
 class CreateRigPoseSolversOutsideARig(RigTestCase):
 
     def test_the_command_is_registered(self):
-        for name in ("createRigPoseSolvers", "saveRigSolverPoses", "loadRigSolverPoses", "mirrorRigSolverPose"):
+        for name in ("createRigPoseSolvers", "saveRigSolverPoses", "loadRigSolverPoses", "mirrorRigSolverPose",
+                     "showRigPoseSolvers", "hideRigPoseSolvers"):
             self.assertTrue(hasattr(cmds, name), name)
+
+
+def display_nodes(node_type, marker):
+    return [n for n in cmds.ls(type=node_type) if cmds.attributeQuery(marker, node=n, exists=True)]
+
+
+def ghosts():
+    return display_nodes("rigControlNode", "rigPoseGhost")
+
+
+def draws():
+    return display_nodes("rigDraw", "rigPoseDraw")
+
+
+class PoseSolverGhosts(PoseSolverTestCase):
+    """The authoring display (design/rbf-and-remap.md section 8): a ghost per target that the animator moves, read by a capture."""
+
+    def setUp(self):
+        super().setUp()
+        self.build_with_solver(LIVE_ENTRY)
+        turn(90)
+        cmds.setRigPose(SOLVER, pose="raised")
+
+    def show(self):
+        return cmds.showRigPoseSolvers(namespace=config.RIG_NAMESPACE)
+
+    def test_show_makes_one_ghost_per_target_and_hide_deletes_them_and_undo_brings_them_back(self):
+        self.assertEqual(ghosts(), [])
+        self.show()
+        self.assertEqual(len(ghosts()), 1)
+        cmds.hideRigPoseSolvers(namespace=config.RIG_NAMESPACE)
+        self.assertEqual(ghosts(), [])
+        self.assertEqual(cmds.ls(type="multMatrix"), [])
+        cmds.undo()
+        self.assertEqual(len(ghosts()), 1)
+
+    def test_showing_twice_keeps_the_ghost_where_it_was_left(self):
+        self.show()
+        cmds.setAttr(ghosts()[0] + ".translateY", 0.3)
+        self.show()
+        self.assertEqual(len(ghosts()), 1)
+        self.assertAlmostEqual(cmds.getAttr(ghosts()[0] + ".translateY"), 0.3, places=5)
+
+    def test_the_ghost_sits_on_the_target_frame_and_follows_the_live_fixup(self):
+        capture("raised")
+        self.show()
+        turn(0)
+        rest = cmds.xform(ghosts()[0], query=True, worldSpace=True, translation=True)
+        turn(90)
+        posed = cmds.xform(ghosts()[0], query=True, worldSpace=True, translation=True)
+        # At the pose the fixup moves the frame by RAISE's 0.5 in the control's Y, and the arm's own turn moves it too: the
+        # ghost is not where it was at rest.
+        self.assertGreater(sum((a - b) ** 2 for a, b in zip(rest, posed)) ** 0.5, 0.1)
+
+    def test_a_capture_reads_the_ghost_offset_and_puts_the_ghost_back(self):
+        self.show()
+        cmds.setAttr(ghosts()[0] + ".translateY", 0.5)
+        cmds.setRigPose(SOLVER, pose="raised", capture=True)
+        for got, wanted in zip(fixup_translation(), (0.0, 0.5, 0.0)):
+            self.assertAlmostEqual(got, wanted, places=4)
+        self.assertAlmostEqual(cmds.getAttr(ghosts()[0] + ".translateY"), 0.0, places=6)
+        turn(0)
+        for got in fixup_translation():
+            self.assertAlmostEqual(got, 0.0, places=5)
+
+    def test_a_second_capture_moves_from_the_live_fixup_not_from_the_rest(self):
+        self.show()
+        cmds.setAttr(ghosts()[0] + ".translateY", 0.5)
+        cmds.setRigPose(SOLVER, pose="raised", capture=True)
+        cmds.setAttr(ghosts()[0] + ".translateY", 0.25)
+        cmds.setRigPose(SOLVER, pose="raised", capture=True)
+        for got, wanted in zip(fixup_translation(), (0.0, 0.75, 0.0)):
+            self.assertAlmostEqual(got, wanted, places=4)
+
+    def test_a_capture_with_the_ghost_unmoved_leaves_the_fixup_alone(self):
+        capture("raised")
+        self.show()
+        cmds.setRigPose(SOLVER, pose="raised", capture=True)
+        for got, wanted in zip(fixup_translation(), (0.0, 0.5, 0.0)):
+            self.assertAlmostEqual(got, wanted, places=4)
+
+    def test_fixups_given_win_over_the_ghosts(self):
+        self.show()
+        cmds.setAttr(ghosts()[0] + ".translateY", 0.9)
+        capture("raised")
+        for got, wanted in zip(fixup_translation(), (0.0, 0.5, 0.0)):
+            self.assertAlmostEqual(got, wanted, places=4)
+
+    def test_a_capture_without_ghosts_stores_the_location_only(self):
+        cmds.setRigPose(SOLVER, pose="raised", capture=True)
+        pose = solver_report()["poses"]["poses"][0]
+        self.assertEqual(pose.get("fixups", {}), {})
+        self.assertIn(MOVER_ID, pose["drivers"])
+
+    def test_a_capture_stores_the_channels_of_the_driver_controls(self):
+        cmds.setRigPose(SOLVER, pose="raised", capture=True)
+        control_pose = solver_report()["poses"]["poses"][0]["controlPose"]
+        self.assertIn(MOVER, control_pose)
+        self.assertAlmostEqual(control_pose[MOVER]["rotateZ"], 90.0, places=3)
+
+    def test_an_explicit_control_pose_replaces_the_snapshot(self):
+        cmds.setRigPose(SOLVER, pose="raised", capture=True, controlPose=json.dumps({MOVER: {"rotateZ": 12}}))
+        self.assertEqual(solver_report()["poses"]["poses"][0]["controlPose"], {MOVER: {"rotateZ": 12}})
+
+    def test_undo_of_a_ghost_capture_restores_the_pose_and_the_ghost_offset(self):
+        self.show()
+        cmds.setAttr(ghosts()[0] + ".translateY", 0.5)
+        cmds.setRigPose(SOLVER, pose="raised", capture=True)
+        cmds.undo()
+        self.assertEqual(solver_report()["poses"]["poses"][0].get("fixups", {}), {})
+        self.assertAlmostEqual(cmds.getAttr(ghosts()[0] + ".translateY"), 0.5, places=5)
+
+
+class PoseSolverDraw(PoseSolverTestCase):
+    """The rigDraw pose display: a labelled frame per matrix pose, dimmed by the live weight."""
+
+    def setUp(self):
+        super().setUp()
+        self.build_with_solver(LIVE_ENTRY)
+        turn(90)
+        capture("raised")
+        cmds.showRigPoseSolvers(namespace=config.RIG_NAMESPACE)
+
+    def test_the_draw_has_a_labelled_frame_at_the_driver_where_the_pose_was_captured(self):
+        self.assertEqual(len(draws()), 1)
+        draw = draws()[0]
+        self.assertEqual(cmds.getAttr(draw + ".frameLabel"), ["raised"])
+        frame = cmds.getAttr(draw + ".frameMatrix[0]")
+        driver = cmds.getAttr(SOLVER + ".drivers[0].driverMatrix")
+        for got, wanted in zip(frame, driver):
+            self.assertAlmostEqual(got, wanted, places=4)
+
+    def test_the_frame_is_dimmed_by_the_live_weight(self):
+        draw = draws()[0]
+        turn(0)
+        self.assertAlmostEqual(cmds.getAttr(draw + ".frameWeight[0]"), 0.0, places=4)
+        turn(90)
+        self.assertAlmostEqual(cmds.getAttr(draw + ".frameWeight[0]"), 1.0, places=4)
+
+    def test_showing_again_after_a_new_pose_draws_it_too(self):
+        turn(-90)
+        capture("lowered", {TARGET: {"translate": [0, -0.5, 0]}})
+        cmds.showRigPoseSolvers(namespace=config.RIG_NAMESPACE)
+        self.assertEqual(len(draws()), 1)
+        self.assertEqual(cmds.getAttr(draws()[0] + ".frameLabel"), ["raised", "lowered"])
+
+    def test_hide_deletes_the_draw_and_its_utility_nodes(self):
+        cmds.hideRigPoseSolvers(namespace=config.RIG_NAMESPACE)
+        self.assertEqual(draws(), [])
+        self.assertEqual(ghosts(), [])
+        self.assertEqual(cmds.ls(type="multMatrix"), [])
+
+
+class PoseSolverFloatDraw(PoseSolverTestCase):
+
+    def test_a_float_pose_is_a_bar_on_its_control(self):
+        self.build_with_solver(FLOAT_ENTRY)
+        turn(90)
+        capture("raised")
+        cmds.showRigPoseSolvers(namespace=config.RIG_NAMESPACE)
+        draw = draws()[0]
+        self.assertEqual(cmds.getAttr(draw + ".frameAxesOnly"), [2])
+        self.assertEqual(cmds.getAttr(draw + ".frameLabel"), ["raised"])
