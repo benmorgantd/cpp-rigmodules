@@ -59,7 +59,7 @@ Work on a branch (D20 and D21, amended 2026-12-01).
 - **Before `git push` or a merge into main**, one pass over `main..HEAD`: write the branch's tests (`tests/CLAUDE.md`), run the full suite, do the docs pass (`docs/CLAUDE.md`), then run `convention-reviewer`, `api-surface-diff` and `docs-auditor` once each on the range. Main only gets tested, documented work.
 - **Do not rerun the suite when it already passed** (author, 2026-11-18): if it passed on the current build and no source, test or build file has changed since, cite that run's TOTAL line instead.
 - Report the TOTAL line, and any tier that failed, crashed or was blocked.
-- **Benchmarks** (`bench`, the fps and floor checks in `tools/perf/`) are slow and are not the suite. Run them only once when a new module or constraint type is created, and when the author asks (author, 2026-11-18). For a change that could affect evaluation cost, say so and offer a run.
+- **Benchmarks** (`bench`, the fps and floor checks in `tools/perf/`) are slow and are not the suite. Run them only when the author asks (author, 2026-12-10: the run takes many minutes and the rig has been about 15 fps against the 30 fps target since the modules were added, so a new module or node no longer gets a bench run). For a change that could affect evaluation cost, say so and offer a run.
 
 **Commit messages are documentation.** An imperative summary line under about 72 characters, a blank line, then bullets that cover:
 - what changed, grouped by area (core, plugin, tests, docs, tools)

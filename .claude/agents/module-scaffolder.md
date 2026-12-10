@@ -20,4 +20,4 @@ The brief must give: module name, JSON `moduleType`, `moduleArgs` and defaults, 
 
 ## Report
 
-List every file created or edited, each TODO the design left open, and the checks the caller must still do: build and the module's filtered suite at commit (`maya-runner`), a first `bench` run on the new module (once, manual), and at push the full suite, `convention-reviewer` and `docs-auditor`. Say plainly that nothing was built or run.
+List every file created or edited, each TODO the design left open, and the checks the caller must still do: build and the module's filtered suite at commit (`maya-runner`), and at push the full suite, `convention-reviewer` and `docs-auditor`. Say plainly that nothing was built or run.
