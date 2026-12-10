@@ -122,7 +122,10 @@ class RemapBehaviour(RigTestCase):
 
 
 class RemapAttributeEditor(RigTestCase):
-    """Maya's own ramp control cannot draw a ramp nested in a compound array, so the plugin defines the node's template."""
+    """Maya's own ramp control cannot draw a ramp nested in a compound array, so the plugin defines the node's template.
+
+    A batch session has no editor, so the procedures cannot run here: this only checks they are defined. What they draw was checked
+    in a GUI Maya (a ramp per channel, a point added and dragged, the output following)."""
 
     def test_the_plugin_defines_the_attribute_editor_template_and_its_helpers(self):
         from maya import mel

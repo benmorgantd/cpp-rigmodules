@@ -4,6 +4,9 @@
 #include "maya/shared/Utilities.h"
 
 #include <algorithm>
+#include <cstring>
+#include <string>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 
@@ -90,18 +93,18 @@ global proc rigRemapChannelsReplace(string $plug)
 		deleteUI $child;
 	}
 	setParent rigRemapChannelsCol;
-	int $indices[] = `getAttr -multiIndices ($node + ".channels")`;
+	int $indices[] = `getAttr -multiIndices ($node + ".@CHANNELS@")`;
 	for ($i in $indices)
 	{
-		string $channel = $node + ".channels[" + $i + "]";
+		string $channel = $node + ".@CHANNELS@[" + $i + "]";
 		frameLayout -label ("Channel " + $i) -collapsable true -collapse false -marginWidth 4;
 		columnLayout -adjustableColumn true;
-		string $fields[] = { "channelName", "input", "inMin", "inMax", "outMin", "outMax", "clamp" };
+		string $fields[] = { @FIELDS@ };
 		for ($field in $fields)
 		{
 			attrControlGrp -attribute ($channel + "." + $field);
 		}
-		rigRemapAddRamp(($channel + ".curve"), $i);
+		rigRemapAddRamp(($channel + ".@CURVE@"), $i);
 		setParent ..;
 		setParent ..;
 	}
@@ -112,13 +115,29 @@ global proc AErigRemapTemplate(string $node)
 {
 	editorTemplate -beginScrollLayout;
 	editorTemplate -beginLayout "Channels" -collapse 0;
-	editorTemplate -callCustom "rigRemapChannelsNew" "rigRemapChannelsReplace" "channels";
+	editorTemplate -callCustom "rigRemapChannelsNew" "rigRemapChannelsReplace" "@CHANNELS@";
 	editorTemplate -endLayout;
 	editorTemplate -addExtraControls;
 	editorTemplate -endScrollLayout;
 }
 )MEL";
-	return MGlobal::executeCommand(kTemplate);
+	// The attribute names come from RemapAttr, so a rename there reaches the template. The procedures stay defined after the plugin
+	// unloads (MEL has no way to undefine a global procedure); they are harmless, and the next load redefines them.
+	std::string text(kTemplate);
+	std::string fields;
+	for (const char* field : { RemapAttr::ChannelName, RemapAttr::Input, RemapAttr::InMin, RemapAttr::InMax, RemapAttr::OutMin, RemapAttr::OutMax, RemapAttr::Clamp })
+	{
+		fields += std::string(fields.empty() ? "\"" : ", \"") + field + "\"";
+	}
+	const std::pair<const char*, std::string> substitutions[] = { { "@CHANNELS@", RemapAttr::Channels }, { "@CURVE@", RemapAttr::Curve }, { "@FIELDS@", fields } };
+	for (const auto& [token, value] : substitutions)
+	{
+		for (std::size_t at = text.find(token); at != std::string::npos; at = text.find(token, at + value.size()))
+		{
+			text.replace(at, std::strlen(token), value);
+		}
+	}
+	return MGlobal::executeCommand(MString(text.c_str()));
 }
 
 MStatus RigRemapNode::initialize()
