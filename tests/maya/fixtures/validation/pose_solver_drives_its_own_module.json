@@ -1,0 +1,22 @@
+{
+  "description": "A module cannot be a driver of a pose solver that corrects its own child plug",
+  "base": "layout_rig",
+  "skeleton": "layout_rig",
+  "edits": [
+    {
+      "set": "/poseSolvers",
+      "value": [
+        {
+          "name": "fkchain2Pose_00_M_CON",
+          "targets": [ "fkchain_02_L_MOD.start" ],
+          "drivers": [ { "source": "fkchain_02_L_MOD.start" } ]
+        }
+      ]
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "a module cannot drive its own child plug"
+    }
+  ]
+}

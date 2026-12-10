@@ -224,7 +224,7 @@ void RigPoseSolverNode::configure(MDataBlock& data)
 	fDriverCount = driverIds.size();
 
 	const int mode = data.inputValue(aMode).asShort();
-	fFloatMode = mode == 1;
+	fFloatMode = mode == PoseSolverModes::FloatIndex;
 
 	PoseSet poses;
 	const std::string poseText = data.inputValue(aPoseData).asString().asChar();
@@ -430,7 +430,7 @@ MStatus RigPoseSolverNode::createPoseSolver(const PoseSolverBuildArgs& args, MDa
 
 		dagMod.newPlugValueString(pDriver.child(aDriverId), MString(driver.id.c_str()));
 		dagMod.newPlugValueDouble(pDriver.child(aDriverWeight), driver.weight);
-		if (args.mode == 1)
+		if (args.mode == PoseSolverModes::FloatIndex)
 		{
 			status = dagMod.connect(driver.pValue, pDriver.child(aDriverValue));
 			CHECK_MSTATUS_AND_RETURN_IT(status);

@@ -1,0 +1,22 @@
+{
+  "description": "A pose solver needs at least one target",
+  "base": "layout_rig",
+  "skeleton": "layout_rig",
+  "edits": [
+    {
+      "set": "/poseSolvers",
+      "value": [
+        {
+          "name": "fkchain2Pose_00_M_CON",
+          "targets": [],
+          "drivers": [ { "source": "layout_00_M_MOD.end" } ]
+        }
+      ]
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "needs at least one target"
+    }
+  ]
+}

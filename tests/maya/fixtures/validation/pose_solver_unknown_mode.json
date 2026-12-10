@@ -1,0 +1,24 @@
+{
+  "description": "A pose solver's mode is drivers or float",
+  "base": "layout_rig",
+  "skeleton": "layout_rig",
+  "edits": [
+    {
+      "set": "/poseSolvers",
+      "value": [
+        {
+          "name": "fkchain2Pose_00_M_CON",
+          "mode": "weird",
+          "targets": [ "fkchain_02_L_MOD.start" ],
+          "drivers": [ { "source": "layout_00_M_MOD.end" } ]
+        }
+      ]
+    }
+  ],
+  "expectErrors": [
+    {
+      "path": "poseSolvers[0] 'fkchain2Pose_00_M_CON'.mode",
+      "contains": "'weird' is not a drivers mode"
+    }
+  ]
+}

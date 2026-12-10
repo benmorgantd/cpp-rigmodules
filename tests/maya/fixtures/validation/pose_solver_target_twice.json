@@ -1,0 +1,27 @@
+{
+  "description": "A child plug is the target of one pose solver at most, since it has one fixup",
+  "base": "layout_rig",
+  "skeleton": "layout_rig",
+  "edits": [
+    {
+      "set": "/poseSolvers",
+      "value": [
+        {
+          "name": "fkchain2PoseA_00_M_CON",
+          "targets": [ "fkchain_02_L_MOD.start" ],
+          "drivers": [ { "source": "layout_00_M_MOD.end" } ]
+        },
+        {
+          "name": "fkchain2PoseB_00_M_CON",
+          "targets": [ "fkchain_02_L_MOD.start" ],
+          "drivers": [ { "source": "layout_00_M_MOD.end" } ]
+        }
+      ]
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "is already the target of pose solver 'fkchain2PoseA_00_M_CON'"
+    }
+  ]
+}

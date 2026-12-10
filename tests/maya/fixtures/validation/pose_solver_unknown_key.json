@@ -1,0 +1,23 @@
+{
+  "description": "An unknown key in a pose solver is named with its path",
+  "base": "layout_rig",
+  "skeleton": "layout_rig",
+  "edits": [
+    {
+      "set": "/poseSolvers",
+      "value": [
+        {
+          "name": "fkchain2Pose_00_M_CON",
+          "bogus": 1,
+          "targets": [ "fkchain_02_L_MOD.start" ],
+          "drivers": [ { "source": "layout_00_M_MOD.end" } ]
+        }
+      ]
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "bogus"
+    }
+  ]
+}

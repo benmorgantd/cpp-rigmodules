@@ -50,6 +50,7 @@ Templates never name joints. Modules pick joints by their markup (`[side, usage]
 | `rigName` | no | Names the rig: its folder in the asset (`body`, `face`, `cine`), and with the asset's name the default namespace, `{asset name}_{rigName}` (D54). Lowercase letters, digits and `_`, because it names a folder in the asset: `Human` is an error, not converted. Defaults to `rigTemplateName` in snake_case (`HumanRigTest` becomes `human_rig_test`). A namespace holds one rig, whatever its name |
 | `constraints` | no | Array of constraints (below) |
 | `collisions` | no | Array of [push outs](push-out.md): a control kept out of a capsule. Built after every constraint, so each one runs after its target's constraint. The only `type` is `PushOut` |
+| `poseSolvers` | no | Array of [pose solvers](pose-solver.md) (below). Built after `constraints` and before `collisions` |
 
 ## Markers
 
@@ -175,6 +176,25 @@ A driver's `weight` takes a share of any type's effect, such as 20% of a wrist's
 ## Collisions
 
 The `collisions` list holds [push outs](push-out.md): `{ "name": ..., "type": "PushOut", "target": "module.childPlug", "capsule": { ... } }`. It is a list of its own because collisions come after constraints: a push out on a plug runs after that plug's constraint. A plug takes at most one push out. `"mirror": true` copies it to the other side like a constraint (see [Mirroring](#mirroring)), with the capsule reflected across X for the copy. The keys, the capsule, the solve and the temporary display are on [push-out.md](push-out.md).
+
+## Pose solvers
+
+The `poseSolvers` list holds [pose solvers](pose-solver.md): `{ "name": ..., "targets": [...], "drivers": [...] }`. It is built after `constraints` and before `collisions`, so a plug's chain runs constraint, fixup, push out. Every target plug gets one fixup, and a plug is the target of one solver at most.
+
+| Key | Required | Value |
+|---|---|---|
+| `name` | yes | The solver's node name, in the naming convention with the `_CON` kind. Unique among constraints, collisions and solvers |
+| `targets` | yes | List of `module.childPlug` ids, each given one fixup. The plug needs a control and a module that lets a constraint feed it |
+| `drivers` | yes | List of drivers (below), at least one |
+| `mode` | no | `matrix` (default): drivers are socket or control world matrices. `float`: drivers are control channels |
+| `kernel` | no | `gaussian` (default), `inverseQuadratic` or `linear` |
+| `radius` | no | A number above 0, or `"auto"` (default): the mean nearest-pose distance times 1.5 |
+| `metric` | no | How a matrix distance is measured: `rotation` (default), `translation` or `full` |
+| `translationScale` | no | A number above 0 that weighs translation against rotation in the `full` metric |
+| `poseFile` | no | A `*.rigposes.json` file. A relative path resolves from the asset folder, beside `rigs/`. Left out, the rig builds with no poses. A named file that is missing is a build error |
+| `mirror` | no | `true` copies the solver to the other side (see [Mirroring](#mirroring)) |
+
+A driver is `{ "source": ..., "weight": ..., "space": ... }`. In `matrix` mode `source` is a `module.name` socket or control id and `space` is an optional `module.name` whose frame the motion is measured in. In `float` mode `source` is `control.channel` and there is no `space`. `weight` is above 0 and defaults to 1. A module cannot drive its own child plug.
 
 ## Mirroring
 

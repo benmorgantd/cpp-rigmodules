@@ -1,0 +1,23 @@
+{
+  "description": "A radius is a number above 0 or \"auto\"",
+  "base": "layout_rig",
+  "skeleton": "layout_rig",
+  "edits": [
+    {
+      "set": "/poseSolvers",
+      "value": [
+        {
+          "name": "fkchain2Pose_00_M_CON",
+          "radius": -1,
+          "targets": [ "fkchain_02_L_MOD.start" ],
+          "drivers": [ { "source": "layout_00_M_MOD.end" } ]
+        }
+      ]
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "must be a number above 0 or \"auto\""
+    }
+  ]
+}

@@ -90,6 +90,7 @@ TIERS = [
         "concepts.test_docs_examples",    # the README quick start ends with a space switch
         "concepts.test_mirror",            # mirrored templates include mirrored constraints
         "commands.test_rig_pose_cmds",     # the animation interface: channels, zero, mirror and flip pose
+        "commands.test_pose_solver",       # rigPoseSolver and rigFixup: the build, the pose commands, the pose file round trip
         "commands.test_inverse",           # poseRigFromJointPose and animateRigFromJointClip: the readers, the solve's round trips, the TwoBoneIk inverse
         "commands.test_joint_clip_capture",  # rigmodules.jointclip.capture_joint_clip
         "commands.test_joint_clip_fbx",    # FBX joint files, bone maps and the skeleton export

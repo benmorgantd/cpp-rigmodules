@@ -1,0 +1,22 @@
+{
+  "description": "A pose solver is named like a constraint, with the _CON kind",
+  "base": "layout_rig",
+  "skeleton": "layout_rig",
+  "edits": [
+    {
+      "set": "/poseSolvers",
+      "value": [
+        {
+          "name": "fkchain2Pose",
+          "targets": [ "fkchain_02_L_MOD.start" ],
+          "drivers": [ { "source": "layout_00_M_MOD.end" } ]
+        }
+      ]
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "name must be"
+    }
+  ]
+}

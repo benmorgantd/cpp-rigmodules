@@ -809,6 +809,7 @@ namespace PoseSolverModes
 	inline constexpr const char* Matrix{ "matrix" };   // drivers are socket or control world matrices
 	inline constexpr const char* Float{ "float" };     // drivers are control channels
 	inline constexpr std::array<const char*, 2> All{ Matrix, Float };
+	inline constexpr int FloatIndex{ 1 };              // the position of Float in All, which is what the mode attribute stores
 }
 
 namespace PoseSolverKernels

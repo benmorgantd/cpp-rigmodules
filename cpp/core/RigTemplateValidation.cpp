@@ -891,7 +891,7 @@ namespace
 					report.addError(driverPath + "." + TemplateKey::DriverWeight, "must be above 0");
 				}
 
-				if (mode == 1)   // float: "control.channel"
+				if (mode == PoseSolverModes::FloatIndex)   // float: "control.channel"
 				{
 					std::string controlName;
 					std::string channelName;

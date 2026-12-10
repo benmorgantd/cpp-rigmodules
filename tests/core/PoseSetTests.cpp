@@ -8,6 +8,7 @@
 
 #include "core/PoseSet.h"
 
+#include <map>
 #include <string>
 
 namespace
@@ -99,6 +100,30 @@ CORE_TEST(poseSetRoundTripsThroughItsText)
 	const PoseSet floatsAgain = load(floats.toJsonText());
 	CHECK(floatsAgain.poses[0].drivers.at("lid_00_L_CTRL.translateY").isFloat);
 	CHECK_CLOSE(floatsAgain.poses[0].drivers.at("lid_00_L_CTRL.translateY").number, 0.25, kTolerance);
+}
+
+CORE_TEST(poseSetReadsFixupsKeyedByTargetId)
+{
+	std::map<std::string, FixupBlend::Trs> fixups;
+	std::string error;
+	CHECK(PoseSet::fixupsFromJsonText(R"({ "arm_00_L_MOD.start": { "translate": [0, 1, 0], "rotate": [0, 0, 90] } })", fixups, error));
+	CHECK(fixups.size() == 1);
+	CHECK_CLOSE(fixups.at("arm_00_L_MOD.start").translate.y, 1.0, kTolerance);
+	CHECK_CLOSE(fixups.at("arm_00_L_MOD.start").rotateDegrees.z, 90.0, kTolerance);
+}
+
+CORE_TEST(poseSetFixupsRejectABadIdAKeyAndNonObjects)
+{
+	std::map<std::string, FixupBlend::Trs> fixups;
+	std::string error;
+	CHECK(!PoseSet::fixupsFromJsonText(R"({ "notAnId": {} })", fixups, error));
+	CHECK(error.find("notAnId") != std::string::npos);
+	CHECK(fixups.empty());
+	CHECK(!PoseSet::fixupsFromJsonText(R"({ "a_00_M_MOD.start": { "shear": [0, 0, 0] } })", fixups, error));
+	CHECK(error.find("shear") != std::string::npos);
+	CHECK(fixups.empty());
+	CHECK(!PoseSet::fixupsFromJsonText("[]", fixups, error));
+	CHECK(!PoseSet::fixupsFromJsonText("{ not json", fixups, error));
 }
 
 CORE_TEST(poseSetRejectsBadJsonAndABadVersion)

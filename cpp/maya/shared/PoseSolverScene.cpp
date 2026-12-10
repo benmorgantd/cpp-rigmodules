@@ -243,7 +243,7 @@ MStatus PoseSolverScene::readSolver(const MObject& oSolver, PoseSolverInfo& outI
 	outInfo.oSolver = oSolver;
 	outInfo.name = MFnDependencyNode(oSolver).name().asChar();
 	const int mode = MPlug(oSolver, RigPoseSolverNode::aMode).asShort();
-	outInfo.isFloat = mode == 1;
+	outInfo.isFloat = mode == PoseSolverModes::FloatIndex;
 	outInfo.settings = PoseSolverConfig::makeSettings(mode, MPlug(oSolver, RigPoseSolverNode::aKernel).asShort(),
 		MPlug(oSolver, RigPoseSolverNode::aMetric).asShort(), plugNumber(MPlug(oSolver, RigPoseSolverNode::aRadius)),
 		plugNumber(MPlug(oSolver, RigPoseSolverNode::aTranslationScale)));

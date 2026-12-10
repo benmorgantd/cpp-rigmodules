@@ -103,6 +103,25 @@ CORE_TEST(fixupBlendHalfWeightIsHalfTheTurn)
 	checkMatrixClose(FixupBlend::toMatrix(FixupBlend::blend(&weight, &vector, 1)), FixupBlend::toMatrix(half));
 }
 
+CORE_TEST(fixupFromMatrixRecoversTheTrsItWasBuiltFrom)
+{
+	const Trs trs = sample();
+	const Trs back = FixupBlend::fromMatrix(FixupBlend::toMatrix(trs));
+	checkMatrixClose(FixupBlend::toMatrix(back), FixupBlend::toMatrix(trs));
+	CHECK_CLOSE(back.translate.x, trs.translate.x, kTolerance);
+	CHECK_CLOSE(back.translate.y, trs.translate.y, kTolerance);
+	CHECK_CLOSE(back.translate.z, trs.translate.z, kTolerance);
+	CHECK_CLOSE(back.scale.x, trs.scale.x, kTolerance);
+	CHECK_CLOSE(back.scale.y, trs.scale.y, kTolerance);
+	CHECK_CLOSE(back.scale.z, trs.scale.z, kTolerance);
+}
+
+CORE_TEST(fixupToTrsOfAVectorMatchesItsMatrix)
+{
+	const Vector9 vector = FixupBlend::toVector(sample());
+	checkMatrixClose(FixupBlend::toMatrix(FixupBlend::toTrs(vector)), FixupBlend::toMatrix(vector));
+}
+
 CORE_TEST(fixupMatrixPutsTheTranslationInTheLastRow)
 {
 	Trs trs;

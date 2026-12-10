@@ -1478,3 +1478,118 @@ cmds.getRigPushOutCapsule("skel:collarPush_00_L_CON_display")
 ```
 
 Object: a display node. `follow` is the markup of the joint the display follows, `radius` and `halfLength` its attributes, and `offset` its world matrix relative to that joint's, as translate and rotate in degrees (XYZ), rounded to 6 places. Paste the text into the `capsule` key of the collision and rebuild. A display with a scale is an error: change `radius` and `halfLength`, a capsule has no scale. Not undoable.
+
+## setRigPose
+
+Adds a pose to a [pose solver](pose-solver.md), and returns its name. Without `capture` the pose is undefined: its weight is held at 0 and its fixups are the identity, so a rig can have the slot before anyone authors it.
+
+```python
+cmds.setRigPose("hero_body:shoulderFix_00_L_CON", pose="raise90")
+# Capture the drivers as they are now, and the fixups of the targets as posed
+cmds.setRigPose("hero_body:shoulderFix_00_L_CON", pose="raise90", capture=True)
+# A combo of two base poses, with a fixup written out
+cmds.setRigPose("hero_body:shoulderFix_00_L_CON", pose="raiseForward", capture=True,
+                combo=["raise90", "forward90"],
+                fixups='{"deltoidHelper_00_L_MOD.start": {"translate": [0, 0.1, 0]}}')
+# Returns 'raiseForward'
+```
+
+Object: a `rigPoseSolver` node. A name already in the solver is an error, and so is capturing a pose while every driver is at rest: it would change nothing, and the solve has no answer for it.
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `pose` | string | The pose's name. Required |
+| `capture` | bool | Read the drivers, and the targets' fixups, from the scene. A combo's stored fixup is the residual over what its parents already do |
+| `combo` | string, multi-use | The two to four base poses a combo is made of. Needs `capture` |
+| `fixups` | string | JSON text: target id to `translate`, `rotate` (degrees) and `scale`. Used in place of reading the targets. Needs `capture` |
+| `controlPose` | string | JSON text of the control channels that were posed, kept with the pose for tools. The solver never reads it |
+
+Undoable.
+
+## removeRigPose
+
+Removes a pose from a pose solver.
+
+```python
+cmds.removeRigPose("hero_body:shoulderFix_00_L_CON", pose="raise90")
+```
+
+Object: a `rigPoseSolver` node. `pose` is the pose's name. A pose that a combo names cannot be removed until the combo is. Undoable.
+
+## renameRigPose
+
+Renames a pose, and returns the new name. A combo that names the pose follows it.
+
+```python
+cmds.renameRigPose("hero_body:shoulderFix_00_L_CON", pose="raise90", name="armRaised")
+# Returns 'armRaised'
+```
+
+Object: a `rigPoseSolver` node. Undoable.
+
+## mirrorRigSolverPose
+
+Copies a pose from one pose solver to its opposite-side solver, reflected across X, and returns the pose's name. The two solvers' drivers and targets pair by position, as a template's mirror pairs them. An existing pose of that name on the other solver is replaced.
+
+```python
+cmds.mirrorRigSolverPose("hero_body:shoulderFix_00_L_CON", pose="raise90", to="hero_body:shoulderFix_00_R_CON")
+# Returns 'raise90'
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `pose` | string | The pose on the object solver |
+| `to` | string | The solver that gets the mirrored pose. It needs the same mode and the same number of drivers and targets |
+
+Undoable.
+
+## saveRigSolverPoses
+
+Writes a pose solver's poses to a `*.rigposes.json` file, stamped with a hash of its driver and target ids, and returns the path. The folder is made if needed.
+
+```python
+cmds.saveRigSolverPoses("hero_body:shoulderFix_00_L_CON", file="C:/assets/hero/poses/shoulder.rigposes.json")
+# Returns 'C:/assets/hero/poses/shoulder.rigposes.json'
+```
+
+Object: a `rigPoseSolver` node. `file` is the path. Not undoable. The format is on [pose-solver.md](pose-solver.md#the-pose-file).
+
+## loadRigSolverPoses
+
+Replaces a pose solver's poses with a pose file's. Ids the solver does not have are dropped with a warning, and ids the file does not name are at the identity. Returns `"ok"`, or `"idMismatch"` when the file's id hash is not the solver's.
+
+```python
+cmds.loadRigSolverPoses("hero_body:shoulderFix_00_L_CON", file="C:/assets/hero/poses/shoulder.rigposes.json")
+# Returns 'ok'
+```
+
+Object: a `rigPoseSolver` node. `file` is the path. A file that is not valid is an error and the solver keeps its poses. Undoable.
+
+## getRigPoseSolver
+
+Returns a pose solver's state as JSON text.
+
+```python
+cmds.getRigPoseSolver("hero_body:shoulderFix_00_L_CON")
+# Returns '{"name": "...", "mode": "matrix", "drivers": [...], "targets": [...], "status": "...", "weights": {"raise90": 0.0}, "poses": {"version": 1, "poses": [...]}}'
+```
+
+Object: a `rigPoseSolver` node. `weights` is the live weight of each pose, and `poses` is the pose file's content. Not undoable.
+
+## createRigPoseSolvers
+
+Builds pose solvers and their fixups on a rig that is already in the scene, or in a scene with no rig, and returns the solver node names. A template build does the same for its `poseSolvers` list.
+
+```python
+cmds.createRigPoseSolvers(
+    solvers='[{"name": "shoulderFix_00_L_CON", "targets": ["deltoidHelper_00_L_MOD.start"], "drivers": [{"source": "armFk_00_L_MOD.start"}]}]',
+    namespace="hero_body",
+    templateFile="C:/assets/hero/rigs/body/template.json")
+# Returns ['hero_body:shoulderFix_00_L_CON']
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `solvers` | string | JSON text of a `poseSolvers` list. Required. Checked like a template's, and `mirror` is not accepted here: list both sides |
+| `namespace` | string | The rig's namespace. Defaults to the current one |
+| `templateFile` | string | The template's path, so a relative `poseFile` resolves from its asset folder |
