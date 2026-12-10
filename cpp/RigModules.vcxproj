@@ -169,6 +169,9 @@
     <ClCompile Include="core\RigKeys.cpp" />
     <ClCompile Include="core\PoseBlend.cpp" />
     <ClCompile Include="core\PushOutSolve.cpp" />
+    <ClCompile Include="core\PoseSet.cpp" />
+    <ClCompile Include="core\RbfSolve.cpp" />
+    <ClCompile Include="core\FixupBlend.cpp" />
     <ClCompile Include="core\PoseFile.cpp" />
     <ClCompile Include="core\RigJsonStructs.cpp" />
     <ClCompile Include="core\RigTemplateValidation.cpp" />
@@ -305,6 +308,9 @@
     <ClInclude Include="core\RigKeys.h" />
     <ClInclude Include="core\PoseBlend.h" />
     <ClInclude Include="core\PushOutSolve.h" />
+    <ClInclude Include="core\PoseSet.h" />
+    <ClInclude Include="core\RbfSolve.h" />
+    <ClInclude Include="core\FixupBlend.h" />
     <ClInclude Include="core\PoseFile.h" />
     <ClInclude Include="core\RigJsonStructs.h" />
     <ClInclude Include="core\RigTemplateValidation.h" />

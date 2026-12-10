@@ -48,6 +48,15 @@
     <ClCompile Include="core\PushOutSolve.cpp">
       <Filter>core</Filter>
     </ClCompile>
+    <ClCompile Include="core\PoseSet.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="core\RbfSolve.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="core\FixupBlend.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
     <ClCompile Include="core\PoseFile.cpp">
       <Filter>core</Filter>
     </ClCompile>
@@ -378,6 +387,15 @@
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="core\PushOutSolve.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="core\PoseSet.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="core\RbfSolve.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="core\FixupBlend.h">
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="core\PoseFile.h">
