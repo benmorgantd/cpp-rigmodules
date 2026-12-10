@@ -307,6 +307,96 @@ class PoseSolverMirror(RigTestCase):
         self.assertEqual(fixup["rotate"], [0, -10, -20])
 
 
+class PoseSolverMirrorLive(RigTestCase):
+    """A pose authored on the left, mirrored to the right with mirrorRigSolverPose, fires on the right side's own motion. Which way
+    the right clavicle turns for the mirror of a left turn depends on the rig's mirror setup, so the test finds the turn that
+    reaches the pose and checks that exactly one of the two does, with the fixup reflected."""
+
+    LEFT = rig_name("armPose_00_L_CON")
+    RIGHT = rig_name("armPose_00_R_CON")
+    LEFT_CLAVICLE = rig_name("clavicle_00_L_CTRL")
+    RIGHT_CLAVICLE = rig_name("clavicle_00_R_CTRL")
+
+    def setUp(self):
+        super().setUp()
+        template = fixtures.load_template("pose_solver_mirror")   # no pose file: both solvers start empty
+        self.build(template, self.make_skeleton("mirror_arms"), label="pose_solver_mirror_live")
+        cmds.setAttr(self.LEFT_CLAVICLE + ".rotateZ", 30)
+        fixups = {"arm_00_L_MOD.start": {"translate": [0.5, 0.25, 0.125]}}
+        cmds.setRigPose(self.LEFT, pose="up", capture=True, fixups=json.dumps(fixups))
+        # A second pose the other way: with one pose and the rest a linear kernel only sees the distance, so +30 and -30 would
+        # both read as the pose.
+        cmds.setAttr(self.LEFT_CLAVICLE + ".rotateZ", -30)
+        cmds.setRigPose(self.LEFT, pose="down", capture=True, fixups=json.dumps({"arm_00_L_MOD.start": {"translate": [0, 0, 0.3]}}))
+        cmds.setAttr(self.LEFT_CLAVICLE + ".rotateZ", 0)
+        for pose in ("up", "down"):
+            self.assertEqual(cmds.mirrorRigSolverPose(self.LEFT, pose=pose, toSolver=self.RIGHT), pose)
+
+    def right_state(self, degrees):
+        """The weights of (up, down) and the fixup translation with the right clavicle turned."""
+        cmds.setAttr(self.RIGHT_CLAVICLE + ".rotateZ", degrees)
+        flat = [float(w) for part in cmds.getAttr(self.RIGHT + ".weights") for w in (part if isinstance(part, (tuple, list)) else (part,))]
+        return flat, cmds.getAttr(self.RIGHT + ".fixupMatrices[0]")[12:15]
+
+    def test_one_right_turn_reaches_the_mirrored_up_pose_with_the_fixup_reflected(self):
+        hits = []
+        for degrees in (30, -30):
+            weights_now, translation = self.right_state(degrees)
+            if abs(weights_now[0] - 1.0) < 1e-3 and abs(weights_now[1]) < 1e-3:
+                hits.append((degrees, translation))
+        self.assertEqual(len(hits), 1, hits)
+        for got, wanted in zip(hits[0][1], (-0.5, 0.25, 0.125)):
+            self.assertAlmostEqual(got, wanted, places=3)
+
+    def test_the_right_solver_is_at_rest_at_rest(self):
+        weights_now, translation = self.right_state(0)
+        self.assertEqual([round(w, 4) for w in weights_now], [0.0, 0.0])
+        for got in translation:
+            self.assertAlmostEqual(got, 0.0, places=5)
+
+
+class PoseSolverFloatMirror(RigTestCase):
+    """A float pose mirrors by each channel's category: a mirrorCopy channel keeps its value and a mirrorNegate channel changes sign."""
+
+    LEFT = rig_name("armFloat_00_L_CON")
+    RIGHT = rig_name("armFloat_00_R_CON")
+
+    def setUp(self):
+        super().setUp()
+        self.build(fixtures.load_template("mirror_arms"), self.make_skeleton("mirror_arms"), label="pose_solver_float_mirror")
+        for side in "LR":
+            control = rig_name("clavicle_00_%s_CTRL" % side)
+            cmds.addAttr(control, longName="lean", keyable=True, attributeType="double", category="mirrorNegate")
+            cmds.addAttr(control, longName="curl", keyable=True, attributeType="double", category="mirrorCopy")
+        solvers = [{"name": "armFloat_00_%s_CON" % side, "mode": "float", "targets": ["arm_00_%s_MOD.start" % side],
+                    "drivers": [{"source": "clavicle_00_%s_CTRL.lean" % side}, {"source": "clavicle_00_%s_CTRL.curl" % side}]}
+                   for side in "LR"]
+        cmds.createRigPoseSolvers(solvers=json.dumps(solvers), namespace=config.RIG_NAMESPACE)
+
+    def test_the_mirrored_pose_negates_the_negate_channel_and_copies_the_copy_channel(self):
+        control = rig_name("clavicle_00_L_CTRL")
+        cmds.setAttr(control + ".lean", 0.5)
+        cmds.setAttr(control + ".curl", 2.0)
+        fixups = {"arm_00_L_MOD.start": {"translate": [0.5, 0, 0]}}
+        cmds.setRigPose(self.LEFT, pose="grip", capture=True, fixups=json.dumps(fixups))
+        cmds.mirrorRigSolverPose(self.LEFT, pose="grip", toSolver=self.RIGHT)
+        pose = solver_report(self.RIGHT)["poses"]["poses"][0]
+        self.assertAlmostEqual(pose["drivers"]["clavicle_00_R_CTRL.lean"], -0.5, places=5)
+        self.assertAlmostEqual(pose["drivers"]["clavicle_00_R_CTRL.curl"], 2.0, places=5)
+        self.assertAlmostEqual(pose["fixups"]["arm_00_R_MOD.start"]["translate"][0], -0.5, places=5)
+
+
+class PoseSolverCommandCycle(RigTestCase):
+    """createFixup's own guard, reached through the command on a rig already in the scene."""
+
+    def test_a_driver_that_depends_on_the_corrected_plug_is_refused_and_leaves_nothing(self):
+        self.build(fixtures.load_template("layout_rig"), self.make_skeleton("layout_rig"), label="pose_solver_cycle")
+        solvers = [{"name": "loopSolver_00_M_CON", "targets": ["fkchain_01_M_MOD.start"], "drivers": [{"source": "aim_01_R_MOD.aim"}]}]
+        self.assertMayaError(lambda: cmds.createRigPoseSolvers(solvers=json.dumps(solvers), namespace=config.RIG_NAMESPACE), "cycle")
+        self.assertEqual(cmds.ls(type="rigPoseSolver"), [])
+        self.assertEqual(cmds.ls(type="rigFixup"), [])
+
+
 class CreateRigPoseSolversOutsideARig(RigTestCase):
 
     def test_the_command_is_registered(self):

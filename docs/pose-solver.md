@@ -56,6 +56,9 @@ A matrix driver is measured as its motion since rest in the `space` driver's fra
       "drivers": { "armFk_00_L_MOD.start": { "rotate": [0, 0, 90] } },
       "controlPose": { "armFk_00_L_CTRL": { "rotateZ": 90 } },
       "fixups": { "deltoidHelper_00_L_MOD.start": { "translate": [0, 0.4, 0], "rotate": [0, 10, 0] } } },
+    { "name": "forward90",
+      "drivers": { "armFk_00_L_MOD.start": { "rotate": [0, 90, 0] } },
+      "fixups": { "deltoidHelper_00_L_MOD.start": { "translate": [0.2, 0, 0] } } },
     { "name": "raiseForward", "combo": ["raise90", "forward90"],
       "fixups": { "deltoidHelper_00_L_MOD.start": { "translate": [0, 0.1, 0] } } } ] }
 ```

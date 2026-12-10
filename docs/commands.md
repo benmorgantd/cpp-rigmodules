@@ -1532,14 +1532,14 @@ Object: a `rigPoseSolver` node. Undoable.
 Copies a pose from one pose solver to its opposite-side solver, reflected across X, and returns the pose's name. The two solvers' drivers and targets pair by position, as a template's mirror pairs them. An existing pose of that name on the other solver is replaced.
 
 ```python
-cmds.mirrorRigSolverPose("hero_body:shoulderFix_00_L_CON", pose="raise90", to="hero_body:shoulderFix_00_R_CON")
+cmds.mirrorRigSolverPose("hero_body:shoulderFix_00_L_CON", pose="raise90", toSolver="hero_body:shoulderFix_00_R_CON")
 # Returns 'raise90'
 ```
 
 | Flag | Type | Meaning |
 |---|---|---|
 | `pose` | string | The pose on the object solver |
-| `to` | string | The solver that gets the mirrored pose. It needs the same mode and the same number of drivers and targets |
+| `toSolver` | string | The solver that gets the mirrored pose. It needs the same mode and the same number of drivers and targets |
 
 Undoable.
 
