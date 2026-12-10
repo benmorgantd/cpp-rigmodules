@@ -262,6 +262,51 @@ class PoseSolverInverse(SolveTestCase):
         self.assertTrue(warnings.contain("is driven by control channels"), warnings.messages)
 
 
+class PoseSolverMirror(RigTestCase):
+    """"mirror": true builds the solver for the other side and reflects the shared pose file across X on read: a translate loses
+    the sign of x, and a rotate (XYZ degrees) loses the sign of y and z. The pose file is fixtures/solver_poses/pose_solver_mirror.
+    The L solver's file holds one pose, shrug, with the L clavicle rotated [0, 10, 45] and the L arm's plug corrected by
+    translate [0.5, 0.25, 0.125] and rotate [0, 10, 20]."""
+
+    LEFT = rig_name("armPose_00_L_CON")
+    RIGHT = rig_name("armPose_00_R_CON")
+
+    def setUp(self):
+        super().setUp()
+        template = fixtures.load_template("pose_solver_mirror")
+        template["poseSolvers"][0]["poseFile"] = os.path.join(
+            config.FIXTURES_DIR, "solver_poses", "pose_solver_mirror.rigposes.json").replace("\\", "/")
+        self.build(template, self.make_skeleton("mirror_arms"), label="pose_solver_mirror")
+
+    def shrug(self, solver):
+        poses = solver_report(solver)["poses"]["poses"]
+        self.assertEqual([p["name"] for p in poses], ["shrug"])
+        return poses[0]
+
+    def test_the_mirror_builds_a_solver_and_a_fixup_for_the_other_side(self):
+        self.assertEqual(len(cmds.ls(type="rigPoseSolver")), 2)
+        self.assertEqual(len(cmds.ls(type="rigFixup")), 2)
+        self.assertTrue(cmds.ls(rig_name("armStartFixup_00_L_CON"), type="rigFixup"))
+        self.assertTrue(cmds.ls(rig_name("armStartFixup_00_R_CON"), type="rigFixup"))
+        right = solver_report(self.RIGHT)
+        self.assertEqual(right["drivers"], ["clavicle_00_R_MOD.end"])
+        self.assertEqual(right["targets"], ["arm_00_R_MOD.start"])
+
+    def test_the_left_solver_reads_the_file_as_written(self):
+        pose = self.shrug(self.LEFT)
+        self.assertEqual(pose["drivers"]["clavicle_00_L_MOD.end"]["rotate"], [0, 10, 45])
+        fixup = pose["fixups"]["arm_00_L_MOD.start"]
+        self.assertEqual(fixup["translate"], [0.5, 0.25, 0.125])
+        self.assertEqual(fixup["rotate"], [0, 10, 20])
+
+    def test_the_right_solver_reads_it_reflected_across_x(self):
+        pose = self.shrug(self.RIGHT)
+        self.assertEqual(pose["drivers"]["clavicle_00_R_MOD.end"]["rotate"], [0, -10, -45])
+        fixup = pose["fixups"]["arm_00_R_MOD.start"]
+        self.assertEqual(fixup["translate"], [-0.5, 0.25, 0.125])
+        self.assertEqual(fixup["rotate"], [0, -10, -20])
+
+
 class CreateRigPoseSolversOutsideARig(RigTestCase):
 
     def test_the_command_is_registered(self):
