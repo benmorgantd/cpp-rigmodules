@@ -43,7 +43,7 @@ namespace PoseSolverConfig
 	std::vector<std::string> driverIds(const RigPoseSolverData& solver);
 
 	// The path a template's `poseFile` names. An absolute path is used as it is. A relative one is read from the asset folder, which
-	// is the folder that holds the `rigs` folder the template is in (`<asset>/rigs/<rig>/template.json`), so "poses/shoulder.rigposes.json"
-	// is `<asset>/poses/shoulder.rigposes.json`. A template that is not under a folder named `rigs` has its own folder as the asset folder.
+	// is the folder that holds the `rigs` folder the template is in (`<asset>/rigs/<rig>/template.json`), so "poses/shoulder.rbf.json"
+	// is `<asset>/poses/shoulder.rbf.json`. A template that is not under a folder named `rigs` has its own folder as the asset folder.
 	std::string resolvePoseFile(const std::string& templatePath, const std::string& poseFile);
 }

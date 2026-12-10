@@ -387,20 +387,20 @@ MStatus MirrorRigSolverPoseCmd::doIt(const MArgList& args)
 	return MStatus::kSuccess;
 }
 
-// saveRigPoses -----------------------------------------------------------------------------------
-const char* SaveRigPosesCmd::aCommandString = "saveRigPoses";
+// saveRigSolverPoses -----------------------------------------------------------------------------------
+const char* SaveRigSolverPosesCmd::aCommandString = "saveRigSolverPoses";
 
-void* SaveRigPosesCmd::creator()
+void* SaveRigSolverPosesCmd::creator()
 {
-	return new SaveRigPosesCmd();
+	return new SaveRigSolverPosesCmd();
 }
 
-bool SaveRigPosesCmd::isUndoable() const
+bool SaveRigSolverPosesCmd::isUndoable() const
 {
 	return false;
 }
 
-MSyntax SaveRigPosesCmd::newSyntax()
+MSyntax SaveRigSolverPosesCmd::newSyntax()
 {
 	MSyntax syntax;
 	CHECK_MSTATUS(syntax.addFlag("-f", kFileFlag, MSyntax::kString));
@@ -409,7 +409,7 @@ MSyntax SaveRigPosesCmd::newSyntax()
 	return syntax;
 }
 
-MStatus SaveRigPosesCmd::doIt(const MArgList& args)
+MStatus SaveRigSolverPosesCmd::doIt(const MArgList& args)
 {
 	MStatus status;
 	MArgDatabase argData(syntax(), args, &status);
@@ -427,15 +427,15 @@ MStatus SaveRigPosesCmd::doIt(const MArgList& args)
 	return MStatus::kSuccess;
 }
 
-// loadRigPoses -----------------------------------------------------------------------------------
-const char* LoadRigPosesCmd::aCommandString = "loadRigPoses";
+// loadRigSolverPoses -----------------------------------------------------------------------------------
+const char* LoadRigSolverPosesCmd::aCommandString = "loadRigSolverPoses";
 
-void* LoadRigPosesCmd::creator()
+void* LoadRigSolverPosesCmd::creator()
 {
-	return new LoadRigPosesCmd();
+	return new LoadRigSolverPosesCmd();
 }
 
-MSyntax LoadRigPosesCmd::newSyntax()
+MSyntax LoadRigSolverPosesCmd::newSyntax()
 {
 	MSyntax syntax;
 	CHECK_MSTATUS(syntax.addFlag("-f", kFileFlag, MSyntax::kString));
@@ -444,7 +444,7 @@ MSyntax LoadRigPosesCmd::newSyntax()
 	return syntax;
 }
 
-MStatus LoadRigPosesCmd::doIt(const MArgList& args)
+MStatus LoadRigSolverPosesCmd::doIt(const MArgList& args)
 {
 	MStatus status;
 	MArgDatabase argData(syntax(), args, &status);

@@ -72,10 +72,10 @@ CORE_TEST(poseSolverConfigReconcileReportsADifferentIdHash)
 
 CORE_TEST(poseSolverConfigResolvePoseFileReadsFromTheAssetFolder)
 {
-	CHECK(PoseSolverConfig::resolvePoseFile("C:/assets/hero/rigs/body/template.json", "poses/shoulder.rigposes.json")
-		== "C:/assets/hero/poses/shoulder.rigposes.json");
-	CHECK(PoseSolverConfig::resolvePoseFile("C:/assets/hero/rigs/body/template.json", "C:/elsewhere/s.rigposes.json")
-		== "C:/elsewhere/s.rigposes.json");
+	CHECK(PoseSolverConfig::resolvePoseFile("C:/assets/hero/rigs/body/template.json", "poses/shoulder.rbf.json")
+		== "C:/assets/hero/poses/shoulder.rbf.json");
+	CHECK(PoseSolverConfig::resolvePoseFile("C:/assets/hero/rigs/body/template.json", "C:/elsewhere/s.rbf.json")
+		== "C:/elsewhere/s.rbf.json");
 }
 
 CORE_TEST(poseSolverConfigMakeSettingsMapsTheEnumIndexes)

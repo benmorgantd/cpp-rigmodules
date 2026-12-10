@@ -1,6 +1,6 @@
 # Pose solver (RBF) and remap: pose-driven fixups and 1D remaps
 
-**Status:** SIGNED OFF by the author 2026-12-09 (D98). Built 2026-12-09 (it compiles; not yet run in Maya): the core (`PoseSet`, `RbfSolve`, `FixupBlend`, `PoseSolverConfig`), the `rigPoseSolver` and `rigFixup` nodes, the `poseSolvers` template list with validation and mirroring, and the pose commands (`setRigPose`, `removeRigPose`, `renameRigPose`, `mirrorRigSolverPose`, `saveRigPoses`, `loadRigPoses`, `getRigPoseSolver`, `createRigPoseSolvers`). Deviation: `RigInverse` reads through a `rigFixup` and warns that the correction may not be reproduced, because the solved driver control worlds are not known to the inverse (section 9 says it runs the fixup forward; that is still to do). Not built: `rigRemap`, `remaps`, `CurveEval`, the debug visual, the perf-rig instances and the `bench` run. All seven questions in section 11 were answered: solved RBF, chain order constraint then fixup then push out, additive combos, `controlPose` kept, `poses/` asset folder with a hash stamp, remap outputs may drive a non-keyable 0..1 module attribute or a texture value, and the curve is a sculptable `MRampAttribute` (linear if the widget cannot be matched). Builds on D46 (the stateless pose-driver, "Leaning") and D79 (the push-out stage). The questions are listed in section 11. Checked against the decisions (D12, D17, D27, D34, D35, D36, D41, D45, D46, D73, D75, D79, D94). Source of the first draft: a handoff note from another AI that had none of this repo's context. Section 10 says what was kept and what was changed.
+**Status:** SIGNED OFF by the author 2026-12-09 (D98). Built 2026-12-09 (it compiles; not yet run in Maya): the core (`PoseSet`, `RbfSolve`, `FixupBlend`, `PoseSolverConfig`), the `rigPoseSolver` and `rigFixup` nodes, the `poseSolvers` template list with validation and mirroring, and the pose commands (`setRigPose`, `removeRigPose`, `renameRigPose`, `mirrorRigSolverPose`, `saveRigSolverPoses`, `loadRigSolverPoses`, `getRigPoseSolver`, `createRigPoseSolvers`). Deviation: `RigInverse` reads through a `rigFixup` and warns that the correction may not be reproduced, because the solved driver control worlds are not known to the inverse (section 9 says it runs the fixup forward; that is still to do). Not built: `rigRemap`, `remaps`, `CurveEval`, the debug visual, the perf-rig instances and the `bench` run. All seven questions in section 11 were answered: solved RBF, chain order constraint then fixup then push out, additive combos, `controlPose` kept, `poses/` asset folder with a hash stamp, remap outputs may drive a non-keyable 0..1 module attribute or a texture value, and the curve is a sculptable `MRampAttribute` (linear if the widget cannot be matched). Builds on D46 (the stateless pose-driver, "Leaning") and D79 (the push-out stage). The questions are listed in section 11. Checked against the decisions (D12, D17, D27, D34, D35, D36, D41, D45, D46, D73, D75, D79, D94). Source of the first draft: a handoff note from another AI that had none of this repo's context. Section 10 says what was kept and what was changed.
 
 ## 1. The animator-facing problem (gate step 1)
 
@@ -81,12 +81,12 @@ Two JSON documents. Both are read and written through `core/PoseSet` with `JsonU
     "drivers": [ { "source": "armFk_00_L_MOD.start", "weight": 1.0, "space": "spine_00_M_MOD.end" } ],
     "targets": [ "deltoidHelper_00_L_MOD.start", "armTwist_00_L_MOD.start" ],
     "kernel": "gaussian", "radius": "auto", "metric": "rotation",
-    "poseFile": "poses/shoulder.rigposes.json" } ]
+    "poseFile": "poses/shoulder.rbf.json" } ]
 ```
 
 `poseFile` omitted means no poses (everything identity). `poseFile` named but missing is a build error.
 
-**Pose file** (`*.rigposes.json`, authored, versioned, exported from a rig and fed back as input):
+**Pose file** (`*.rbf.json`, authored, versioned, exported from a rig and fed back as input):
 
 ```json
 { "version": 1,
@@ -138,10 +138,10 @@ The C++ side exposes commands and a draw node. The editor window belongs in maya
 - `cmds.getRigPoseSolver(solver)` returns the poses, drivers, targets and live weights.
 - `cmds.setRigPose(solver, pose="raise90", capture=True)` captures the live drivers (and the `controlPose` snapshot) into the pose and writes the fixups from the **ghosts** below. Without `capture` it only creates an undefined pose of that name.
 - `cmds.removeRigPose`, `cmds.renameRigPose`, `cmds.mirrorRigPose` (copies one pose to the other side's solver).
-- `cmds.saveRigPoses(solver, path)` and `cmds.loadRigPoses(solver, path)` (save/load: the system owns the file).
+- `cmds.saveRigSolverPoses(solver, path)` and `cmds.loadRigSolverPoses(solver, path)` (save/load: the system owns the file).
 - `cmds.showRigPoseSolvers(namespace="skel")` and `cmds.hideRigPoseSolvers(...)`: a temporary display like the push-out display, not part of the rig. For each target it makes a **ghost**: a transform that follows the target's would-be frame at the current weights, which the animator moves to author the fixup. `setRigPose(capture=True)` reads each ghost's offset from that frame.
 - **Visualizer:** the existing `rigDraw` locator (D93) draws the poses. A matrix driver pose is a small frame at the driver, labelled with the pose name and brightened by its live weight; a float driver shows a bar per pose on its axis. If `rigDraw` cannot draw text, the label is a small addition to it, not a new node.
-- Typical animator session: pose the rig, `setRigPose("raise90")` creates it, move the ghosts, `setRigPose("raise90", capture=True)`, pose a second time for the combo, `capture` stores the residual, `saveRigPoses`. The poses can then be named in a template and rebuilt. Nothing is keyed.
+- Typical animator session: pose the rig, `setRigPose("raise90")` creates it, move the ghosts, `setRigPose("raise90", capture=True)`, pose a second time for the combo, `capture` stores the residual, `saveRigSolverPoses`. The poses can then be named in a template and rebuilt. Nothing is keyed.
 
 ## 9. Export, pose libraries, versioning, mirror, inverse
 
@@ -188,5 +188,5 @@ Adds: three node types, three `core/` pairs plus `CurveEval`, two template lists
 Tests (written at push, `tests/CLAUDE.md`):
 
 - `core`: kernel and LU (identity at poses, zero at other poses, coincident rejected), combo product, residual capture, TRS blend (0 is identity, 1 is exact, two poses add), JSON round trip and every strict error, duplicate-key detection, mirror reflection, `CurveEval` against hand-worked values and against `MRampAttribute` at 100 positions.
-- `tests/maya`: node contract classes (`ModuleContract`-style for the nodes), a chain with constraint, fixup and push out, build with no pose file, with an undefined pose, `saveRigPoses`/`loadRigPoses` round trip, mirror, loop refusal, one fixup per plug, inverse forward run, show/hide ghosts, a docs example.
+- `tests/maya`: node contract classes (`ModuleContract`-style for the nodes), a chain with constraint, fixup and push out, build with no pose file, with an undefined pose, `saveRigSolverPoses`/`loadRigSolverPoses` round trip, mirror, loop refusal, one fixup per plug, inverse forward run, show/hide ghosts, a docs example.
 - Gate step 5: instances in the perf rig (`tools/perf/perf_scenes.py`) in the same change and one `bench` run, as for a new constraint type. The target is the 30 fps / 1.5x floor in `tests/README.md`.
