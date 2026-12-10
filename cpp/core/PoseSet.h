@@ -1,7 +1,7 @@
 #pragma once
 
 // Maya-free core: no Maya headers in this file or its .cpp.
-// The poses of one pose solver and their file, `*.rbf.json`, format version 1. Poses refer to drivers and targets by id
+// The poses of one pose solver and their file, `*.rigposes.json`, format version 1. Poses refer to drivers and targets by id
 // ("module.name"), never by index, so reordering a template cannot shift data.
 // {
 //     "version": 1,

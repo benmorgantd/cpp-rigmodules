@@ -9,7 +9,7 @@
 
 // The pose solver's commands (design/rbf-and-remap.md section 8). The logic is maya/shared/PoseSolverScene and core/PoseSet: these
 // parse flags and delegate. A solver is named by its rigPoseSolver node. Every edit writes the solver's pose data through one modifier,
-// so it undoes. The pose file is `*.rbf.json`, version 1. A float driver's value is the channel's stored value (radians for an
+// so it undoes. The pose file is `*.rigposes.json`, version 1. A float driver's value is the channel's stored value (radians for an
 // angle), the number the solver reads.
 
 // The undo and redo every command that edits the scene shares: the subclass's doIt queues into fDagMod and runs it.
@@ -84,7 +84,7 @@ public:
 	static const char* aCommandString;
 };
 
-// cmds.saveRigSolverPoses("shoulder_00_L_CON", file="C:/assets/hero/poses/shoulder.rbf.json")
+// cmds.saveRigSolverPoses("shoulder_00_L_CON", file="C:/assets/hero/poses/shoulder.rigposes.json")
 //   Writes the solver's poses as a version 1 pose file, stamped with a hash of its driver and target ids. Not undoable.
 class SaveRigSolverPosesCmd : public MPxCommand
 {
@@ -97,7 +97,7 @@ public:
 	static const char* aCommandString;
 };
 
-// cmds.loadRigSolverPoses("shoulder_00_L_CON", file="C:/assets/hero/poses/shoulder.rbf.json")
+// cmds.loadRigSolverPoses("shoulder_00_L_CON", file="C:/assets/hero/poses/shoulder.rigposes.json")
 //   -> "ok", or "idMismatch" when the file was made for other driver and target lists: poses for ids the solver lacks are dropped with
 //   a warning and new ids sit at the identity. A mismatch is a status, not an error. Replaces the solver's poses. Fails for a bad file,
 //   or poses that cannot be solved. Undoable.

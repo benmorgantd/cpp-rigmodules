@@ -81,12 +81,12 @@ Two JSON documents. Both are read and written through `core/PoseSet` with `JsonU
     "drivers": [ { "source": "armFk_00_L_MOD.start", "weight": 1.0, "space": "spine_00_M_MOD.end" } ],
     "targets": [ "deltoidHelper_00_L_MOD.start", "armTwist_00_L_MOD.start" ],
     "kernel": "gaussian", "radius": "auto", "metric": "rotation",
-    "poseFile": "poses/shoulder.rbf.json" } ]
+    "poseFile": "poses/shoulder.rigposes.json" } ]
 ```
 
 `poseFile` omitted means no poses (everything identity). `poseFile` named but missing is a build error.
 
-**Pose file** (`*.rbf.json`, authored, versioned, exported from a rig and fed back as input):
+**Pose file** (`*.rigposes.json`, authored, versioned, exported from a rig and fed back as input):
 
 ```json
 { "version": 1,
