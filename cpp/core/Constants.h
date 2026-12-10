@@ -327,7 +327,10 @@ namespace DrawNodeAttr
 	// Optional per frame, by the frame's index: a weight from 0 to 1 that dims a frame (a frame with none is full), and a label drawn at it.
 	inline constexpr const char* FrameWeight{ "frameWeight" };
 	inline constexpr const char* FrameLabel{ "frameLabel" };
-	// frameAxesOnly values: 0 a joint, 1 axes only, 2 a bar (one line along the frame's Y, as long as the node's size)
+	// The values of the frameAxesOnly plug (GuideNodeAttr::FrameAxesOnly): a joint (axes, sphere, bone), axes only, or a bar (one line
+	// along the frame's Y, as long as the node's size)
+	inline constexpr int FrameStyleJoint{ 0 };
+	inline constexpr int FrameStyleAxes{ 1 };
 	inline constexpr int FrameStyleBar{ 2 };
 	inline constexpr const char* ShowAxes{ "showAxes" };
 	inline constexpr const char* ShowFills{ "showFills" };

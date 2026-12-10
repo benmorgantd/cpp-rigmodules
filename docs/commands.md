@@ -1494,7 +1494,7 @@ cmds.setRigPose("hero_body:shoulderFix_00_L_CON", pose="raiseForward", capture=T
 # Returns 'raiseForward'
 ```
 
-Object: a `rigPoseSolver` node. A name already in the solver is an error, and so is capturing a pose while every driver is at rest: it would change nothing, and the solve has no answer for it.
+Object: a `rigPoseSolver` node. Without `capture`, a name already in the solver is an error (with it, an existing pose is captured again). Capturing a pose while every driver is at rest is an error: it would change nothing, and the solve has no answer for it.
 
 | Flag | Type | Meaning |
 |---|---|---|
@@ -1602,7 +1602,7 @@ Shows the authoring display of every [pose solver](pose-solver.md) in a namespac
 
 ```python
 cmds.showRigPoseSolvers(namespace="hero_body")
-# Returns ['hero_body:deltoidHelperStartFixup_00_L_CON_ghost', 'hero_body:shoulderFix_00_L_CON_poseDraw']
+# Returns the partial names of every ghost (deltoidHelperStartFixup_00_L_CON_ghost) and every draw shape (shoulderFix_00_L_CON_poseDrawShape)
 ```
 
 - A **ghost** for each fixup target: an orange sphere, named `<fixup name>_ghost`, that follows where the control would be with no animation on it, with the live fixup in it. Move and rotate it to say what the fixup should be here, then `cmds.setRigPose(solver, pose="raise90", capture=True)` reads it. The ghost's transform is its offset from the live frame; its `radius` attribute sizes it.

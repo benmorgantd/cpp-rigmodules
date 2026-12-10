@@ -439,6 +439,15 @@ class PoseSolverGhosts(PoseSolverTestCase):
         cmds.undo()
         self.assertEqual(len(ghosts()), 1)
 
+    def test_undo_of_show_removes_the_display_and_redo_makes_it_again(self):
+        capture("raised")
+        self.show()
+        self.assertEqual((len(ghosts()), len(draws())), (1, 1))
+        cmds.undo()
+        self.assertEqual((ghosts(), draws()), ([], []))
+        cmds.redo()
+        self.assertEqual((len(ghosts()), len(draws())), (1, 1))
+
     def test_showing_twice_keeps_the_ghost_where_it_was_left(self):
         self.show()
         cmds.setAttr(ghosts()[0] + ".translateY", 0.3)

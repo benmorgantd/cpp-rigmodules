@@ -14,6 +14,7 @@
 #include <maya/MIntArray.h>
 #include <maya/MMatrix.h>
 #include <maya/MPlug.h>
+#include <maya/MStringArray.h>
 #include <maya/MVector.h>
 #include <maya/MVectorArray.h>
 
@@ -230,7 +231,7 @@ MUserData* RigDrawOverride::prepareForDraw(
 	for (unsigned int i = 0; i < frames.size(); ++i)
 	{
 		const MPoint origin = position(frames[i]);
-		const int style = i < axesOnly.length() ? axesOnly[i] : 0;
+		const int style = i < axesOnly.length() ? axesOnly[i] : DrawNodeAttr::FrameStyleJoint;
 		if (i < labels.length() && labels[i].length() > 0)
 		{
 			data->labelPoints.push_back(toLocal(origin));
@@ -256,7 +257,7 @@ MUserData* RigDrawOverride::prepareForDraw(
 			data->axisColors.append(withAlpha(kAxisColors[a], levels[i]));
 			data->axisColors.append(withAlpha(kAxisColors[a], levels[i]));
 		}
-		if (style != 0)
+		if (style != DrawNodeAttr::FrameStyleJoint)
 		{
 			continue;
 		}

@@ -696,7 +696,7 @@ namespace
 					const MMatrix mSpaceRest = DagUtils::getMatrixFromPlug(pDriver.child(RigPoseSolverNode::aDriverSpaceRest));
 					frame.mStatic = mRest * mSpaceRest.inverse() * MathUtils::toMMatrix(FixupBlend::toMatrix(found->second.motion));
 					frame.pFollow = pDriver.child(RigPoseSolverNode::aDriverSpaceMatrix).source();
-					frame.style = 1;
+					frame.style = DrawNodeAttr::FrameStyleAxes;
 				}
 				frames.push_back(frame);
 			}
