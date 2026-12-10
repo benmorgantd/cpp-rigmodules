@@ -6,7 +6,7 @@ The reasoning is in [`design/push-out.md`](../design/push-out.md) (D79).
 
 ## The template
 
-A push out is an entry of the template's `collisions` list. The list comes after `constraints`: the build makes every constraint first, then every collision, and a push out runs after the constraint on its target.
+A push out is an entry of the template's `collisions` list. The list comes after `constraints`: the build makes every constraint first, then every [pose solver](pose-solver.md), then every collision, and a push out runs after the constraint and the fixup on its target.
 
 ```json
 "collisions": [
@@ -46,7 +46,7 @@ Each frame the node takes the control's origin where its plug's frame (the socke
 - A control exactly on the axis has no direction to leave by, so it goes along the capsule's local +Z.
 - The same pose gives the same result on every frame. Nothing carries over from one frame to the next, so scrubbing and playing back agree.
 - The push is not animated and not a channel. It is in no pose and no key.
-- A plug that is already pushed out by a constraint's space switch is pushed out of the result: the push out comes last.
+- A plug that is already pushed out by a constraint's space switch is pushed out of the result: the push out comes last, after a [fixup](pose-solver.md) too.
 
 Cost is one point-to-segment distance per frame, with no allocation.
 

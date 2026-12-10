@@ -17,7 +17,7 @@ A rig builds without a pose file. Every pose weight is 0 and every fixup is the 
 ```
 
 ```python
-from maya import cmds
+import maya.cmds as cmds
 
 cmds.setRigPose("hero_body:shoulderFix_00_L_CON", pose="raise90")           # an empty pose, held at weight 0
 cmds.setRigPose("hero_body:shoulderFix_00_L_CON", pose="raise90", capture=True)   # the drivers as they are now
@@ -69,7 +69,7 @@ The file needs no Maya: `core/PoseSet` reads and writes it.
 
 ## Mirror
 
-`"mirror": true` on a solver copies it to the other side in the read phase, with its drivers and targets swapped to the other side. Driver and fixup values are reflected across X, and a float driver follows its channel's `mirrorCopy` or `mirrorNegate`. One pose file serves both sides. `mirrorRigSolverPose` copies one pose between two solvers that already exist.
+`"mirror": true` on a solver copies it to the other side in the read phase, with its drivers and targets swapped to the other side. Driver and fixup values are reflected across X. One pose file serves both sides. `mirrorRigSolverPose` reflects a float driver by its channel's `mirrorCopy` or `mirrorNegate`, and the pose file read of a mirrored solver is meant to as well, which has not been checked in Maya. `mirrorRigSolverPose` copies one pose between two solvers that already exist.
 
 ## The inverse
 

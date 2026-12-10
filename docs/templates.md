@@ -190,7 +190,7 @@ The `poseSolvers` list holds [pose solvers](pose-solver.md): `{ "name": ..., "ta
 | `kernel` | no | `gaussian` (default), `inverseQuadratic` or `linear` |
 | `radius` | no | A number above 0, or `"auto"` (default): the mean nearest-pose distance times 1.5 |
 | `metric` | no | How a matrix distance is measured: `rotation` (default), `translation` or `full` |
-| `translationScale` | no | A number above 0 that weighs translation against rotation in the `full` metric |
+| `translationScale` | no | A number above 0 (default 1) that weighs translation against rotation in the `full` metric |
 | `poseFile` | no | A `*.rigposes.json` file. A relative path resolves from the asset folder, beside `rigs/`. Left out, the rig builds with no poses. A named file that is missing is a build error |
 | `mirror` | no | `true` copies the solver to the other side (see [Mirroring](#mirroring)) |
 

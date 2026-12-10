@@ -810,6 +810,7 @@ namespace PoseSolverModes
 	inline constexpr const char* Float{ "float" };     // drivers are control channels
 	inline constexpr std::array<const char*, 2> All{ Matrix, Float };
 	inline constexpr int FloatIndex{ 1 };              // the position of Float in All, which is what the mode attribute stores
+	static_assert(All[FloatIndex] == Float, "FloatIndex must be the position of Float in All");
 }
 
 namespace PoseSolverKernels
