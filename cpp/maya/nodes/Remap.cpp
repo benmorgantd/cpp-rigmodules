@@ -57,6 +57,70 @@ void* RigRemapNode::creator()
 	return new RigRemapNode();
 }
 
+MStatus RigRemapNode::defineAttributeEditorTemplate()
+{
+	// Maya looks for AE<nodeType>Template as a global MEL procedure. It is defined here, not shipped as a .mel file, so it exists
+	// whenever the plugin does, with or without the module file.
+	static const char* const kTemplate = R"MEL(
+global proc rigRemapAddRamp(string $plug, int $channel)
+{
+	string $name = "rigRemapRamp" + $channel;
+	string $position = `attrFieldSliderGrp -label "Selected Position" ($name + "Position")`;
+	string $value = `attrFieldSliderGrp -label "Selected Value" ($name + "Value")`;
+	string $interp = `attrEnumOptionMenuGrp -label "Interpolation" ($name + "Interp")`;
+	string $widget = `gradientControl -attribute $plug -width 240 -height 90 $name`;
+	gradientControl -edit -scc $value $widget;
+	gradientControl -edit -spc $position $widget;
+	gradientControl -edit -sic $interp $widget;
+}
+
+global proc rigRemapChannelsNew(string $plug)
+{
+	columnLayout -adjustableColumn true rigRemapChannelsCol;
+	setParent ..;
+	rigRemapChannelsReplace($plug);
+}
+
+global proc rigRemapChannelsReplace(string $plug)
+{
+	string $node = plugNode($plug);
+	string $old[] = `columnLayout -query -childArray rigRemapChannelsCol`;
+	for ($child in $old)
+	{
+		deleteUI $child;
+	}
+	setParent rigRemapChannelsCol;
+	int $indices[] = `getAttr -multiIndices ($node + ".channels")`;
+	for ($i in $indices)
+	{
+		string $channel = $node + ".channels[" + $i + "]";
+		frameLayout -label ("Channel " + $i) -collapsable true -collapse false -marginWidth 4;
+		columnLayout -adjustableColumn true;
+		string $fields[] = { "channelName", "input", "inMin", "inMax", "outMin", "outMax", "clamp" };
+		for ($field in $fields)
+		{
+			attrControlGrp -attribute ($channel + "." + $field);
+		}
+		rigRemapAddRamp(($channel + ".curve"), $i);
+		setParent ..;
+		setParent ..;
+	}
+	setParent ..;
+}
+
+global proc AErigRemapTemplate(string $node)
+{
+	editorTemplate -beginScrollLayout;
+	editorTemplate -beginLayout "Channels" -collapse 0;
+	editorTemplate -callCustom "rigRemapChannelsNew" "rigRemapChannelsReplace" "channels";
+	editorTemplate -endLayout;
+	editorTemplate -addExtraControls;
+	editorTemplate -endScrollLayout;
+}
+)MEL";
+	return MGlobal::executeCommand(kTemplate);
+}
+
 MStatus RigRemapNode::initialize()
 {
 	MStatus status;

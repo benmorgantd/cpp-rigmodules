@@ -11,6 +11,7 @@
 #include "core/ControlShapes.h"
 #include "maya/CommandRegistry.h"
 #include "maya/ModuleRegistry.h"
+#include "maya/nodes/Remap.h"
 #include "maya/nodes/RigDrawNode.h"
 #include "maya/nodes/RigGuideNode.h"
 #include "maya/shared/GuideScene.h"
@@ -46,6 +47,12 @@ MStatus initializePlugin(MObject obj)
 		}
 	}
 	
+	// The remap's ramps need their own Attribute Editor template. A failure only costs the editor layout, so it does not fail the load.
+	if (!RigRemapNode::defineAttributeEditorTemplate())
+	{
+		MGlobal::displayWarning("RigModules could not define the rigRemap Attribute Editor template");
+	}
+
 	// Shape node
 	status = plugin.registerTransform(
 		"rigControlNode",

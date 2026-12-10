@@ -493,6 +493,19 @@ class PoseSolverGhosts(PoseSolverTestCase):
         for got in fixup_translation():
             self.assertAlmostEqual(got, 0.0, places=5)
 
+    def test_a_capture_leaves_the_ghost_where_it_was_dragged_in_the_world_and_zeroes_only_its_offset(self):
+        # The pose is at full weight, so the fixup now carries the dragged offset and the ghost's frame moved to it: the offset is
+        # zero again but the ghost has not visibly jumped back.
+        self.show()
+        cmds.setAttr(ghosts()[0] + ".translateY", 0.5)
+        dragged = cmds.xform(ghosts()[0], query=True, worldSpace=True, translation=True)
+        cmds.setRigPose(SOLVER, pose="raised", capture=True)
+        for channel in ("translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ"):
+            self.assertAlmostEqual(cmds.getAttr(ghosts()[0] + "." + channel), 0.0, places=6)
+        after = cmds.xform(ghosts()[0], query=True, worldSpace=True, translation=True)
+        for got, wanted in zip(after, dragged):
+            self.assertAlmostEqual(got, wanted, places=4)
+
     def test_a_second_capture_moves_from_the_live_fixup_not_from_the_rest(self):
         self.show()
         cmds.setAttr(ghosts()[0] + ".translateY", 0.5)

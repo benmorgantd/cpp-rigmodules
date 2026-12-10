@@ -528,7 +528,9 @@ namespace
 
 	// The ghosts are orange, apart from the push-out displays' blue and the rig's controls.
 	constexpr float kGhostColor[3]{ 1.0f, 0.6f, 0.1f };
-	constexpr double kGhostSize{ 2.0 };
+	// Every control shape fits a cube from -1 to 1 at scale 1, so a ghost of radius 1 is as big as a control with no scaling: it marks
+	// the target without hiding the control it stands for. (2.0 drew several times the size of a rig's controls.)
+	constexpr double kGhostSize{ 1.0 };
 	// A rigDraw's axis length, a bar's length.
 	constexpr double kDrawSize{ 4.0 };
 	// A float driver's bars: the largest value of the driver sits this far along the control's X, and each driver is a row this far

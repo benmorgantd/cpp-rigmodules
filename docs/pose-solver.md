@@ -94,10 +94,10 @@ cmds.saveRigSolverPoses("hero_body:shoulderFix_00_L_CON", file="C:/assets/hero/p
 cmds.hideRigPoseSolvers(namespace="hero_body")
 ```
 
-- A ghost sits on the frame the control would have with no animation, with the fixup the solver makes at the current weights already in it. A capture composes the ghost's offset onto that live fixup, so moving a ghost a second time refines the pose instead of starting again. After a capture the ghosts return to no offset.
+- A ghost sits on the frame the control would have with no animation, with the fixup the solver makes at the current weights already in it. A capture composes the ghost's offset onto that live fixup, so moving a ghost a second time refines the pose instead of starting again. After a capture each ghost's own translate, rotate and scale go back to zero. It does not jump in the viewport: with the driver on the pose, the fixup now holds the offset, so the ghost's frame has moved to where you dragged it. A ghost is 1 unit in radius, the size of a control with no scaling (`radius` on the ghost changes it).
 - A capture needs the drivers to be on the pose (its weight above 0.001), and it stores the residual for a combo.
 - The capture also stores the controls of the drivers' channels as the pose's `controlPose`, so a tool can put the rig back to the pose.
-- The pose display draws a frame at the driver for each base pose (a matrix driver) or a bar on the control for each float pose, labelled with the pose's name and as bright as its weight. Show again after editing poses to redraw it.
+- The pose display draws a frame at the driver for each base pose (a matrix driver) or a bar on the control for each float pose, labelled with the pose's name and as bright as its weight: full colour at weight 1, a faint ghost of it at 0, so a pose out of reach is still there to read. A float bar sits 10 units out along the control's X (it turns with the control), so frame the camera on it to see it. Show again after editing poses to redraw it.
 - Nothing is keyed and nothing here is part of the rig: a template builds the same solvers from the saved file.
 
 ## Commands

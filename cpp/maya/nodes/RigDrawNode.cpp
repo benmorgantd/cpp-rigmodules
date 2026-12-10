@@ -46,7 +46,10 @@ namespace
 	constexpr double kRingFraction{ 0.6 };
 
 	// A frame whose weight is 0 is drawn at this fraction of full, so a pose out of reach is still there to read.
-	constexpr double kDimmestLevel{ 0.25 };
+	constexpr double kDimmestLevel{ 0.2 };
+
+	// The pixel size of a frame's label. The smallest built-in font was hard to read beside a rig's controls.
+	constexpr int kLabelFontSize{ 16 };
 
 	const MColor kAxisColors[3]{ MColor(1.0f, 0.35f, 0.31f), MColor(0.34f, 0.84f, 0.42f), MColor(0.36f, 0.55f, 1.0f) };
 
@@ -54,6 +57,13 @@ namespace
 	{
 		color.a = alpha;
 		return color;
+	}
+
+	// A weighted frame's colour at its level: the colour darkens as well as fading, because a faded line over the viewport's grey
+	// background reads as nearly the same colour at half and full weight.
+	MColor atLevel(const MColor& color, float level)
+	{
+		return MColor(color.r * level, color.g * level, color.b * level, level);
 	}
 
 	// The plugs hold world space and the node sits anywhere, so every point goes through the inverse of the node's world
@@ -241,7 +251,7 @@ MUserData* RigDrawOverride::prepareForDraw(
 		if (style == DrawNodeAttr::FrameStyleBar)
 		{
 			// One line along the frame's Y: a value on a bar's track. Brighter and thicker than an axis so it reads at a distance.
-			const MColor barColor(1.0f, 0.85f, 0.3f, levels[i]);
+			const MColor barColor = atLevel(MColor(1.0f, 0.85f, 0.3f), levels[i]);
 			data->barPoints.append(toLocal(origin));
 			data->barPoints.append(toLocal(origin + axis(frames[i], 1) * size));
 			data->barColors.append(barColor);
@@ -254,8 +264,8 @@ MUserData* RigDrawOverride::prepareForDraw(
 			data->axisPoints.append(toLocal(origin + axis(frames[i], a) * size));
 			// Opaque whatever the opacity: the solved joints' axes are what the guide is for, and opacity fades what surrounds them.
 			// A frame with a weight is the exception: its brightness is the weight.
-			data->axisColors.append(withAlpha(kAxisColors[a], levels[i]));
-			data->axisColors.append(withAlpha(kAxisColors[a], levels[i]));
+			data->axisColors.append(atLevel(kAxisColors[a], levels[i]));
+			data->axisColors.append(atLevel(kAxisColors[a], levels[i]));
 		}
 		if (style != DrawNodeAttr::FrameStyleJoint)
 		{
@@ -401,10 +411,10 @@ void RigDrawOverride::addUIDrawables(
 	}
 	if (!pData->labelTexts.empty())
 	{
-		drawManager.setFontSize(MHWRender::MUIDrawManager::kSmallFontSize);
+		drawManager.setFontSize(kLabelFontSize);
 		for (std::size_t i = 0; i < pData->labelTexts.size(); ++i)
 		{
-			drawManager.setColor(MColor(1.0f, 1.0f, 1.0f, pData->labelAlphas[i]));
+			drawManager.setColor(atLevel(MColor(1.0f, 1.0f, 1.0f), pData->labelAlphas[i]));
 			drawManager.text(pData->labelPoints[i], pData->labelTexts[i], MHWRender::MUIDrawManager::kLeft);
 		}
 	}

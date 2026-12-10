@@ -121,6 +121,15 @@ class RemapBehaviour(RigTestCase):
         self.assertEqual(cmds.getRigRemap(rig_name(REMAP)), before)
 
 
+class RemapAttributeEditor(RigTestCase):
+    """Maya's own ramp control cannot draw a ramp nested in a compound array, so the plugin defines the node's template."""
+
+    def test_the_plugin_defines_the_attribute_editor_template_and_its_helpers(self):
+        from maya import mel
+        for procedure in ("AErigRemapTemplate", "rigRemapChannelsNew", "rigRemapChannelsReplace", "rigRemapAddRamp"):
+            self.assertEqual(mel.eval('exists "%s"' % procedure), 1, procedure)
+
+
 class RemapBuildErrors(RigTestCase):
 
     def test_a_target_that_is_not_a_plug_fails_the_build_and_names_it(self):
