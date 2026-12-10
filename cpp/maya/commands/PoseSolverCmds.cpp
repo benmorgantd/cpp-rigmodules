@@ -402,7 +402,7 @@ MStatus SaveRigSolverPosesCmd::doIt(const MArgList& args)
 	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readFilePath(argData, kFileFlag, aCommandString, path));
 
 	PoseSet stamped = info.poses;
-	stamped.idHash = PoseSet::idListHash(info.driverIds, info.targetIds);
+	stamped.stampIds(info.driverIds, info.targetIds);
 	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::writeTextFile(path, "pose", stamped.toJsonText()));
 	setResult(path);
 	return MStatus::kSuccess;

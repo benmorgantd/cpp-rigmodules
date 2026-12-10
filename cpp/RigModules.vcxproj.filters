@@ -45,6 +45,9 @@
     <ClCompile Include="core\PoseBlend.cpp">
       <Filter>core</Filter>
     </ClCompile>
+    <ClCompile Include="core\PoseFixups.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
     <ClCompile Include="core\PoseSolverConfig.cpp">
       <Filter>core</Filter>
     </ClCompile>
@@ -399,6 +402,9 @@
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="core\PoseBlend.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="core\PoseFixups.h">
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="core\PoseSolverConfig.h">

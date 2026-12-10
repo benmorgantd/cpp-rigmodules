@@ -7,6 +7,7 @@
 // the product of its parents' weights. Everything that allocates happens in configure; evaluate allocates nothing.
 
 #include "FixupBlend.h"
+#include "PoseFixups.h"
 #include "PoseSet.h"
 #include "VectorMath.h"
 
@@ -100,7 +101,7 @@ namespace RbfSolve
 		std::vector<double> fLocations;                      // base poses in order, then the rest, inputCount() numbers each
 		std::vector<double> fInverse;                        // the inverse of the kernel matrix, row by row
 		std::vector<std::size_t> fBasePoses;                 // the pose index of each base location
-		std::vector<std::vector<std::size_t>> fComboParents; // for each combo: its pose index, then its parents' pose indexes
+		PoseFixups::ComboTable fCombos;
 		std::vector<double> fPhi;                            // scratch: the kernel against every location
 	};
 

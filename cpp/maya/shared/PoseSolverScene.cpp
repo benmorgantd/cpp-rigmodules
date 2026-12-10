@@ -278,7 +278,7 @@ std::vector<double> PoseSolverScene::liveWeights(const MObject& oSolver, std::si
 MStatus PoseSolverScene::writePoses(const MObject& oSolver, const PoseSolverInfo& info, const PoseSet& poses, MDagModifier& dagMod)
 {
 	PoseSet stamped = poses;
-	stamped.idHash = PoseSet::idListHash(info.driverIds, info.targetIds);
+	stamped.stampIds(info.driverIds, info.targetIds);
 	return dagMod.newPlugValueString(MPlug(oSolver, RigPoseSolverNode::aPoseData), MString(stamped.toJsonText().c_str()));
 }
 

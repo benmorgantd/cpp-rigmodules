@@ -21,6 +21,8 @@ namespace
 	{
 		constexpr const char* Version{ "version" };
 		constexpr const char* IdHash{ "idHash" };
+		constexpr const char* TargetHash{ "targetHash" };
+		constexpr const char* DriverHash{ "driverHash" };
 		constexpr const char* Poses{ "poses" };
 		constexpr const char* Name{ "name" };
 		constexpr const char* Drivers{ "drivers" };
@@ -36,6 +38,22 @@ namespace
 	{
 		outError = message;
 		return false;
+	}
+
+	// Reads an optional hash key into outHash: 16 lowercase hex digits, or an error that names the key.
+	bool readHashKey(const json& root, const char* key, std::string& outHash, std::string& outError)
+	{
+		if (!root.contains(key))
+		{
+			return true;
+		}
+		std::uint64_t parsed{ 0 };
+		if (!root.at(key).is_string() || !Hash64::parse(root.at(key).get<std::string>(), parsed))
+		{
+			return fail(outError, std::string("'") + key + "' must be 16 lowercase hex digits");
+		}
+		outHash = root.at(key).get<std::string>();
+		return true;
 	}
 
 	bool isFinite(const Vec3& v)
@@ -302,8 +320,6 @@ bool PoseSet::validate(std::string& outError) const
 {
 	std::set<std::string> names;
 	std::set<std::set<std::string>> parentSets;
-	bool hasFloat{ false };
-	bool hasMatrix{ false };
 	for (const Pose& pose : poses)
 	{
 		const std::string where = poseLabel(pose);
@@ -325,7 +341,6 @@ bool PoseSet::validate(std::string& outError) const
 			{
 				return fail(outError, where + " driver '" + id + "' is not a finite value");
 			}
-			(driver.isFloat ? hasFloat : hasMatrix) = true;
 		}
 		for (const auto& [id, fixup] : pose.fixups)
 		{
@@ -346,10 +361,6 @@ bool PoseSet::validate(std::string& outError) const
 		{
 			return fail(outError, where + " is undefined (no drivers and no combo), so it takes no fixups and no controlPose");
 		}
-	}
-	if (hasFloat && hasMatrix)
-	{
-		return fail(outError, "the poses mix float and matrix drivers, and a solver takes one kind");
 	}
 	for (const Pose& pose : poses)
 	{
@@ -407,7 +418,7 @@ bool PoseSet::fromJsonText(const std::string& text, PoseSet& outSet, std::string
 	{
 		return fail(outError, "the pose file version " + root.at(Key::Version).dump() + " is not supported, this reader takes " + std::to_string(kFormatVersion));
 	}
-	if (!checkKeys(root, { Key::Version, Key::IdHash, Key::Poses }, "the pose file", outError))
+	if (!checkKeys(root, { Key::Version, Key::IdHash, Key::TargetHash, Key::DriverHash, Key::Poses }, "the pose file", outError))
 	{
 		return false;
 	}
@@ -416,14 +427,10 @@ bool PoseSet::fromJsonText(const std::string& text, PoseSet& outSet, std::string
 		return fail(outError, "a pose file needs a 'poses' list");
 	}
 	PoseSet result;
-	if (root.contains(Key::IdHash))
+	if (!readHashKey(root, Key::IdHash, result.idHash, outError) || !readHashKey(root, Key::TargetHash, result.targetHash, outError)
+		|| !readHashKey(root, Key::DriverHash, result.driverHash, outError))
 	{
-		std::uint64_t parsed{ 0 };
-		if (!root.at(Key::IdHash).is_string() || !Hash64::parse(root.at(Key::IdHash).get<std::string>(), parsed))
-		{
-			return fail(outError, "'idHash' must be 16 lowercase hex digits");
-		}
-		result.idHash = root.at(Key::IdHash).get<std::string>();
+		return false;
 	}
 	for (std::size_t i = 0; i < root.at(Key::Poses).size(); ++i)
 	{
@@ -474,10 +481,16 @@ std::string PoseSet::toJsonText() const
 {
 	json root = json::object();
 	root[Key::Version] = kFormatVersion;
-	if (!idHash.empty())
+	const auto writeHash = [&root](const char* key, const std::string& hash)
 	{
-		root[Key::IdHash] = idHash;
-	}
+		if (!hash.empty())
+		{
+			root[key] = hash;
+		}
+	};
+	writeHash(Key::IdHash, idHash);
+	writeHash(Key::TargetHash, targetHash);
+	writeHash(Key::DriverHash, driverHash);
 	root[Key::Poses] = json::array();
 	for (const Pose& pose : poses)
 	{
@@ -518,6 +531,8 @@ PoseSet PoseSet::mirrored(const std::function<std::string(const std::string&)>& 
 {
 	PoseSet result;
 	result.idHash = idHash;
+	result.targetHash = targetHash;
+	result.driverHash = driverHash;
 	for (const Pose& pose : poses)
 	{
 		Pose copy;
@@ -544,6 +559,26 @@ PoseSet PoseSet::mirrored(const std::function<std::string(const std::string&)>& 
 		result.poses.push_back(std::move(copy));
 	}
 	return result;
+}
+
+void PoseSet::stampIds(const std::vector<std::string>& driverIds, const std::vector<std::string>& targetIds)
+{
+	idHash = idListHash(driverIds, targetIds);
+	targetHash = singleListHash(targetIds);
+	driverHash = driverIds.empty() ? std::string() : singleListHash(driverIds);
+}
+
+std::string PoseSet::singleListHash(const std::vector<std::string>& ids)
+{
+	std::vector<std::string> sorted(ids);
+	std::sort(sorted.begin(), sorted.end());
+	Fnv1a64 hash;
+	hash.addUInt32(static_cast<std::uint32_t>(sorted.size()));
+	for (const std::string& id : sorted)
+	{
+		hash.addString(id);
+	}
+	return Hash64::format(hash.value());
 }
 
 std::string PoseSet::idListHash(const std::vector<std::string>& driverIds, const std::vector<std::string>& targetIds)

@@ -168,6 +168,7 @@
     <ClCompile Include="core\ControlAnimFile.cpp" />
     <ClCompile Include="core\RigKeys.cpp" />
     <ClCompile Include="core\PoseBlend.cpp" />
+    <ClCompile Include="core\PoseFixups.cpp" />
     <ClCompile Include="core\PoseSolverConfig.cpp" />
     <ClCompile Include="core\PushOutSolve.cpp" />
     <ClCompile Include="core\PoseSet.cpp" />
@@ -312,6 +313,7 @@
     <ClInclude Include="core\ControlAnimFile.h" />
     <ClInclude Include="core\RigKeys.h" />
     <ClInclude Include="core\PoseBlend.h" />
+    <ClInclude Include="core\PoseFixups.h" />
     <ClInclude Include="core\PoseSolverConfig.h" />
     <ClInclude Include="core\PushOutSolve.h" />
     <ClInclude Include="core\PoseSet.h" />

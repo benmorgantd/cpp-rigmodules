@@ -222,8 +222,11 @@ namespace RbfSolve
 		fPoseCount = poses.poses.size();
 		fDriverWeights = driverWeights.empty() ? std::vector<double>(fDriverCount, 1.0) : driverWeights;
 		fBasePoses.clear();
-		fComboParents.clear();
 		fLocations.clear();
+		if (!PoseFixups::comboTable(poses, fCombos, outError))
+		{
+			return false;
+		}
 		const std::size_t width = inputCount();
 
 		std::vector<double> rest(width, 0.0);
@@ -245,21 +248,6 @@ namespace RbfSolve
 		for (std::size_t p = 0; p < poses.poses.size(); ++p)
 		{
 			const Pose& pose = poses.poses[p];
-			if (pose.kind == PoseKind::Combo)
-			{
-				std::vector<std::size_t> entry{ p };
-				for (const std::string& parent : pose.parents)
-				{
-					const int index = poses.indexOf(parent);
-					if (index < 0 || poses.poses[static_cast<std::size_t>(index)].kind != PoseKind::Base)
-					{
-						outError = "pose '" + pose.name + "' names '" + parent + "', which is not a base pose";
-						return false;
-					}
-					entry.push_back(static_cast<std::size_t>(index));
-				}
-				fComboParents.push_back(std::move(entry));
-			}
 			if (pose.kind != PoseKind::Base)
 			{
 				continue;
@@ -375,15 +363,7 @@ namespace RbfSolve
 			}
 			outWeights[fBasePoses[p]] = std::clamp(weight, 0.0, 1.0);
 		}
-		for (const std::vector<std::size_t>& combo : fComboParents)
-		{
-			double product{ 1.0 };
-			for (std::size_t k = 1; k < combo.size(); ++k)
-			{
-				product *= outWeights[combo[k]];
-			}
-			outWeights[combo[0]] = product;
-		}
+		PoseFixups::applyCombos(fCombos, outWeights);
 	}
 
 	bool captureResidual(const FixupBlend::Vector9& posed, const double* weights, const std::vector<FixupBlend::Vector9>& fixups,

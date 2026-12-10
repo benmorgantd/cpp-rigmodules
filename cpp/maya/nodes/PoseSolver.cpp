@@ -1,5 +1,6 @@
 #include "maya/nodes/PoseSolver.h"
 #include "core/JsonUtils.h"
+#include "core/PoseFixups.h"
 #include "core/PoseSolverConfig.h"
 #include "maya/shared/Utilities.h"
 
@@ -253,7 +254,7 @@ void RigPoseSolverNode::configure(MDataBlock& data)
 		return;
 	}
 
-	fFixupVectors = PoseSolverConfig::fixupVectors(poses, targetIds);
+	fFixupVectors = PoseFixups::fixupVectors(poses, targetIds);
 	fValid = true;
 }
 

@@ -62,7 +62,8 @@ A matrix driver is measured as its motion since rest in the `space` driver's fra
 
 - Drivers and targets are named by id, never by index, so reordering a template cannot shift data.
 - A float driver's value is a plain number. `controlPose` is optional: the control channels the animator posed, kept for tools, never read by the solver.
-- `idHash` stamps the file with its driver and target ids. A file with a different hash loads, with a warning for every id the solver does not have, and the solver reports `idMismatch` as its status. Ids the file does not name are at the identity.
+- `targetHash` and `driverHash` stamp the file with its target ids and its driver ids, and `idHash` with both together (the only one a file written before the two existed has). A file with a different hash loads, with a warning for every id the solver does not have, and the solver reports `idMismatch` as its status. Ids the file does not name are at the identity. A reader with no drivers compares `targetHash` only.
+- A base pose's `drivers` are the RBF solver's location data. Whether they are all numbers or all transforms is checked when the solver is built, so a pose file is a plain list of names, combos and fixups to any other reader: a base pose with an empty `drivers` object is a pose that only has fixups.
 - Unknown keys, duplicate keys, bad ids, a coincident pose and a combo that names a missing or non-base pose are errors that name the pose.
 
 The file needs no Maya: `core/PoseSet` reads and writes it.

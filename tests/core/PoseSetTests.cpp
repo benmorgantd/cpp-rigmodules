@@ -220,9 +220,10 @@ CORE_TEST(poseSetRejectsRepeatedAndEmptyPoseNames)
 	checkRejected(changed("{ \"name\": \"sketch\" }", "{ \"drivers\": {} }"), "needs a text 'name'");
 }
 
-CORE_TEST(poseSetRejectsMixedDriversAndAnUndefinedPoseWithFixups)
+CORE_TEST(poseSetLeavesMixedDriversToTheReaderAndRejectsAnUndefinedPoseWithFixups)
 {
-	checkRejected(changed("{ \"name\": \"sketch\" }", "{ \"name\": \"blink\", \"drivers\": { \"lid_00_L_CTRL.translateY\": 0.5 } }"), "mix float and matrix");
+	// Whether float and matrix drivers fit together is the reader's check (RbfSolve::Solver::configure), not the file's.
+	CHECK(load(changed("{ \"name\": \"sketch\" }", "{ \"name\": \"blink\", \"drivers\": { \"lid_00_L_CTRL.translateY\": 0.5 } }")).poses.size() == 4);
 	checkRejected(changed("{ \"name\": \"sketch\" }", "{ \"name\": \"sketch\", \"fixups\": { \"a.b\": {} } }"), "undefined");
 	checkRejected(changed("\"name\": \"forward90\",", "\"name\": \"forward90\", \"combo\": [\"raise90\", \"x\"],"), "both 'drivers' and 'combo'");
 }
@@ -286,6 +287,49 @@ CORE_TEST(poseSetMirrorFollowsTheFloatChannelsMirrorMode)
 	const PoseSet other = set.mirrored([](const std::string& id) { return id; }, [](const std::string& id) { return id == "lid_00_L_CTRL.translateX"; });
 	CHECK_CLOSE(other.poses[0].drivers.at("lid_00_L_CTRL.translateX").number, -0.5, kTolerance);
 	CHECK_CLOSE(other.poses[0].drivers.at("lid_00_L_CTRL.translateY").number, 0.5, kTolerance);
+}
+
+CORE_TEST(poseSetStampsAndRoundTripsTheSeparateHashes)
+{
+	PoseSet set = load(kValid);
+	set.stampIds({ "armFk_00_L_MOD.start" }, { "deltoid_00_L_MOD.start" });
+	CHECK(set.idHash == PoseSet::idListHash({ "armFk_00_L_MOD.start" }, { "deltoid_00_L_MOD.start" }));
+	CHECK(set.targetHash == PoseSet::singleListHash({ "deltoid_00_L_MOD.start" }));
+	CHECK(set.driverHash == PoseSet::singleListHash({ "armFk_00_L_MOD.start" }));
+
+	const PoseSet again = load(set.toJsonText());
+	CHECK(again.idHash == set.idHash);
+	CHECK(again.targetHash == set.targetHash);
+	CHECK(again.driverHash == set.driverHash);
+
+	// A reader with no drivers has no driver hash to write.
+	set.stampIds({}, { "deltoid_00_L_MOD.start" });
+	CHECK(set.driverHash.empty());
+	CHECK(!set.targetHash.empty());
+	CHECK(load(set.toJsonText()).driverHash.empty());
+}
+
+CORE_TEST(poseSetReadsAFileWithOnlyTheCombinedHash)
+{
+	const PoseSet set = load(changed("\"version\": 1,", "\"version\": 1, \"idHash\": \"0123456789abcdef\","));
+	CHECK(set.idHash == "0123456789abcdef");
+	CHECK(set.targetHash.empty());
+	CHECK(set.driverHash.empty());
+}
+
+CORE_TEST(poseSetRejectsBadSeparateHashes)
+{
+	checkRejected(changed("\"version\": 1,", "\"version\": 1, \"targetHash\": \"nothex\","), "targetHash");
+	checkRejected(changed("\"version\": 1,", "\"version\": 1, \"driverHash\": 7,"), "driverHash");
+}
+
+CORE_TEST(poseSetSingleListHashIgnoresOrderAndSeesChanges)
+{
+	const std::string base = PoseSet::singleListHash({ "a.x", "b.y" });
+	CHECK(base.size() == 16);
+	CHECK(PoseSet::singleListHash({ "b.y", "a.x" }) == base);
+	CHECK(PoseSet::singleListHash({ "a.x", "b.z" }) != base);
+	CHECK(PoseSet::singleListHash({ "a.x" }) != base);
 }
 
 CORE_TEST(poseSetIdHashIgnoresOrderAndSeesChanges)

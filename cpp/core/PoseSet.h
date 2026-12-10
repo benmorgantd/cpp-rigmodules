@@ -5,7 +5,7 @@
 // ("module.name"), never by index, so reordering a template cannot shift data.
 // {
 //     "version": 1,
-//     "idHash": "0123456789abcdef",
+//     "idHash": "0123456789abcdef", "targetHash": "0123456789abcdef", "driverHash": "0123456789abcdef",
 //     "poses": [
 //         { "name": "raise90",
 //           "drivers": { "armFk_00_L_MOD.start": { "rotate": [0, 0, 90] }, "ctrl.channel": 0.5 },
@@ -17,7 +17,9 @@
 // A base pose has `drivers`: a matrix driver's motion since rest as translate, rotate (degrees) and scale, any of them left
 // out, or a plain number for a float driver. A driver left out is at rest. A combo names 2 to 4 base poses in `combo` and has no
 // location. A pose with neither is undefined: weight 0 and no fixups, a name the rig can build on before anyone authors it.
-// `controlPose` is a snapshot for tooling and is never read by the solver. `idHash` is optional.
+// `controlPose` is a snapshot for tooling and is never read by the solver. `idHash`, `targetHash` and `driverHash` are optional.
+// `drivers` is the location data of the RBF reader. A reader with no per-pose location (a remap that maps one channel to one
+// pose) uses a base pose with an empty `drivers` object and reads only the pose names and fixups.
 
 #include "FixupBlend.h"
 
@@ -60,13 +62,21 @@ class PoseSet
 {
 public:
 	std::vector<Pose> poses;
-	std::string idHash;    // empty when the file carries none
+	// What the file was stamped with, each empty when the file carries none. A reader with no drivers has nothing to compare
+	// driverHash with, so it checks targetHash alone. idHash covers both lists, and is what a file written before the two
+	// separate ones has.
+	std::string idHash;
+	std::string targetHash;
+	std::string driverHash;
+
+	// Stamps the set with the lists a reader uses: all three hashes. An empty driver list leaves driverHash empty.
+	void stampIds(const std::vector<std::string>& driverIds, const std::vector<std::string>& targetIds);
 
 	// Every problem the file format rules out, as the first error found with the pose's name in it: an empty or repeated pose
-	// name, a bad id, a value that is not finite, a fixup scale at or below 0, float and matrix drivers mixed, a combo with
-	// fewer than 2 or more than 4 or repeated parents, a combo that names a missing or non-base pose, two combos with the same
-	// parents, fixups or a control pose on an undefined pose. Poses that coincide depend on the solver's metric, so
-	// RbfSolve::Solver::configure rejects those.
+	// name, a bad id, a value that is not finite, a fixup scale at or below 0, a combo with fewer than 2 or more than 4 or
+	// repeated parents, a combo that names a missing or non-base pose, two combos with the same parents, fixups or a control
+	// pose on an undefined pose. What depends on the reader is checked by the reader: RbfSolve::Solver::configure rejects float
+	// and matrix drivers that do not match its mode, and poses that coincide in its metric.
 	bool validate(std::string& outError) const;
 
 	// Reads a file's text. False with outError set on bad JSON, a duplicate key (nlohmann keeps the last one silently, so the
@@ -91,4 +101,7 @@ public:
 	// A hash of the driver and target id lists a solver uses, which the file stores so a rig whose lists changed can tell. The
 	// order of the ids does not matter.
 	static std::string idListHash(const std::vector<std::string>& driverIds, const std::vector<std::string>& targetIds);
+
+	// The same for one list of ids, the order of which does not matter (targetHash and driverHash).
+	static std::string singleListHash(const std::vector<std::string>& ids);
 };

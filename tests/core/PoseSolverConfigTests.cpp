@@ -70,6 +70,43 @@ CORE_TEST(poseSolverConfigReconcileReportsADifferentIdHash)
 	CHECK(!PoseSolverConfig::reconcileIds(poses, { "a_00_M_MOD.end" }, { "b_00_M_MOD.start" }, again));
 }
 
+CORE_TEST(poseSolverConfigReconcileComparesTheSeparateHashes)
+{
+	PoseSet poses;
+	poses.stampIds({ "a_00_M_MOD.end" }, { "b_00_M_MOD.start" });
+	std::vector<std::string> warnings;
+	CHECK(!PoseSolverConfig::reconcileIds(poses, { "a_00_M_MOD.end" }, { "b_00_M_MOD.start" }, warnings));
+	// Other drivers, same targets: a mismatch. Same drivers, other targets: a mismatch.
+	CHECK(PoseSolverConfig::reconcileIds(poses, { "other_00_M_MOD.end" }, { "b_00_M_MOD.start" }, warnings));
+	poses.stampIds({ "a_00_M_MOD.end" }, { "b_00_M_MOD.start" });
+	CHECK(PoseSolverConfig::reconcileIds(poses, { "a_00_M_MOD.end" }, { "other_00_M_MOD.start" }, warnings));
+}
+
+CORE_TEST(poseSolverConfigReconcileForAReaderWithNoDriversComparesTheTargetsOnly)
+{
+	PoseSet poses;
+	poses.stampIds({ "a_00_M_MOD.end" }, { "b_00_M_MOD.start" });   // written by an RBF solver
+	std::vector<std::string> warnings;
+	CHECK(!PoseSolverConfig::reconcileIds(poses, {}, { "b_00_M_MOD.start" }, warnings));
+	CHECK(poses.driverHash.empty());
+	CHECK(poses.targetHash == PoseSet::singleListHash({ "b_00_M_MOD.start" }));
+
+	CHECK(PoseSolverConfig::reconcileIds(poses, {}, { "other_00_M_MOD.start" }, warnings));
+}
+
+CORE_TEST(poseSolverConfigReconcileReadsAFileWithOnlyTheCombinedHash)
+{
+	PoseSet poses;
+	poses.idHash = PoseSet::idListHash({ "a_00_M_MOD.end" }, { "b_00_M_MOD.start" });
+	std::vector<std::string> warnings;
+	CHECK(!PoseSolverConfig::reconcileIds(poses, { "a_00_M_MOD.end" }, { "b_00_M_MOD.start" }, warnings));
+	CHECK(!poses.targetHash.empty());   // restamped with the separate ones
+
+	PoseSet old;
+	old.idHash = PoseSet::idListHash({ "a_00_M_MOD.end" }, { "b_00_M_MOD.start" });
+	CHECK(!PoseSolverConfig::reconcileIds(old, {}, { "anything_00_M_MOD.start" }, warnings));   // nothing to compare for no drivers
+}
+
 CORE_TEST(poseSolverConfigResolvePoseFileReadsFromTheAssetFolder)
 {
 	CHECK(PoseSolverConfig::resolvePoseFile("C:/assets/hero/rigs/body/template.json", "poses/shoulder.rigposes.json")

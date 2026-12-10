@@ -42,10 +42,6 @@ namespace PoseSolverConfig
 	// The ids the pose file keys a solver's drivers and targets by, in the template's order.
 	std::vector<std::string> driverIds(const RigPoseSolverData& solver);
 
-	// Every pose's fixup for every target as a blendable 9-vector, laid out [target * poses.size() + pose]: the layout the pose solver
-	// node and the inverse both blend from.
-	std::vector<FixupBlend::Vector9> fixupVectors(const PoseSet& poses, const std::vector<std::string>& targetIds);
-
 	// The path a template's `poseFile` names. An absolute path is used as it is. A relative one is read from the asset folder, which
 	// is the folder that holds the `rigs` folder the template is in (`<asset>/rigs/<rig>/template.json`), so "poses/shoulder.rigposes.json"
 	// is `<asset>/poses/shoulder.rigposes.json`. A template that is not under a folder named `rigs` has its own folder as the asset folder.

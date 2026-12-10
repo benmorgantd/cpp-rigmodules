@@ -87,9 +87,19 @@ namespace PoseSolverConfig
 			}
 		}
 
-		const std::string current = PoseSet::idListHash(driverIds, targetIds);
-		const bool mismatch = !poses.idHash.empty() && poses.idHash != current;
-		poses.idHash = current;
+		// A file with the two separate hashes is compared by them, and a reader with no drivers by the target hash alone. A file
+		// from before they existed has only the combined one, which is only comparable when the reader has drivers.
+		bool mismatch{ false };
+		if (!poses.targetHash.empty() || !poses.driverHash.empty())
+		{
+			mismatch = (!poses.targetHash.empty() && poses.targetHash != PoseSet::singleListHash(targetIds))
+				|| (!driverIds.empty() && !poses.driverHash.empty() && poses.driverHash != PoseSet::singleListHash(driverIds));
+		}
+		else
+		{
+			mismatch = !driverIds.empty() && !poses.idHash.empty() && poses.idHash != PoseSet::idListHash(driverIds, targetIds);
+		}
+		poses.stampIds(driverIds, targetIds);
 		return mismatch;
 	}
 
@@ -111,7 +121,7 @@ namespace PoseSolverConfig
 		outPoses = PoseSet();
 		if (solver.poseFile.empty())
 		{
-			outPoses.idHash = PoseSet::idListHash(drivers, solver.targets);
+			outPoses.stampIds(drivers, solver.targets);
 			return true;
 		}
 
@@ -194,19 +204,5 @@ namespace PoseSolverConfig
 			}
 		}
 		return (assetFolder / pose).lexically_normal().generic_string();
-	}
-
-	std::vector<FixupBlend::Vector9> fixupVectors(const PoseSet& poses, const std::vector<std::string>& targetIds)
-	{
-		std::vector<FixupBlend::Vector9> vectors;
-		vectors.reserve(targetIds.size() * poses.poses.size());
-		for (const std::string& targetId : targetIds)
-		{
-			for (const Pose& pose : poses.poses)
-			{
-				vectors.push_back(FixupBlend::toVector(pose.fixupFor(targetId)));
-			}
-		}
-		return vectors;
 	}
 }

@@ -2,6 +2,7 @@
 #include "core/Constants.h"
 #include "core/ControlMarkup.h"
 #include "core/JointMarkup.h"
+#include "core/PoseFixups.h"
 #include "core/PoseSolverConfig.h"
 #include "maya/ModuleRegistry.h"
 #include "maya/nodes/Constraints.h"
@@ -743,7 +744,7 @@ namespace
 					if (state.solver.configure(info.poses, info.driverIds, info.driverWeights, info.settings, error))
 					{
 						state.poseCount = info.poses.poses.size();
-						state.fixupVectors = PoseSolverConfig::fixupVectors(info.poses, info.targetIds);
+						state.fixupVectors = PoseFixups::fixupVectors(info.poses, info.targetIds);
 						const MPlug pDrivers(oSolver, RigPoseSolverNode::aDrivers);
 						for (unsigned int d = 0; d < pDrivers.numElements(); ++d)
 						{
