@@ -71,6 +71,7 @@ TIERS = [
         "modules.test_ribbon_anchored",     # the anchored Ribbon on a TwoBoneIk (the arm): contract, pose cases, hosted channels, anchor rotations, the elbow, sockets, the switch
         "modules.test_reverse_foot",        # ReverseFoot: contract, pose cases worked from the core foot, channels, plugs, markers, the loop checks, the inverse, the toes and the toe FK control
         "modules.test_push_out",            # rigPushOut: the collisions list, the push, the mirror, the read-phase checks, the display
+        "modules.test_remap",               # rigRemap: the remaps list, the channels' maths, the ramp against core/CurveEval, getRigRemap
         "concepts.test_sockets",
         "concepts.test_naming",
         "concepts.test_undo_redo",

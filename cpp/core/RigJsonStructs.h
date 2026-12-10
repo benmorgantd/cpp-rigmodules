@@ -68,6 +68,28 @@ struct RigCollisionData
 	}
 };
 
+// One channel of a template's remaps entry: one input remapped through one curve.
+struct RigRemapChannelData
+{
+	std::string name;
+	std::string source;      // "node.attribute" the input is wired from, empty for an input left unconnected
+	std::string connectTo;   // "node.attribute" the output feeds, empty for none
+	double inMin = 0.0;
+	double inMax = 1.0;
+	double outMin = 0.0;
+	double outMax = 1.0;
+	bool clamp = true;
+	std::string interp = "linear";   // step, linear, smooth or spline: every point of the curve gets it
+	std::vector<std::array<double, 2>> curve{ { 0.0, 0.0 }, { 1.0, 1.0 } };   // [position, value]
+};
+
+// One entry of the template's remaps list: a rigRemap node and its channels.
+struct RigRemapData
+{
+	std::string name;
+	std::vector<RigRemapChannelData> channels;
+};
+
 struct RigModuleData
 {
     std::string moduleType;
@@ -110,6 +132,7 @@ struct RigRootData
     std::vector<RigModuleData> rigModules; // 1D Flat List of modules
 	std::vector<RigConstraintData> rigConstraints;
 	std::vector<RigCollisionData> rigCollisions;
+	std::vector<RigRemapData> rigRemaps;
 };
 
 // nlohmann JSON mapping macros
@@ -182,6 +205,32 @@ inline void from_json(const nlohmann::json& jsonData, RigCollisionData& collisio
 		collision.translate = offset.value(TemplateKey::OffsetTranslate, collision.translate);
 		collision.rotate = offset.value(TemplateKey::OffsetRotate, collision.rotate);
 	}
+}
+
+// Remaps =======================================================================
+
+// checkRemapKeys has already checked every key. A wrong type of value throws, and loadRigTemplate reports it.
+inline void from_json(const nlohmann::json& jsonData, RigRemapChannelData& channel)
+{
+	jsonData.at(TemplateKey::Name).get_to(channel.name);
+	channel.source = jsonData.value(TemplateKey::RemapSource, channel.source);
+	channel.connectTo = jsonData.value(TemplateKey::RemapConnectTo, channel.connectTo);
+	channel.inMin = jsonData.value(TemplateKey::RemapInMin, channel.inMin);
+	channel.inMax = jsonData.value(TemplateKey::RemapInMax, channel.inMax);
+	channel.outMin = jsonData.value(TemplateKey::RemapOutMin, channel.outMin);
+	channel.outMax = jsonData.value(TemplateKey::RemapOutMax, channel.outMax);
+	channel.clamp = jsonData.value(TemplateKey::RemapClamp, channel.clamp);
+	channel.interp = jsonData.value(TemplateKey::RemapInterp, channel.interp);
+	if (jsonData.contains(TemplateKey::RemapCurve))
+	{
+		jsonData.at(TemplateKey::RemapCurve).get_to(channel.curve);
+	}
+}
+
+inline void from_json(const nlohmann::json& jsonData, RigRemapData& remap)
+{
+	jsonData.at(TemplateKey::Name).get_to(remap.name);
+	jsonData.at(TemplateKey::RemapChannels).get_to(remap.channels);
 }
 
 inline void to_json(nlohmann::json& jsonData, const RigConstraintData& constraint)

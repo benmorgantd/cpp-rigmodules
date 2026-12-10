@@ -1,0 +1,16 @@
+{
+  "description": "A source is node.attribute",
+  "base": "remap_basic",
+  "skeleton": "fk_pushout",
+  "edits": [
+    {
+      "set": "/remaps/0/channels/0/source",
+      "value": "a_00_M_CTRL"
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "node.attribute"
+    }
+  ]
+}

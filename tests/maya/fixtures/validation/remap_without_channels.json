@@ -1,0 +1,16 @@
+{
+  "description": "A remap has a channel",
+  "base": "remap_basic",
+  "skeleton": "fk_pushout",
+  "edits": [
+    {
+      "set": "/remaps/0/channels",
+      "value": []
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "at least one channel"
+    }
+  ]
+}

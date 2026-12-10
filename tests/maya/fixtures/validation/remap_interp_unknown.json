@@ -1,0 +1,16 @@
+{
+  "description": "interp is step, linear, smooth or spline",
+  "base": "remap_basic",
+  "skeleton": "fk_pushout",
+  "edits": [
+    {
+      "set": "/remaps/0/channels/0/interp",
+      "value": "cubic"
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "not one of"
+    }
+  ]
+}

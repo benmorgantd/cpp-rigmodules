@@ -1,0 +1,16 @@
+{
+  "description": "A channel's name is letters, digits and underscores",
+  "base": "remap_basic",
+  "skeleton": "fk_pushout",
+  "edits": [
+    {
+      "set": "/remaps/0/channels/0/name",
+      "value": "blink one"
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "letters, digits"
+    }
+  ]
+}

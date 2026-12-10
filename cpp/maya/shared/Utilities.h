@@ -222,6 +222,8 @@ public:
 	// The two lookups by name (every other one was folded into these).
 	// Resolves any DG or DAG node. Reports nothing, the caller decides what a miss means.
 	static MStatus getMObjectFromName(const MString& name, MObject& oNode);
+	// A plug from "node.attribute", as given, else with the current namespace in front. Reports nothing, like the lookup above.
+	static MStatus getPlugFromName(const MString& path, MPlug& pOutPlug);
 	// Resolves a DAG node. Reports "No DAG node named <name>" or "<name> is not a joint." / "... mesh.".
 	// kMesh takes a mesh shape or a transform with one, and gives the transform. Modules get joints through
 	// JointMarkupScene::claimJoint instead.

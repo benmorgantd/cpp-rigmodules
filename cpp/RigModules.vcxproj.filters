@@ -45,6 +45,9 @@
     <ClCompile Include="core\PoseBlend.cpp">
       <Filter>core</Filter>
     </ClCompile>
+    <ClCompile Include="core\CurveEval.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
     <ClCompile Include="core\PushOutSolve.cpp">
       <Filter>core</Filter>
     </ClCompile>
@@ -210,6 +213,9 @@
     <ClCompile Include="maya\commands\GuideCmds.cpp">
       <Filter>maya\commands</Filter>
     </ClCompile>
+    <ClCompile Include="maya\commands\RemapCmds.cpp">
+      <Filter>maya\commands</Filter>
+    </ClCompile>
     <ClCompile Include="maya\commands\PushOutCmds.cpp">
       <Filter>maya\commands</Filter>
     </ClCompile>
@@ -244,6 +250,9 @@
       <Filter>maya\modules</Filter>
     </ClCompile>
     <ClCompile Include="maya\nodes\Constraints.cpp">
+      <Filter>maya\nodes</Filter>
+    </ClCompile>
+    <ClCompile Include="maya\nodes\Remap.cpp">
       <Filter>maya\nodes</Filter>
     </ClCompile>
     <ClCompile Include="maya\nodes\PushOut.cpp">
@@ -375,6 +384,9 @@
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="core\PoseBlend.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="core\CurveEval.h">
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="core\PushOutSolve.h">
@@ -548,6 +560,9 @@
     <ClInclude Include="maya\commands\GuideCmds.h">
       <Filter>maya\commands</Filter>
     </ClInclude>
+    <ClInclude Include="maya\commands\RemapCmds.h">
+      <Filter>maya\commands</Filter>
+    </ClInclude>
     <ClInclude Include="maya\commands\PushOutCmds.h">
       <Filter>maya\commands</Filter>
     </ClInclude>
@@ -582,6 +597,9 @@
       <Filter>maya\modules</Filter>
     </ClInclude>
     <ClInclude Include="maya\nodes\Constraints.h">
+      <Filter>maya\nodes</Filter>
+    </ClInclude>
+    <ClInclude Include="maya\nodes\Remap.h">
       <Filter>maya\nodes</Filter>
     </ClInclude>
     <ClInclude Include="maya\nodes\PushOut.h">

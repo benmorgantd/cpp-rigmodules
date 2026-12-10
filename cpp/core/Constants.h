@@ -429,6 +429,7 @@ namespace RigAttr
 	inline constexpr const char* Constraints{ "constraints" };      // RigRoot message array
 	inline constexpr const char* ControlSpace{ "space" };           // dynamic enum on a constrained control
 	inline constexpr const char* Collisions{ "collisions" };        // RigRoot message array, one per rigPushOut node
+	inline constexpr const char* Remaps{ "remaps" };                // RigRoot message array, one per rigRemap node
 	// A temporary capsule display node: a rigControlNode with these attributes. The string holds the JSON of
 	// its PushOut: the collision's name and the joint it follows. The doubles are the capsule's size.
 	inline constexpr const char* PushOutDisplay{ "rigPushOutDisplay" };
@@ -784,6 +785,19 @@ namespace TemplateKey
 	inline constexpr const char* CapsuleOffset{ "offset" };
 	inline constexpr const char* OffsetTranslate{ "translate" };
 	inline constexpr const char* OffsetRotate{ "rotate" };            // degrees, XYZ
+
+	// Remaps: the key of the list, then the keys of one entry and of one channel. The remap's and the channel's name reuse Name.
+	inline constexpr const char* Remaps{ "remaps" };
+	inline constexpr const char* RemapChannels{ "channels" };
+	inline constexpr const char* RemapSource{ "source" };         // "node.attribute" the channel reads
+	inline constexpr const char* RemapConnectTo{ "connectTo" };   // "node.attribute" the channel's output feeds
+	inline constexpr const char* RemapInMin{ "inMin" };
+	inline constexpr const char* RemapInMax{ "inMax" };
+	inline constexpr const char* RemapOutMin{ "outMin" };
+	inline constexpr const char* RemapOutMax{ "outMax" };
+	inline constexpr const char* RemapClamp{ "clamp" };
+	inline constexpr const char* RemapInterp{ "interp" };         // step, linear, smooth or spline
+	inline constexpr const char* RemapCurve{ "curve" };           // [[position, value], ...]
 }
 
 // The types a template's collisions list holds. Strict values, like ConstraintTypes.
@@ -868,6 +882,22 @@ namespace PushOutAttr
 	inline constexpr const char* ParentRest{ "parentRest" };
 	inline constexpr const char* ChildRest{ "childRest" };
 	inline constexpr const char* OutParentMatrix{ "outParentMatrix" };
+	inline constexpr const char* RigRoot{ "rigRoot" };
+}
+
+// The rigRemap node's attributes: N channels, each a remap of one input through a curve ramp.
+namespace RemapAttr
+{
+	inline constexpr const char* Channels{ "channels" };       // compound array, one per channel
+	inline constexpr const char* ChannelName{ "channelName" }; // child: the name the template gave the channel
+	inline constexpr const char* Input{ "input" };
+	inline constexpr const char* InMin{ "inMin" };
+	inline constexpr const char* InMax{ "inMax" };
+	inline constexpr const char* OutMin{ "outMin" };
+	inline constexpr const char* OutMax{ "outMax" };
+	inline constexpr const char* Clamp{ "clamp" };
+	inline constexpr const char* Curve{ "curve" };             // child: a curve ramp
+	inline constexpr const char* Outputs{ "outputs" };         // double array, in channel order
 	inline constexpr const char* RigRoot{ "rigRoot" };
 }
 

@@ -526,6 +526,24 @@ MStatus DagUtils::getMObjectFromName(const MString& name, MObject& oNode)
 	return sel.getDependNode(0, oNode);
 }
 
+MStatus DagUtils::getPlugFromName(const MString& path, MPlug& pOutPlug)
+{
+	// MSelectionList reads a bare name from the root namespace, so the current one is put in front as a second try.
+	MSelectionList sel;
+	MStatus status = sel.add(path);
+	const MString currentNamespace = MNamespace::currentNamespace();
+	if (!status && currentNamespace != ":")
+	{
+		sel.clear();
+		status = sel.add(currentNamespace + ":" + path);
+	}
+	if (!status)
+	{
+		return status;
+	}
+	return sel.getPlug(0, pOutPlug);
+}
+
 MString DagUtils::getAbsoluteNamespace(const MObject& oNode)
 {
 	const MString nodeNamespace = MNamespace::getNamespaceFromName(MFnDependencyNode(oNode).absoluteName());

@@ -2,6 +2,7 @@
 #include "core/Constants.h"
 #include "maya/nodes/Constraints.h"
 #include "maya/nodes/PushOut.h"
+#include "maya/nodes/Remap.h"
 #include "maya/nodes/RigControlNode.h"
 #include "maya/shared/RigModule.h"
 
@@ -41,7 +42,7 @@ bool NamingScene::getKind(const MObject& oNode, NamingConvention::Kind& outKind)
 		outKind = NamingConvention::Kind::Control;
 		return true;
 	}
-	if (fnNode.typeId() == RigConstraintNode::id || fnNode.typeId() == RigPushOutNode::id)
+	if (fnNode.typeId() == RigConstraintNode::id || fnNode.typeId() == RigPushOutNode::id || fnNode.typeId() == RigRemapNode::id)
 	{
 		outKind = NamingConvention::Kind::Constraint;
 		return true;

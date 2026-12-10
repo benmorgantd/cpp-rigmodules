@@ -1,0 +1,16 @@
+{
+  "description": "A channel's name is unique in its remap",
+  "base": "remap_basic",
+  "skeleton": "fk_pushout",
+  "edits": [
+    {
+      "set": "/remaps/0/channels/1/name",
+      "value": "blink"
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "already used"
+    }
+  ]
+}

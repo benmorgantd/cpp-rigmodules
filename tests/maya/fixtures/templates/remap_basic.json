@@ -1,0 +1,85 @@
+{
+  "rigVersion": 1,
+  "rigAuthor": "tests",
+  "rigTemplateName": "RemapBasic",
+  "rigModules": [
+    {
+      "moduleType": "FkChain",
+      "name": "fkchain_01_M_MOD",
+      "shapeType": "Box",
+      "side": "Center",
+      "moduleArgs": {
+        "joints": [
+          [
+            "Center",
+            "a"
+          ],
+          [
+            "Center",
+            "b"
+          ]
+        ]
+      }
+    },
+    {
+      "moduleType": "FkChain",
+      "name": "fkchain_02_L_MOD",
+      "shapeType": "Box",
+      "side": "Left",
+      "moduleArgs": {
+        "joints": [
+          [
+            "Left",
+            "c"
+          ]
+        ]
+      }
+    }
+  ],
+  "remaps": [
+    {
+      "name": "lidRemap_00_M_CON",
+      "channels": [
+        {
+          "name": "blink",
+          "source": "a_00_M_CTRL.translateY",
+          "inMin": 0.0,
+          "inMax": 2.0,
+          "outMin": 0.0,
+          "outMax": 10.0,
+          "interp": "linear",
+          "curve": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              1.0
+            ]
+          ]
+        },
+        {
+          "name": "drive",
+          "source": "a_00_M_CTRL.translateX",
+          "connectTo": "b_00_M_CTRL.translateY",
+          "interp": "smooth",
+          "curve": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.5,
+              0.2
+            ],
+            [
+              1.0,
+              1.0
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

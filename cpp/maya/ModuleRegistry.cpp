@@ -11,6 +11,7 @@
 #include "maya/nodes/Constraints.h"
 #include "maya/nodes/LookRoot.h"
 #include "maya/nodes/PushOut.h"
+#include "maya/nodes/Remap.h"
 #include "maya/nodes/RigRoot.h"
 #include "maya/shared/RigModule.h"
 
@@ -79,6 +80,11 @@ const std::vector<ModuleDescriptor>& ModuleRegistry::all()
             "rigPushOut", "RigPushOut", RigPushOutNode::id,
             RigPushOutNode::creator, RigPushOutNode::initialize,
             {}, nullptr, nullptr, false   // built by RigPushOutNode::createPushOut, not as a module
+        },
+        {
+            "rigRemap", "RigRemap", RigRemapNode::id,
+            RigRemapNode::creator, RigRemapNode::initialize,
+            {}, nullptr, nullptr, false   // built by RigRemapNode::createRemap, not as a module
         },
         {
             "lookRoot", "LookRoot", LookRootNode::id,

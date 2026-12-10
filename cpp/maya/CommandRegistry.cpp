@@ -6,6 +6,7 @@
 #include "maya/commands/JointMarkupCmd.h"
 #include "maya/commands/MarkerCmds.h"
 #include "maya/commands/PushOutCmds.h"
+#include "maya/commands/RemapCmds.h"
 #include "maya/commands/RenameRigNodesCmd.h"
 #include "maya/commands/RigControlCmds.h"
 #include "maya/commands/RigDataFileCmds.h"
@@ -74,6 +75,7 @@ const std::vector<CommandDescriptor>& CommandRegistry::all()
 		{ ShowRigPushOutsCmd::aCommandString, ShowRigPushOutsCmd::creator, ShowRigPushOutsCmd::newSyntax },
 		{ HideRigPushOutsCmd::aCommandString, HideRigPushOutsCmd::creator, HideRigPushOutsCmd::newSyntax },
 		{ GetRigPushOutCapsuleCmd::aCommandString, GetRigPushOutCapsuleCmd::creator, GetRigPushOutCapsuleCmd::newSyntax },
+		{ GetRigRemapCmd::aCommandString, GetRigRemapCmd::creator, GetRigRemapCmd::newSyntax },
 		{ CreateRigGuideCmd::aCommandString, CreateRigGuideCmd::creator, CreateRigGuideCmd::newSyntax },
 		{ SetRigGuideJointCountCmd::aCommandString, SetRigGuideJointCountCmd::creator, SetRigGuideJointCountCmd::newSyntax },
 		{ InsertRigGuidePinCmd::aCommandString, InsertRigGuidePinCmd::creator, InsertRigGuidePinCmd::newSyntax },

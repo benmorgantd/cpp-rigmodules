@@ -1,0 +1,21 @@
+{
+  "description": "A curve has at least two points",
+  "base": "remap_basic",
+  "skeleton": "fk_pushout",
+  "edits": [
+    {
+      "set": "/remaps/0/channels/0/curve",
+      "value": [
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "2 to 32 points"
+    }
+  ]
+}

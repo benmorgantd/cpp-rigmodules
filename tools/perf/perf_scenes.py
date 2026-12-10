@@ -244,6 +244,25 @@ def collision_specs():
     return specs
 
 
+REMAP_INTERPS = ["linear", "smooth", "spline", "step"]
+REMAP_CURVE = [[0.0, 0.0], [0.25, 0.4], [0.6, 0.5], [1.0, 1.0]]
+
+
+def remap_specs():
+    """rigRemap nodes: one per spine and neck control, each with a channel for its rotateX, rotateY and rotateZ (the channels key_rom
+    keys), 2 x 6 x 3 = 36 channels in the rig. Every channel reads the ROM's rotation over -ROM_DEGREES..ROM_DEGREES, runs it through a
+    four-point curve of one of the four interpolations and feeds a scale channel of the control it reads, so the bench pulls it with the
+    rest of the rig. Returns a list of (remap name, control, channels), a channel being (name, read channel, written channel, interp)."""
+    specs = []
+    for base, count in (("spine", 3), ("neck", 3)):
+        for index in range(count):
+            control = "%s_%02d_M_CTRL" % (base, index)
+            channels = [("c%s" % axis, "rotate%s" % axis, "scale%s" % axis, REMAP_INTERPS[(index + k) % len(REMAP_INTERPS)])
+                        for k, axis in enumerate("XYZ")]
+            specs.append((constraint_name("%sRemap%d" % (base, index), "Center"), control, channels))
+    return specs
+
+
 def side_suffix(side):
     return {"Center": "M", "Left": "L", "Right": "R"}[side]
 
@@ -677,6 +696,12 @@ def build_template(fk_style=False):
         if side == "Left":
             entry["mirror"] = True
         collisions.append(entry)
+    remaps = []
+    for remap_name, control, channels in remap_specs():
+        remaps.append({"name": remap_name, "channels": [
+            {"name": name, "source": "%s.%s" % (control, read), "connectTo": "%s.%s" % (control, written),
+             "inMin": -ROM_DEGREES, "inMax": ROM_DEGREES, "outMin": 1.0, "outMax": 1.02, "interp": interp, "curve": REMAP_CURVE}
+            for name, read, written, interp in channels]})
     return {
         "formatVersion": 1,
         "rigName": "complex272",
@@ -686,6 +711,7 @@ def build_template(fk_style=False):
         "rigModules": modules,
         "constraints": constraints,
         "collisions": collisions,
+        "remaps": remaps,
     }
 
 
@@ -1002,6 +1028,7 @@ def make_complex(args):
     assert len(joints) == 420, len(joints)
     assert constraints == 103, constraints
     assert built_collision_count(template) == 16, built_collision_count(template)
+    assert sum(len(remap["channels"]) for remap in template["remaps"]) == 18, "remap channels"
     template_file = os.path.join(out, "complex_template.json").replace("\\", "/")
     with open(template_file, "w", encoding="utf-8") as handle:
         json.dump(template, handle, indent=2)

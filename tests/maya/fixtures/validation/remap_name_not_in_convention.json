@@ -1,0 +1,16 @@
+{
+  "description": "The remap's name follows the naming convention and ends in _CON",
+  "base": "remap_basic",
+  "skeleton": "fk_pushout",
+  "edits": [
+    {
+      "set": "/remaps/0/name",
+      "value": "blink"
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "name must be"
+    }
+  ]
+}

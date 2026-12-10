@@ -2,6 +2,7 @@
 #include "maya/shared/RigBuild.h"
 #include "core/AssetId.h"
 #include "core/Constants.h"
+#include "core/CurveEval.h"
 #include "core/Hash64.h"
 #include "core/MarkerFile.h"
 #include "core/NamingConvention.h"
@@ -16,6 +17,7 @@
 #include "maya/modules/LayoutModule.h"
 #include "maya/nodes/Constraints.h"
 #include "maya/nodes/PushOut.h"
+#include "maya/nodes/Remap.h"
 #include "maya/nodes/RigRoot.h"
 #include "maya/shared/DisplayLayerScene.h"
 #include "maya/shared/JointMarkupScene.h"
@@ -905,6 +907,34 @@ namespace
 		return MStatus::kSuccess;
 	}
 
+	// Write phase, after the controls exist, because a channel reads a control's attribute. The template was validated, so the
+	// interpolation and the curve are known good. The names a channel reads and feeds are relative to the rig's namespace, which the
+	// build has made current.
+	MStatus buildRemaps(const std::vector<RigRemapData>& remaps, const MObject& oRigRoot, MDagModifier& dagMod)
+	{
+		for (const RigRemapData& remap : remaps)
+		{
+			RemapBuildArgs args;
+			args.name = remap.name;
+			args.oRigRoot = oRigRoot;
+			for (const RigRemapChannelData& channel : remap.channels)
+			{
+				RemapChannelBuildArgs channelArgs;
+				channelArgs.name = channel.name;
+				channelArgs.source = channel.source;
+				channelArgs.connectTo = channel.connectTo;
+				channelArgs.range = { channel.inMin, channel.inMax, channel.outMin, channel.outMax, channel.clamp };
+				CurveEval::parseInterp(channel.interp, channelArgs.interp);
+				channelArgs.curve = channel.curve;
+				args.channels.push_back(std::move(channelArgs));
+			}
+			MObject oRemap;
+			const MStatus status = RigRemapNode::createRemap(args, dagMod, oRemap);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+		}
+		return MStatus::kSuccess;
+	}
+
 	// Write phase. Runs only on a clean report. Constraints come after the first doIt because they add an enum
 	// attribute to controls that must exist by then.
 	MStatus buildRig(
@@ -1023,6 +1053,14 @@ namespace
 		if (!status)
 		{
 			MGlobal::displayError("Failed building rig collisions.");
+			dagMod.undoIt();
+			return status;
+		}
+
+		status = buildRemaps(rigData.rigRemaps, oRigRoot, dagMod);
+		if (!status)
+		{
+			MGlobal::displayError("Failed building rig remaps.");
 			dagMod.undoIt();
 			return status;
 		}

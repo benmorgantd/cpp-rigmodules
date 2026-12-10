@@ -1,0 +1,16 @@
+{
+  "description": "A source names a control from the naming convention",
+  "base": "remap_basic",
+  "skeleton": "fk_pushout",
+  "edits": [
+    {
+      "set": "/remaps/0/channels/0/source",
+      "value": "foo.translateY"
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "not a control name"
+    }
+  ]
+}
