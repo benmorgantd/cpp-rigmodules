@@ -27,7 +27,7 @@ namespace FixupBlend
 		// axis is read from the diagonal instead.
 		Vec3 rotationVector(const Mat4& r)
 		{
-			const double(&m)[4][4] = r.m;
+			const auto& m = r.m;
 			const Vec3 sineAxis{ (m[1][2] - m[2][1]) * 0.5, (m[2][0] - m[0][2]) * 0.5, (m[0][1] - m[1][0]) * 0.5 };
 			const double cosine = (m[0][0] + m[1][1] + m[2][2] - 1.0) * 0.5;
 			const double sine = VectorMath::length(sineAxis);

@@ -52,6 +52,9 @@ namespace RbfSolve
 	// Poses closer than this are one pose twice, and the kernel matrix would be singular.
 	inline constexpr double kCoincidentDistance{ 1.0e-4 };
 
+	// A pose is captured only where its live weight is at least this, because its fixup is divided by that weight.
+	inline constexpr double kMinCaptureWeight{ 1.0e-3 };
+
 	// The geodesic angle in radians between the rotation parts of two matrices. Scale and shear are ignored.
 	double rotationAngle(const VectorMath::Mat4& a, const VectorMath::Mat4& b);
 
@@ -106,7 +109,6 @@ namespace RbfSolve
 	// pose's term, divided by this pose's own weight, which is how a combo's residual comes out so A, B and A + B land on the
 	// posed value rather than on A + B + (A + B). False when the pose's weight is under kMinCaptureWeight and the live drivers
 	// are too far from it to say what its fixup should be.
-	inline constexpr double kMinCaptureWeight{ 1.0e-3 };
 	bool captureResidual(const FixupBlend::Vector9& posed, const double* weights, const std::vector<FixupBlend::Vector9>& fixups,
 		std::size_t poseIndex, FixupBlend::Vector9& outResidual);
 }

@@ -86,8 +86,9 @@ namespace RbfSolve
 		double rb[3][3];
 		for (int r = 0; r < 3; ++r)
 		{
-			const VectorMath::Vec3 axisA = VectorMath::normalized(VectorMath::row(a, r), { r == 0 ? 1.0 : 0.0, r == 1 ? 1.0 : 0.0, r == 2 ? 1.0 : 0.0 });
-			const VectorMath::Vec3 axisB = VectorMath::normalized(VectorMath::row(b, r), { r == 0 ? 1.0 : 0.0, r == 1 ? 1.0 : 0.0, r == 2 ? 1.0 : 0.0 });
+			const VectorMath::Vec3 identityAxis{ r == 0 ? 1.0 : 0.0, r == 1 ? 1.0 : 0.0, r == 2 ? 1.0 : 0.0 };
+			const VectorMath::Vec3 axisA = VectorMath::normalized(VectorMath::row(a, r), identityAxis);
+			const VectorMath::Vec3 axisB = VectorMath::normalized(VectorMath::row(b, r), identityAxis);
 			ra[r][0] = axisA.x;
 			ra[r][1] = axisA.y;
 			ra[r][2] = axisA.z;
