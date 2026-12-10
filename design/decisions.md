@@ -49,7 +49,7 @@ One line per decision, in number order. Read the entry itself before changing an
 | D33 | The release version and format versions are separate, and updates never need a bake | Decided | [data](decisions/data.md) |
 | D34 | The animation interface is the keyable channels, with rests set by the build | Decided | [controls](decisions/controls.md) |
 | D35 | Weight files are keyed by joint markup, mesh id and topology hash | Decided | [data](decisions/data.md) |
-| D36 | Rigs are optimized for parallel evaluation, and the goal is set against Maya's native floor | Decided | [foundations](decisions/foundations.md) |
+| D36 | Rigs are optimized for parallel evaluation, and the goal is set against Maya's native floor (amended 2026-12-10: no bench run for new modules, only on request) | Decided | [foundations](decisions/foundations.md) |
 | D37 | Control drawing stays an MPxDrawOverride, with cached bounds and a callback-kept selection set | Decided | [controls](decisions/controls.md) |
 | D38 | The build makes three display layers, found by message attributes on the rig root | Decided | [assets](decisions/assets.md) |
 | D39 | The build makes selection set hierarchies for controls and skin joints, found by markup | Decided | [assets](decisions/assets.md) |

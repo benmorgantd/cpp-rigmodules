@@ -28,7 +28,7 @@ Do not add a new module casually. Before proposing one:
 2. Check whether an existing module, or a small extension of one, already covers it.
 3. Write the design (inputs, outputs, child plugs, sockets, attributes, JSON schema impact, export impact, pose/animation library impact, tests) and get sign-off before implementing. The tests are a `ModuleContract` subclass, pose cases and a golden snapshot (see `tests/README.md`).
 4. Name what it adds to the long-term maintenance surface.
-5. Add many instances of it to the complex performance rig (`tools/perf/perf_scenes.py`, `chain_specs`, `aim_specs` and `limb_specs`) in the same change, and run `bench` on it once, as part of creating the module (a manual run, never part of the suite: D36). The targets are in `tests/README.md`, "Performance scenes" (D36, amended 2026-11-11: 30 fps for 20 of the complex rig, and within 1.5 times the native floor on the 50-rig scene). Report the fps, and say so when it is below the target. The same goes for a new constraint type.
+5. Add many instances of it to the complex performance rig (`tools/perf/perf_scenes.py`, `chain_specs`, `aim_specs` and `limb_specs`) in the same change. Do not run `bench` as part of creating the module: it runs only when the author asks (author, 2026-12-10, D36 amended; never part of the suite). The targets are in `tests/README.md`, "Performance scenes" (D36, amended 2026-11-11: 30 fps for 20 of the complex rig, and within 1.5 times the native floor on the 50-rig scene). Report the fps, and say so when it is below the target. The same goes for a new constraint type.
 
 `module-scaffolder` does the mechanical files once the design is signed off.
 
