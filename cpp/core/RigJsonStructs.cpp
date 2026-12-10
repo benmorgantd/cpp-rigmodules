@@ -97,6 +97,10 @@ bool loadRigTemplate(const std::string& filePath, RigRootData& rigData, Validati
         {
             rigData.rigPoseSolvers = jsonData.at(TemplateKey::PoseSolvers).get<std::vector<RigPoseSolverData>>();
         }
+        if (jsonData.contains(TemplateKey::Remaps))
+        {
+            rigData.rigRemaps = jsonData.at(TemplateKey::Remaps).get<std::vector<RigRemapData>>();
+        }
     }
     catch (const std::exception& e)
     {

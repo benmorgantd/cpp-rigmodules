@@ -148,6 +148,7 @@
   <ItemGroup>
     <ClCompile Include="core\AssetId.cpp" />
     <ClCompile Include="core\CorePch.cpp" />
+    <ClCompile Include="core\CurveEval.cpp" />
     <ClCompile Include="core\ControlChannels.cpp" />
     <ClCompile Include="core\ControlMarkup.cpp" />
     <ClCompile Include="core\LibraryFile.cpp" />
@@ -203,6 +204,7 @@
     <ClCompile Include="maya\commands\ConstraintCmds.cpp" />
     <ClCompile Include="maya\commands\CreateRigCmd.cpp" />
     <ClCompile Include="maya\commands\JointMarkupCmd.cpp" />
+    <ClCompile Include="maya\commands\RemapCmds.cpp" />
     <ClCompile Include="maya\commands\RenameRigNodesCmd.cpp" />
     <ClCompile Include="maya\shared\NamingScene.cpp" />
     <ClCompile Include="maya\commands\RigControlCmds.cpp" />
@@ -230,6 +232,7 @@
     <ClCompile Include="maya\nodes\Constraints.cpp" />
     <ClCompile Include="maya\nodes\Fixup.cpp" />
     <ClCompile Include="maya\nodes\PoseSolver.cpp" />
+    <ClCompile Include="maya\nodes\Remap.cpp" />
     <ClCompile Include="maya\nodes\PushOut.cpp" />
     <ClCompile Include="maya\nodes\RigControlNode.cpp" />
     <ClCompile Include="maya\nodes\RigDrawNode.cpp" />
@@ -292,6 +295,7 @@
     <ClInclude Include="core\AssetId.h" />
     <ClInclude Include="core\CorePch.h" />
     <ClInclude Include="core\Constants.h" />
+    <ClInclude Include="core\CurveEval.h" />
     <ClInclude Include="core\ControlChannels.h" />
     <ClInclude Include="core\ControlMarkup.h" />
     <ClInclude Include="core\LibraryFile.h" />
@@ -350,6 +354,7 @@
     <ClInclude Include="maya\commands\ConstraintCmds.h" />
     <ClInclude Include="maya\commands\CreateRigCmd.h" />
     <ClInclude Include="maya\commands\JointMarkupCmd.h" />
+    <ClInclude Include="maya\commands\RemapCmds.h" />
     <ClInclude Include="maya\commands\RenameRigNodesCmd.h" />
     <ClInclude Include="maya\shared\NamingScene.h" />
     <ClInclude Include="maya\commands\RigControlCmds.h" />
@@ -380,6 +385,7 @@
     <ClInclude Include="maya\nodes\Constraints.h" />
     <ClInclude Include="maya\nodes\Fixup.h" />
     <ClInclude Include="maya\nodes\PoseSolver.h" />
+    <ClInclude Include="maya\nodes\Remap.h" />
     <ClInclude Include="maya\nodes\PushOut.h" />
     <ClInclude Include="maya\nodes\RigControlNode.h" />
     <ClInclude Include="maya\nodes\RigDrawNode.h" />

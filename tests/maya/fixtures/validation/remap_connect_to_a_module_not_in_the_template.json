@@ -1,0 +1,16 @@
+{
+  "description": "A target that names a module names one the template declares",
+  "base": "remap_basic",
+  "skeleton": "fk_pushout",
+  "edits": [
+    {
+      "set": "/remaps/0/channels/1/connectTo",
+      "value": "nowhere_00_M_MOD.something"
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "no module"
+    }
+  ]
+}

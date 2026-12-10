@@ -41,6 +41,7 @@ public:
 	static MObject aCollisions;
 	static MObject aPoseSolvers;
 	static MObject aFixups;
+	static MObject aRemaps;
 	static MObject aJointDisplayLayer;
 	static MObject aMeshDisplayLayer;
 	static MObject aControlDisplayLayer;

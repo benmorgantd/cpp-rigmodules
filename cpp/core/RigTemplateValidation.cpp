@@ -2,6 +2,7 @@
 #include "AssetId.h"
 #include "Constants.h"
 #include "ControlChannels.h"
+#include "CurveEval.h"
 #include "JointMarkup.h"
 #include "NamingConvention.h"
 #include "PoseSolverConfig.h"
@@ -948,8 +949,138 @@ namespace
 	}
 }
 
+namespace
+{
+	bool isChannelName(const std::string& name)
+	{
+		return !name.empty() && std::isalpha(static_cast<unsigned char>(name[0])) && std::all_of(name.begin(), name.end(), [](char c)
+			{
+				return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+			});
+	}
+
+	// The scene is not there yet, so a path can only be checked for its form: "node.attribute", with a control's name from the
+	// naming convention for a source (a control is the only thing a channel reads) and, for a target that names a module, a
+	// module that the template declares. Whether the attribute exists is the build's to find.
+	void validateRemapPath(const std::string& path, bool isSource, const std::string& where, const std::set<std::string>& declaredModules, ValidationReport& report)
+	{
+		std::string node;
+		std::string attribute;
+		if (!StringUtils::splitIdentifier(path, node, attribute))
+		{
+			report.addError(where, "'" + path + "' must be \"node.attribute\"");
+			return;
+		}
+		if (isSource)
+		{
+			if (!isConventionName(node, NamingConvention::Kind::Control))
+			{
+				report.addError(where, "'" + node + "' is not a control name from the naming convention (" + NamingConvention::Form + " ending in " + NamingConvention::kindToken(NamingConvention::Kind::Control) + ")");
+			}
+		}
+		else if (isConventionName(node, NamingConvention::Kind::Module) && declaredModules.find(node) == declaredModules.end())
+		{
+			report.addError(where, "no module '" + node + "' in the template");
+		}
+	}
+
+	// A remap node is named like a constraint (_CON) and shares their namespace. Everything about its channels that needs no scene.
+	void validateRemaps(
+		const std::vector<RigRemapData>& remaps,
+		const std::vector<RigConstraintData>& constraints,
+		const std::vector<RigCollisionData>& collisions,
+		const std::set<std::string>& declaredModules,
+		ValidationReport& report)
+	{
+		std::map<std::string, std::size_t> names;
+		for (std::size_t r = 0; r < remaps.size(); ++r)
+		{
+			const RigRemapData& remap = remaps[r];
+			const std::string where = RigTemplateValidation::remapPath(r, remap.name);
+
+			if (!isConventionName(remap.name, NamingConvention::Kind::Constraint))
+			{
+				report.addError(where, "name must be " + std::string(NamingConvention::Form) + " ending in " + NamingConvention::kindToken(NamingConvention::Kind::Constraint));
+			}
+			else if (!names.emplace(remap.name, r).second)
+			{
+				report.addError(where, "name is already used by remap " + RigTemplateValidation::remapPath(names[remap.name], remap.name));
+			}
+			else if (std::any_of(constraints.begin(), constraints.end(), [&remap](const RigConstraintData& constraint)
+				{
+					return constraint.name == remap.name;
+				})
+				|| std::any_of(collisions.begin(), collisions.end(), [&remap](const RigCollisionData& collision)
+				{
+					return collision.name == remap.name;
+				}))
+			{
+				report.addError(where, "name is already used by a constraint or a collision");
+			}
+
+			if (remap.channels.empty())
+			{
+				report.addError(where + "." + TemplateKey::RemapChannels, "needs at least one channel");
+			}
+
+			std::set<std::string> channelNames;
+			for (std::size_t c = 0; c < remap.channels.size(); ++c)
+			{
+				const RigRemapChannelData& channel = remap.channels[c];
+				const std::string channelWhere = where + "." + TemplateKey::RemapChannels + "[" + std::to_string(c) + "] '" + channel.name + "'";
+
+				if (!isChannelName(channel.name))
+				{
+					report.addError(channelWhere, "name must be letters, digits and '_', starting with a letter");
+				}
+				else if (!channelNames.insert(channel.name).second)
+				{
+					report.addError(channelWhere, "name is already used by another channel of this remap");
+				}
+
+				const auto isFinite = [](double value)
+				{
+					return std::isfinite(value);
+				};
+				if (!isFinite(channel.inMin) || !isFinite(channel.inMax) || !isFinite(channel.outMin) || !isFinite(channel.outMax))
+				{
+					report.addError(channelWhere, "inMin, inMax, outMin and outMax must be finite numbers");
+				}
+				else if (channel.inMin == channel.inMax)
+				{
+					report.addError(channelWhere + "." + TemplateKey::RemapInMax, "must differ from inMin, or the input range is empty");
+				}
+
+				CurveEval::Interp interp;
+				if (!CurveEval::parseInterp(channel.interp, interp))
+				{
+					report.addError(channelWhere + "." + TemplateKey::RemapInterp, "'" + channel.interp + "' is not one of " + CurveEval::interpNames());
+				}
+				std::string curveError;
+				if (!CurveEval::validate(channel.curve, curveError))
+				{
+					report.addError(channelWhere + "." + TemplateKey::RemapCurve, curveError);
+				}
+				if (!channel.source.empty())
+				{
+					validateRemapPath(channel.source, true, channelWhere + "." + TemplateKey::RemapSource, declaredModules, report);
+				}
+				if (!channel.connectTo.empty())
+				{
+					validateRemapPath(channel.connectTo, false, channelWhere + "." + TemplateKey::RemapConnectTo, declaredModules, report);
+				}
+			}
+		}
+	}
+}
+
 namespace RigTemplateValidation
 {
+	std::string remapPath(std::size_t index, const std::string& name)
+	{
+		return std::string(TemplateKey::Remaps) + "[" + std::to_string(index) + "] '" + name + "'";
+	}
+
 	std::string modulePath(std::size_t index, const std::string& name)
 	{
 		return std::string(TemplateKey::RigModules) + "[" + std::to_string(index) + "] '" + name + "'";
@@ -1240,13 +1371,90 @@ namespace RigTemplateValidation
 		}
 	}
 
+	// The remaps list's keys, entry and channel. Numbers, booleans and the curve's shape are checked here with their path, so
+	// the struct conversion that follows cannot throw on them.
+	void checkRemapKeys(const nlohmann::json& templateJson, ValidationReport& report)
+	{
+		using namespace TemplateKey;
+		if (!templateJson.is_object() || !templateJson.contains(Remaps))
+		{
+			return;
+		}
+		const nlohmann::json& remaps = templateJson.at(Remaps);
+		if (!remaps.is_array())
+		{
+			report.addError(Remaps, "must be a JSON array");
+			return;
+		}
+
+		for (std::size_t r = 0; r < remaps.size(); ++r)
+		{
+			const nlohmann::json& remap = remaps[r];
+			const std::string name = remap.is_object() && remap.contains(Name) && remap.at(Name).is_string() ? remap.at(Name).get<std::string>() : std::string();
+			const std::string where = remapPath(r, name);
+			checkKeys(remap, { Name, RemapChannels }, {}, where, report);
+			if (!remap.is_object() || !remap.contains(RemapChannels))
+			{
+				continue;
+			}
+			const nlohmann::json& channels = remap.at(RemapChannels);
+			if (!channels.is_array())
+			{
+				report.addError(where + "." + RemapChannels, "must be a JSON array");
+				continue;
+			}
+
+			for (std::size_t c = 0; c < channels.size(); ++c)
+			{
+				const nlohmann::json& channel = channels[c];
+				const std::string channelName = channel.is_object() && channel.contains(Name) && channel.at(Name).is_string() ? channel.at(Name).get<std::string>() : std::string();
+				const std::string channelWhere = where + "." + RemapChannels + "[" + std::to_string(c) + "] '" + channelName + "'";
+				checkKeys(channel, { Name }, { RemapSource, RemapConnectTo, RemapInMin, RemapInMax, RemapOutMin, RemapOutMax, RemapClamp, RemapInterp, RemapCurve }, channelWhere, report);
+				if (!channel.is_object())
+				{
+					continue;
+				}
+				for (const char* key : { RemapInMin, RemapInMax, RemapOutMin, RemapOutMax })
+				{
+					if (channel.contains(key) && !channel.at(key).is_number())
+					{
+						report.addError(channelWhere + "." + key, "must be a number, got " + channel.at(key).dump());
+					}
+				}
+				for (const char* key : { Name, RemapSource, RemapConnectTo, RemapInterp })
+				{
+					if (channel.contains(key) && !channel.at(key).is_string())
+					{
+						report.addError(channelWhere + "." + key, "must be a string, got " + channel.at(key).dump());
+					}
+				}
+				if (channel.contains(RemapClamp) && !channel.at(RemapClamp).is_boolean())
+				{
+					report.addError(channelWhere + "." + RemapClamp, "must be true or false, got " + channel.at(RemapClamp).dump());
+				}
+				if (channel.contains(RemapCurve))
+				{
+					const nlohmann::json& curve = channel.at(RemapCurve);
+					const bool isShapeOk = curve.is_array() && std::all_of(curve.begin(), curve.end(), [](const nlohmann::json& point)
+						{
+							return point.is_array() && point.size() == 2 && point[0].is_number() && point[1].is_number();
+						});
+					if (!isShapeOk)
+					{
+						report.addError(channelWhere + "." + RemapCurve, "must be a list of [position, value] pairs, got " + curve.dump());
+					}
+				}
+			}
+		}
+	}
+
 	void checkTemplateKeys(const nlohmann::json& templateJson, ValidationReport& report)
 	{
 		using namespace TemplateKey;
 
 		checkKeys(templateJson,
 			{ RigVersion, RigTemplateName, RigAuthor, RigModules },
-			{ FormatVersion, RigName, Constraints, Collisions, PoseSolvers },
+			{ FormatVersion, RigName, Constraints, Collisions, PoseSolvers, Remaps },
 			"template", report);
 		if (!templateJson.is_object())
 		{
@@ -1258,6 +1466,7 @@ namespace RigTemplateValidation
 		{
 			checkPoseSolverList(templateJson.at(PoseSolvers), report);
 		}
+		checkRemapKeys(templateJson, report);
 
 		if (templateJson.contains(RigModules))
 		{
@@ -1420,6 +1629,7 @@ namespace RigTemplateValidation
 		validateConstraints(rigData.rigConstraints, declaredModules, interfaces, graph, report);
 		validateCollisions(rigData.rigCollisions, rigData.rigConstraints, declaredModules, interfaces, report);
 		validatePoseSolvers(rigData, declaredModules, interfaces, graph, report);
+		validateRemaps(rigData.rigRemaps, rigData.rigConstraints, rigData.rigCollisions, declaredModules, report);
 
 		// The module that drives the capsule's joint is upstream of the collided module. The edge leaves by no socket
 		// in particular, so no plug is blind to it.

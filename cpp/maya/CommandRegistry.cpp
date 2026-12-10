@@ -7,6 +7,7 @@
 #include "maya/commands/MarkerCmds.h"
 #include "maya/commands/PoseSolverCmds.h"
 #include "maya/commands/PushOutCmds.h"
+#include "maya/commands/RemapCmds.h"
 #include "maya/commands/RenameRigNodesCmd.h"
 #include "maya/commands/RigControlCmds.h"
 #include "maya/commands/RigDataFileCmds.h"
@@ -83,6 +84,7 @@ const std::vector<CommandDescriptor>& CommandRegistry::all()
 		{ LoadRigSolverPosesCmd::aCommandString, LoadRigSolverPosesCmd::creator, LoadRigSolverPosesCmd::newSyntax },
 		{ GetRigPoseSolverCmd::aCommandString, GetRigPoseSolverCmd::creator, GetRigPoseSolverCmd::newSyntax },
 		{ CreateRigPoseSolversCmd::aCommandString, CreateRigPoseSolversCmd::creator, CreateRigPoseSolversCmd::newSyntax },
+		{ GetRigRemapCmd::aCommandString, GetRigRemapCmd::creator, GetRigRemapCmd::newSyntax },
 		{ CreateRigGuideCmd::aCommandString, CreateRigGuideCmd::creator, CreateRigGuideCmd::newSyntax },
 		{ SetRigGuideJointCountCmd::aCommandString, SetRigGuideJointCountCmd::creator, SetRigGuideJointCountCmd::newSyntax },
 		{ InsertRigGuidePinCmd::aCommandString, InsertRigGuidePinCmd::creator, InsertRigGuidePinCmd::newSyntax },

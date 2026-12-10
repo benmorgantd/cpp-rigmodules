@@ -121,6 +121,9 @@ namespace RigTemplateValidation
 	std::string poseSolverPath(std::size_t index, const std::string& name);
 	std::string poseSolverPath(std::size_t index, const RigPoseSolverData& solver);
 
+	// "remaps[0] 'lidRemap_00_M_CON'".
+	std::string remapPath(std::size_t index, const std::string& name);
+
 	// Reports a non-object, a missing required key, or any key in neither list.
 	// Unknown keys are errors: a typo in an optional key would otherwise fall back to its default silently.
 	void checkKeys(

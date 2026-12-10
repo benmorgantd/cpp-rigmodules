@@ -4,6 +4,7 @@
 #include "maya/nodes/Fixup.h"
 #include "maya/nodes/PoseSolver.h"
 #include "maya/nodes/PushOut.h"
+#include "maya/nodes/Remap.h"
 #include "maya/nodes/RigControlNode.h"
 #include "maya/shared/RigModule.h"
 
@@ -44,7 +45,7 @@ bool NamingScene::getKind(const MObject& oNode, NamingConvention::Kind& outKind)
 		return true;
 	}
 	if (fnNode.typeId() == RigConstraintNode::id || fnNode.typeId() == RigPushOutNode::id
-		|| fnNode.typeId() == RigPoseSolverNode::id || fnNode.typeId() == RigFixupNode::id)
+		|| fnNode.typeId() == RigPoseSolverNode::id || fnNode.typeId() == RigFixupNode::id || fnNode.typeId() == RigRemapNode::id)
 	{
 		outKind = NamingConvention::Kind::Constraint;
 		return true;

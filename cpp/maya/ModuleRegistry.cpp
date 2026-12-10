@@ -13,6 +13,7 @@
 #include "maya/nodes/LookRoot.h"
 #include "maya/nodes/PoseSolver.h"
 #include "maya/nodes/PushOut.h"
+#include "maya/nodes/Remap.h"
 #include "maya/nodes/RigRoot.h"
 #include "maya/shared/RigModule.h"
 
@@ -91,6 +92,11 @@ const std::vector<ModuleDescriptor>& ModuleRegistry::all()
             "rigFixup", "RigFixup", RigFixupNode::id,
             RigFixupNode::creator, RigFixupNode::initialize,
             {}, nullptr, nullptr, false   // built by RigFixupNode::createFixup, not as a module
+        },
+        {
+            "rigRemap", "RigRemap", RigRemapNode::id,
+            RigRemapNode::creator, RigRemapNode::initialize,
+            {}, nullptr, nullptr, false   // built by RigRemapNode::createRemap, not as a module
         },
         {
             "lookRoot", "LookRoot", LookRootNode::id,

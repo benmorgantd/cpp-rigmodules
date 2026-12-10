@@ -1,0 +1,16 @@
+{
+  "description": "clamp is true or false",
+  "base": "remap_basic",
+  "skeleton": "fk_pushout",
+  "edits": [
+    {
+      "set": "/remaps/0/channels/0/clamp",
+      "value": 1
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "true or false"
+    }
+  ]
+}
