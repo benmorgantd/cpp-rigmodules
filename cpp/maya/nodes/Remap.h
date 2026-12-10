@@ -48,12 +48,6 @@ public:
 	static void* creator();
 	static MStatus initialize();
 
-	// Defines the node's Attribute Editor template. Maya's own ramp control cannot be built for a ramp nested in a compound array (it
-	// names its controls after the last part of the plug, so every channel's would collide, and it splits the plug on dots), so the
-	// editor would show an empty line where the curve should be. The template builds the channels' controls and a ramp per channel itself.
-	// Called once when the plugin loads. A no-op in a batch session, which has no editor.
-	static MStatus defineAttributeEditorTemplate();
-
 	// Makes the node, fills its channels and connects each channel's source and output. The node is named args.name. A source or
 	// target that does not name a plug fails the call.
 	static MStatus createRemap(const RemapBuildArgs& args, MDagModifier& dagMod, MObject& oOutRemap);

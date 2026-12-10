@@ -75,6 +75,13 @@ if (status != MS::kSuccess)
 - In `compute()`, group plug reads and writes by purpose and avoid re-querying the same plug.
 - Keep `compute()` free of allocations and string lookups. Resolve plugs and attributes outside the hot path where possible.
 
+### MEL (author, 2026-12-10)
+
+No MEL anywhere (code, docs, `design/`, comments, tests, command examples, commit messages, replies), with one exception: an **Attribute Editor template**.
+- Maya finds a template only as the global MEL procedure `AE<nodeType>Template`, so it ships as a real file, `scripts/AE<nodeType>Template.mel`, which `RigModules.mod` puts on `MAYA_SCRIPT_PATH`. Never embed MEL in C++ or Python.
+- A Python route to a template has not been confirmed to exist (no search was made): look before adding a second template.
+- MEL cannot read `RigAttr` or `RemapAttr`, so a template writes its attribute names out, and a test in `tests/maya/concepts` holds them to the constants (`test_remap_template.py` is the example).
+
 ### Shared constants and attribute lookup
 
 - Shared attribute names are string constants in `core/Constants.h` (namespace `RigAttr`). Node type names live in the `NodeCreateCommands` namespace.

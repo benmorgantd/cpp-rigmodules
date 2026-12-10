@@ -73,7 +73,8 @@ Paths are relative to `cpp/`. Include lines use the same paths (`"maya/shared/Ri
 | `tests/` | The mayapy suite. See [`../tests/README.md`](../tests/README.md). |
 | `tools/` | `generate_control_shapes.py`, `build.bat`, `fbx_spike.py` (the FBX experiment behind D42), `perf/` (the 50-rig performance scenes). |
 | `RigTemplates/` | Example templates. |
-| `RigModules.mod` | Puts `python/` on `PYTHONPATH`. |
+| `RigModules.mod` | Puts `python/` on `PYTHONPATH` and `scripts/` on `MAYA_SCRIPT_PATH`. |
+| `scripts/` | `AErigRemapTemplate.mel`, the `rigRemap` Attribute Editor template. |
 
 ## Plugin startup
 

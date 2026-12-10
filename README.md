@@ -179,7 +179,8 @@ All C++ is under `cpp/`, with the Visual Studio project. Inside it, source is sp
 | `cpp/maya/shared/` | Code used across those folders: the module base, utilities, rig traversal, and the scene sides of joint markup, shapes, skin weights, display layers, selection sets, poses, keys and the inverse solve |
 | `cpp/include/` | Vendored third-party headers (nlohmann json) |
 | `python/rigmodules/` | The Python package that wraps the commands for pipeline tools |
-| `RigModules.mod` | Maya module file that puts `python/` on `PYTHONPATH` |
+| `RigModules.mod` | Maya module file that puts `python/` on `PYTHONPATH` and `scripts/` on `MAYA_SCRIPT_PATH` |
+| `scripts/` | The rigRemap Attribute Editor template (`AErigRemapTemplate.mel`) |
 | `RigTemplates/` | Example templates |
 | `docs/` | User documentation |
 | `design/` | Decision log and original planning document |

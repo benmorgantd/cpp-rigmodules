@@ -80,7 +80,7 @@ Work on a branch (D20 and D21, amended 2026-12-01).
 ## Conventions that apply everywhere
 
 - **Long flag names** everywhere (`-usage`, never `-us`). Short names appear only inside `newSyntax()`, which needs them. Code reads flags through file-local long-name constants.
-- **Command examples are Python `maya.cmds`, never MEL**, in docs, `design/`, comments, commit messages and replies: `cmds.rigJointMarkup("skel:arm_00_M_JNT", usage="arm", side="Left", export=True, skin=True)`. Keywords are the long flag names, and a multi-use flag takes a list.
+- **No MEL anywhere** (docs, `design/`, code, comments, tests, replies) except an Attribute Editor template, `scripts/AE<nodeType>Template.mel` (author, 2026-12-10): Maya finds one only as that global MEL procedure. A Python route is unconfirmed. Command examples are Python `maya.cmds` with long flag names, a list for a multi-use flag: `cmds.rigJointMarkup("skel:arm_00_M_JNT", usage="arm", side="Left", export=True)`.
 - **No import aliases in Python.** Write `import bmaya.core.asset` and call `bmaya.core.asset.Asset.create(...)`. The one exception is `import maya.cmds as cmds`.
 - **Sibling repo mayadev** (`C:\Users\bmorgan\Documents\dev\maya\mayadev`, package `bmaya`) depends on RigModules, never the reverse. Before renaming, removing or reshaping a command, flag, return value or `rigmodules` function, search mayadev's `py/scripts`, `toolsets` and `tests` (`mayadev-callsites`) and list the call sites it breaks. Propose mayadev edits, never make them. The rest is in `.claude/rules/mayadev-boundary.md`.
 

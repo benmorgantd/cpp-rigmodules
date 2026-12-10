@@ -6,7 +6,7 @@ It imports no Qt and no pipeline code, and reads no environment variables or ass
 
 ## Install
 
-`RigModules.mod` at the repo root puts `python/` on `PYTHONPATH`. Maya reads `.mod` files from the folders in `MAYA_MODULE_PATH`, which includes `Documents\maya\modules`. Do one of these:
+`RigModules.mod` at the repo root puts `python/` on `PYTHONPATH` and `scripts/` on `MAYA_SCRIPT_PATH`. `scripts/` holds the one MEL file, the `rigRemap` Attribute Editor template; without the module file the remap's curve does not draw in the editor. Maya reads `.mod` files from the folders in `MAYA_MODULE_PATH`, which includes `Documents\maya\modules`. Do one of these:
 
 - Add the repo root to `MAYA_MODULE_PATH`. The repo's `RigModules.mod` uses a path relative to itself.
 - Put a copy of `RigModules.mod` in `Documents\maya\modules` and replace its `.` with the repo's full path.

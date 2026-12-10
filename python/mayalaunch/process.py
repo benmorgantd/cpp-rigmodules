@@ -9,6 +9,8 @@ from mayalaunch import install
 
 # Processes Maya's crash handler starts. Disabled through MAYA_DISABLE_CER, and closed after a crash in case.
 CRASH_REPORTER_PROCESSES = ("senddmp.exe", "cer_dialog.exe")
+# The folder with RigModules.mod: this file is <root>/python/mayalaunch/process.py.
+MODULE_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 @dataclass
@@ -30,6 +32,9 @@ def child_environment(work_dir=None, skip_usersetup=True, extra=None):
     test sees only what it loads. With work_dir, TEMP and TMP point inside it, so Maya's temp files and
     crash dumps stay in the run folder."""
     env = dict(os.environ)
+    # The repo root holds RigModules.mod, so a child finds the module's scripts (the Attribute Editor templates) the way
+    # an install does. The author's own module path stays after it.
+    env["MAYA_MODULE_PATH"] = os.pathsep.join(filter(None, [MODULE_ROOT, env.get("MAYA_MODULE_PATH")]))
     env["MAYA_DISABLE_CER"] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     if skip_usersetup:
