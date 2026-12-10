@@ -939,3 +939,43 @@ class PoseSolverDocExamples(RigTestCase):
         self.assertIn(cmds.loadRigSolverPoses(self.SOLVER, file=path), ("ok", "idMismatch"))   # the example's idHash is not this rig's
         poses = json.loads(cmds.getRigPoseSolver(self.SOLVER))["poses"]["poses"]
         self.assertEqual([p["name"] for p in poses], ["raise90", "forward90", "raiseForward"])
+
+
+REMAP_DOC = os.path.join(config.REPO_DIR, "docs", "remap.md")
+
+
+def remap_doc_block(fence):
+    """The first block of the given fence (json or python) under '## Example' in docs/remap.md."""
+    with open(REMAP_DOC, encoding="utf-8") as handle:
+        text = handle.read()
+    section = text.split("## Example", 1)[1]
+    match = re.search(r"```" + fence + r"\s*\n(.*?)```", section, re.S)
+    if not match:
+        raise AssertionError("docs/remap.md '## Example' has no ```%s block" % fence)
+    return match.group(1)
+
+
+class RemapDocExample(RigTestCase):
+    """docs/remap.md: the remaps example builds on the remap_basic skeleton, and its commands give the numbers it quotes."""
+
+    REMAP = rig_name("lidRemap_00_M_CON")
+
+    def build_example(self):
+        remaps = json.loads("{" + remap_doc_block("json") + "}")["remaps"]
+        template = fixtures.apply_edits(fixtures.load_template("remap_basic"), [{"set": "/remaps", "value": remaps}])
+        self.build(template, self.make_skeleton("fk_pushout"), label="doc_remap")
+
+    def test_the_template_example_builds_a_remap_with_two_channels(self):
+        self.build_example()
+        self.assertEqual(len(cmds.ls(self.REMAP, type="rigRemap")), 1)
+        self.assertEqual([c["name"] for c in json.loads(cmds.getRigRemap(self.REMAP))], ["blink", "drive"])
+
+    def test_the_python_example_gives_the_numbers_it_quotes(self):
+        self.build_example()
+        code = remap_doc_block("python").replace("hero_body:lidRemap_00_M_CON", self.REMAP)
+        code = code.replace("hero_body:a_00_M_CTRL", rig_name("a_00_M_CTRL"))
+        printed = []
+        namespace = {"print": lambda value: printed.append(value)}
+        exec(code, namespace)
+        self.assertAlmostEqual(printed[0], 5.0, places=5)
+        self.assertEqual(printed[1], [[0.0, 0.0], [0.5, 0.2], [1.0, 1.0]])

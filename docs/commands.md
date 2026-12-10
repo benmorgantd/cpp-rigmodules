@@ -3,7 +3,7 @@
 Every command:
 
 - Takes the nodes it acts on **by name**. None of them reads the selection, except `setRigMeshId`, `pruneToMaxInfluences`, `smoothSkinWeights` and `bakeDeltaMushToSkinCluster` when nothing is named.
-- Is undoable, apart from the queries `getRigControls`, `getRigControlInfo`, `getRigControlChannels`, `getRigControlSpace`, `getRigMirrorControl`, `getRigKeys`, `getRigInfo`, `getRigMarkers`, `getRigPushOutCapsule`, `getRigGuides` and `getRigJointPlanarity`, and `saveRigControlShapes`, `saveRigSkinWeights`, `saveRigSkeleton`, `saveRigMarkers` and `saveRigGuides` (they write a file and change nothing in the scene).
+- Is undoable, apart from the queries `getRigControls`, `getRigControlInfo`, `getRigControlChannels`, `getRigControlSpace`, `getRigMirrorControl`, `getRigKeys`, `getRigInfo`, `getRigMarkers`, `getRigPushOutCapsule`, `getRigGuides`, `getRigJointPlanarity`, `getRigPoseSolver` and `getRigRemap`, and `saveRigControlShapes`, `saveRigSkinWeights`, `saveRigSkeleton`, `saveRigMarkers`, `saveRigGuides` and `saveRigSolverPoses` (they write a file and change nothing in the scene).
 - Reports errors through `displayError`. From Python, the error text arrives as a `RuntimeError`.
 
 Examples use Python `maya.cmds` (`from maya import cmds`). Flags are keyword arguments named by their long flag name. A flag that can be given several times takes a list.
@@ -1577,6 +1577,17 @@ cmds.getRigPoseSolver("hero_body:shoulderFix_00_L_CON")
 ```
 
 Object: a `rigPoseSolver` node. `weights` is the live weight of each pose, and `poses` is the pose file's content. Not undoable.
+
+## getRigRemap
+
+Returns a `rigRemap` node's channels as the template's `channels` JSON, read from the live node: the ranges, the connections and the curve as it is sculpted now.
+
+```python
+cmds.getRigRemap("hero_body:lidRemap_00_M_CON")
+# Returns '[{"name": "blink", "source": "a_00_M_CTRL.translateY", "inMin": 0.0, "inMax": 2.0, "outMin": 0.0, "outMax": 10.0, "clamp": true, "curve": [[0.0, 0.0], [1.0, 1.0]], "interp": "linear"}]'
+```
+
+Object: a `rigRemap` node. A curve whose points have different interpolations reports `"interp": "mixed"`, which a template does not accept. Pasted into a template's `channels`, the result builds the same remap again. Not undoable. See [remap.md](remap.md).
 
 ## createRigPoseSolvers
 

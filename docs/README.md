@@ -18,7 +18,8 @@ What each RigModules page covers. `README.md` and `docs/` describe what the syst
 | [`guides.md`](guides.md) | Skeleton guides: the pins, joints and nodes of a guide set, the guide kinds, the orientation rules, naming, making a skeleton and markers from guides, the guide file, presets |
 | [`markers.md`](markers.md) | Markers: the file, the markers hash and what it stamps, authoring on locators, mirroring, how a build uses them |
 | [`push-out.md`](push-out.md) | Push out: the `collisions` list, the capsule, what the solve does, the mirror and the inverse, and the show, get and hide display commands |
-| [`pose-solver.md`](pose-solver.md) | Pose solver: the `poseSolvers` list, the `rigPoseSolver` and `rigFixup` nodes, poses and combos, the pose file, mirror and the inverse |
+| [`pose-solver.md`](pose-solver.md) | Pose solver: the `poseSolvers` list, the `rigPoseSolver` and `rigFixup` nodes, poses and combos, the pose file, mirror, the inverse and authoring poses with ghosts |
+| [`remap.md`](remap.md) | Remap: the `remaps` list, the `rigRemap` node, channels, curve interpolation, how outputs are wired, and `getRigRemap` |
 | [`library.md`](library.md) | The pose and animation library: control data vs skeleton data, the folders, the ControlAnim file, the paths to the engine |
 | [`architecture.md`](architecture.md) | The code: layers, source map, plugin startup, the module node layers, the two-phase build, evaluation, the command shape, file format versioning, the inverse solve, and recipes for adding a module, command or format |
 | [`source-map.md`](source-map.md) | Every file in `core/` and `maya/`, the Python package, the `design/` pages and the tools, one row each. Search it before searching the repo |

@@ -51,6 +51,7 @@ Templates never name joints. Modules pick joints by their markup (`[side, usage]
 | `constraints` | no | Array of constraints (below) |
 | `collisions` | no | Array of [push outs](push-out.md): a control kept out of a capsule. Built after every constraint, so each one runs after its target's constraint. The only `type` is `PushOut` |
 | `poseSolvers` | no | Array of [pose solvers](pose-solver.md) (below). Built after `constraints` and before `collisions` |
+| `remaps` | no | Array of [remaps](remap.md) (below). Built after `collisions` |
 
 ## Markers
 
@@ -195,6 +196,30 @@ The `poseSolvers` list holds [pose solvers](pose-solver.md): `{ "name": ..., "ta
 | `mirror` | no | `true` copies the solver to the other side (see [Mirroring](#mirroring)) |
 
 A driver is `{ "source": ..., "weight": ..., "space": ... }`. In `matrix` mode `source` is a `module.name` socket or control id and `space` is an optional `module.name` whose frame the motion is measured in. In `float` mode `source` is `control.channel` and there is no `space`. `weight` is above 0 and defaults to 1. A module cannot drive its own child plug.
+
+## Remaps
+
+The `remaps` list holds [remaps](remap.md): `{ "name": ..., "channels": [...] }`. It is built after `collisions`. A remap has no `mirror` key: list both sides.
+
+| Key | Required | Value |
+|---|---|---|
+| `name` | yes | The node's name, in the naming convention with the `_CON` kind. Unique among constraints, collisions, solvers and remaps |
+| `channels` | yes | List of channels (below), at least one |
+
+A channel's keys:
+
+| Key | Required | Value |
+|---|---|---|
+| `name` | yes | Letters, digits and `_`, starting with a letter. Unique within the remap |
+| `source` | no | `control.attribute`: the control's name is from the naming convention. Feeds the channel's input. Left out, the input is unconnected |
+| `connectTo` | no | `node.attribute` the output feeds. A module name must be one the template declares. Whether the attribute exists is found when the rig builds |
+| `inMin`, `inMax` | no | Finite numbers (defaults 0 and 1). They must differ. `inMin` above `inMax` runs the channel backwards |
+| `outMin`, `outMax` | no | Finite numbers (defaults 0 and 1) |
+| `clamp` | no | Boolean, default `true` |
+| `interp` | no | `step`, `linear` (default), `smooth` or `spline`: given to every point of the curve |
+| `curve` | no | `[position, value]` pairs, default `[[0, 0], [1, 1]]`: 2 to 32 points, finite, positions from 0 to 1 and strictly increasing |
+
+`outputs[i]` on the node is the channel in position `i`, so reordering `channels` re-points whatever was connected to the outputs by position.
 
 ## Mirroring
 
