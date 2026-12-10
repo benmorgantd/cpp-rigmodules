@@ -4,6 +4,7 @@
 #include "ControlChannels.h"
 #include "JointMarkup.h"
 #include "NamingConvention.h"
+#include "PoseSolverConfig.h"
 #include "PushOutSolve.h"
 #include "StringUtils.h"
 #include "TemplateMirror.h"
@@ -766,6 +767,185 @@ namespace
 			}
 		}
 	}
+
+	// Everything about a pose solver the template can say without a scene: its name, settings, drivers and targets, and the module
+	// graph's edges from each driver's module to each target's. A driver that is a control channel is found, and its loop checked,
+	// by the build. The pose file is read by the build too.
+	void validatePoseSolvers(
+		const RigRootData& rigData,
+		const std::set<std::string>& declaredModules,
+		const ModuleInterfaceMap& interfaces,
+		ModuleGraph& graph,
+		ValidationReport& report)
+	{
+		std::map<std::string, std::size_t> solverNames;        // name -> first index
+		std::map<std::string, std::string> fixedUpPlugs;       // "module.childPlug" -> solver name
+
+		for (std::size_t s = 0; s < rigData.rigPoseSolvers.size(); ++s)
+		{
+			const RigPoseSolverData& solver = rigData.rigPoseSolvers[s];
+			const std::string where = RigTemplateValidation::poseSolverPath(s, solver);
+
+			// A solver node is named like a constraint (_CON), and constraints, collisions and solvers live in one namespace.
+			if (!isConventionName(solver.name, NamingConvention::Kind::Constraint))
+			{
+				report.addError(where, "name must be " + std::string(NamingConvention::Form) + " ending in " + NamingConvention::kindToken(NamingConvention::Kind::Constraint));
+			}
+			else if (!solverNames.emplace(solver.name, s).second)
+			{
+				report.addError(where, "name is already used by pose solver " + RigTemplateValidation::poseSolverPath(solverNames[solver.name], rigData.rigPoseSolvers[solverNames[solver.name]]));
+			}
+			else if (std::any_of(rigData.rigConstraints.begin(), rigData.rigConstraints.end(), [&solver](const RigConstraintData& constraint)
+				{
+					return constraint.name == solver.name;
+				})
+				|| std::any_of(rigData.rigCollisions.begin(), rigData.rigCollisions.end(), [&solver](const RigCollisionData& collision)
+				{
+					return collision.name == solver.name;
+				}))
+			{
+				report.addError(where, "name is already used by a constraint or a collision");
+			}
+
+			const int mode = enumIndexOf(PoseSolverModes::All, solver.mode);
+			if (mode < 0)
+			{
+				report.addError(where + "." + TemplateKey::SolverMode, "'" + solver.mode + "' is not a drivers mode (has: " + namesOrNone(PoseSolverModes::All) + ")");
+			}
+			if (enumIndexOf(PoseSolverKernels::All, solver.kernel) < 0)
+			{
+				report.addError(where + "." + TemplateKey::SolverKernel, "'" + solver.kernel + "' is not a kernel (has: " + namesOrNone(PoseSolverKernels::All) + ")");
+			}
+			if (enumIndexOf(PoseSolverMetrics::All, solver.metric) < 0)
+			{
+				report.addError(where + "." + TemplateKey::SolverMetric, "'" + solver.metric + "' is not a metric (has: " + namesOrNone(PoseSolverMetrics::All) + ")");
+			}
+			if (!std::isfinite(solver.translationScale) || !(solver.translationScale > 0.0))
+			{
+				report.addError(where + "." + TemplateKey::SolverTranslationScale, "must be above 0");
+			}
+
+			// Targets
+			std::vector<std::pair<std::string, std::string>> targets;   // module, plug of each target that is valid
+			if (solver.targets.empty())
+			{
+				report.addError(where + "." + TemplateKey::SolverTargets, "needs at least one target");
+			}
+			for (std::size_t t = 0; t < solver.targets.size(); ++t)
+			{
+				const std::string& target = solver.targets[t];
+				const std::string targetPath = where + "." + TemplateKey::SolverTargets + "[" + std::to_string(t) + "]";
+				std::string targetModule;
+				std::string targetPlug;
+				const ModuleInterface* pTargetInterface = nullptr;
+				if (lookupModule(target, declaredModules, interfaces, "module.childPlug", targetPath, report, targetModule, targetPlug, pTargetInterface) != LookupResult::Found)
+				{
+					continue;
+				}
+				const ModulePlugInfo* pPlugInfo = pTargetInterface->findChildPlug(targetPlug);
+				if (pPlugInfo == nullptr)
+				{
+					report.addError(targetPath, "no child plug '" + targetPlug + "' on '" + targetModule + "' (has: " + childPlugNames(*pTargetInterface) + ")");
+				}
+				else if (!pPlugInfo->hasControl)
+				{
+					report.addError(targetPath, "child plug '" + target + "' has no control to correct");
+				}
+				else if (!pPlugInfo->allowsConstraint)
+				{
+					// The same rule as a constraint: a plug whose input the module owns cannot take the feed over.
+					report.addError(targetPath, "child plug '" + target + "' does not take a fixup: its module owns its space");
+				}
+				else if (!fixedUpPlugs.emplace(target, solver.name).second)
+				{
+					report.addError(targetPath, "child plug '" + target + "' is already the target of pose solver '" + fixedUpPlugs[target] + "'");
+				}
+				else
+				{
+					std::string fixupName;
+					if (!PoseSolverConfig::fixupName(target, fixupName))
+					{
+						report.addError(targetPath, "no fixup name can be made from '" + target + "'");
+					}
+					targets.emplace_back(targetModule, targetPlug);
+				}
+			}
+
+			// Drivers
+			if (solver.drivers.empty())
+			{
+				report.addError(where + "." + TemplateKey::ConstraintDrivers, "needs at least one driver");
+				continue;
+			}
+			std::set<std::string> driverIds;
+			for (std::size_t d = 0; d < solver.drivers.size(); ++d)
+			{
+				const RigPoseSolverDriverData& driver = solver.drivers[d];
+				const std::string driverPath = where + "." + TemplateKey::ConstraintDrivers + "[" + std::to_string(d) + "]";
+				if (!driverIds.insert(driver.source).second)
+				{
+					report.addError(driverPath + "." + TemplateKey::SolverDriverSource, "'" + driver.source + "' is already a driver of this solver");
+				}
+				if (!std::isfinite(driver.weight) || !(driver.weight > 0.0))
+				{
+					report.addError(driverPath + "." + TemplateKey::DriverWeight, "must be above 0");
+				}
+
+				if (mode == 1)   // float: "control.channel"
+				{
+					std::string controlName;
+					std::string channelName;
+					if (!StringUtils::splitIdentifier(driver.source, controlName, channelName) || !isConventionName(controlName, NamingConvention::Kind::Control))
+					{
+						report.addError(driverPath + "." + TemplateKey::SolverDriverSource, "'" + driver.source + "' must be 'control.channel' with a control name in the naming convention");
+					}
+					if (!driver.space.empty())
+					{
+						report.addError(driverPath + "." + TemplateKey::SolverDriverSpace, "a float driver has no space");
+					}
+					continue;
+				}
+
+				// Matrix: the source and the space are drivers of a module, and the module is upstream of every target's module.
+				for (const std::string* pId : { &driver.source, &driver.space })
+				{
+					if (pId->empty())
+					{
+						continue;
+					}
+					const std::string idPath = driverPath + "." + (pId == &driver.source ? TemplateKey::SolverDriverSource : TemplateKey::SolverDriverSpace);
+					if (RigTemplateValidation::isParentSocketId(*pId))
+					{
+						// A pose file names its drivers by id, and an id with a rig's namespace in it is not a name that can be reused.
+						report.addError(idPath, "a pose solver reads drivers of its own rig, not '" + *pId + "' of a parent rig");
+						continue;
+					}
+					std::string driverModule;
+					std::string socketName;
+					const ModuleInterface* pDriverInterface = nullptr;
+					if (lookupModule(*pId, declaredModules, interfaces, "module.name", idPath, report, driverModule, socketName, pDriverInterface) != LookupResult::Found)
+					{
+						continue;
+					}
+					if (!pDriverInterface->hasDriver(socketName))
+					{
+						report.addError(idPath, "no driver '" + socketName + "' on '" + driverModule + "' (has: " + namesOrNone(pDriverInterface->drivers)
+							+ ", and the sockets " + namesOrNone(pDriverInterface->sockets) + ")");
+						continue;
+					}
+					for (const auto& [targetModule, targetPlug] : targets)
+					{
+						if (driverModule == targetModule)
+						{
+							report.addError(idPath, "a module cannot drive its own child plug, it makes a DG cycle");
+							break;
+						}
+						graph[driverModule].push_back({ targetModule, socketName, targetPlug });
+					}
+				}
+			}
+		}
+	}
 }
 
 namespace RigTemplateValidation
@@ -823,6 +1003,21 @@ namespace RigTemplateValidation
 		}
 		return collisionPath(static_cast<std::size_t>(collision.mirrorOf), NamingConvention::swapSide(collision.name))
 			+ " (mirror '" + collision.name + "')";
+	}
+
+	std::string poseSolverPath(std::size_t index, const std::string& name)
+	{
+		return std::string(TemplateKey::PoseSolvers) + "[" + std::to_string(index) + "] '" + name + "'";
+	}
+
+	std::string poseSolverPath(std::size_t index, const RigPoseSolverData& solver)
+	{
+		if (!solver.isMirror())
+		{
+			return poseSolverPath(index, solver.name);
+		}
+		return poseSolverPath(static_cast<std::size_t>(solver.mirrorOf), NamingConvention::swapSide(solver.name))
+			+ " (mirror '" + solver.name + "')";
 	}
 
 	void checkKeys(
@@ -955,13 +1150,103 @@ namespace RigTemplateValidation
 		}
 	}
 
+	// The poseSolvers list's keys and the type of every value, so a wrong one is named here with its path and not by nlohmann.
+	void checkPoseSolverList(const nlohmann::json& solvers, ValidationReport& report)
+	{
+		using namespace TemplateKey;
+		if (!solvers.is_array())
+		{
+			report.addError(PoseSolvers, "must be a JSON array");
+			return;
+		}
+
+		for (std::size_t s = 0; s < solvers.size(); ++s)
+		{
+			const nlohmann::json& solver = solvers[s];
+			const std::string name = solver.is_object() ? solver.value(Name, std::string()) : std::string();
+			const std::string where = poseSolverPath(s, name);
+			checkKeys(solver, { Name, ConstraintDrivers, SolverTargets },
+				{ SolverMode, SolverKernel, SolverRadius, SolverMetric, SolverTranslationScale, SolverPoseFile, Mirror }, where, report);
+			if (!solver.is_object())
+			{
+				continue;
+			}
+
+			for (const char* key : { Name, SolverMode, SolverKernel, SolverMetric, SolverPoseFile })
+			{
+				if (solver.contains(key) && !solver.at(key).is_string())
+				{
+					report.addError(where + "." + key, "must be a string, got " + solver.at(key).dump());
+				}
+			}
+			if (solver.contains(SolverTranslationScale) && !solver.at(SolverTranslationScale).is_number())
+			{
+				report.addError(where + "." + SolverTranslationScale, "must be a number, got " + solver.at(SolverTranslationScale).dump());
+			}
+			if (solver.contains(Mirror) && !solver.at(Mirror).is_boolean())
+			{
+				report.addError(where + "." + Mirror, "must be true or false, got " + solver.at(Mirror).dump());
+			}
+			if (solver.contains(SolverRadius))
+			{
+				const nlohmann::json& radius = solver.at(SolverRadius);
+				const bool isAuto = radius.is_string() && radius.get<std::string>() == SolverRadiusAuto;
+				if (!isAuto && !(radius.is_number() && radius.get<double>() > 0.0))
+				{
+					report.addError(where + "." + SolverRadius, std::string("must be a number above 0 or \"") + SolverRadiusAuto + "\", got " + radius.dump());
+				}
+			}
+			if (solver.contains(SolverTargets))
+			{
+				const nlohmann::json& targets = solver.at(SolverTargets);
+				if (!targets.is_array() || !std::all_of(targets.begin(), targets.end(), [](const nlohmann::json& target)
+					{
+						return target.is_string();
+					}))
+				{
+					report.addError(where + "." + SolverTargets, "must be a list of 'module.childPlug' strings, got " + targets.dump());
+				}
+			}
+			if (solver.contains(ConstraintDrivers))
+			{
+				const nlohmann::json& drivers = solver.at(ConstraintDrivers);
+				if (!drivers.is_array())
+				{
+					report.addError(where + "." + ConstraintDrivers, "must be a JSON array");
+					continue;
+				}
+				for (std::size_t d = 0; d < drivers.size(); ++d)
+				{
+					const nlohmann::json& driver = drivers[d];
+					const std::string driverPath = where + "." + ConstraintDrivers + "[" + std::to_string(d) + "]";
+					checkKeys(driver, { SolverDriverSource }, { DriverWeight, SolverDriverSpace }, driverPath, report);
+					if (!driver.is_object())
+					{
+						continue;
+					}
+					for (const char* key : { SolverDriverSource, SolverDriverSpace })
+					{
+						if (driver.contains(key) && !driver.at(key).is_string())
+						{
+							report.addError(driverPath + "." + key, "must be a string, got " + driver.at(key).dump());
+						}
+					}
+					if (driver.contains(DriverWeight) && !driver.at(DriverWeight).is_number())
+					{
+						report.addError(driverPath + "." + DriverWeight, "must be a number, got " + driver.at(DriverWeight).dump());
+					}
+				}
+			}
+		}
+	}
+
 	void checkTemplateKeys(const nlohmann::json& templateJson, ValidationReport& report)
 	{
 		using namespace TemplateKey;
 
 		checkKeys(templateJson,
 			{ RigVersion, RigTemplateName, RigAuthor, RigModules },
-			{ FormatVersion, RigName, Constraints, Collisions },
+			{ FormatVersion, RigName, Constraints, Collisions, PoseSolvers },
 			"template", report);
 		if (!templateJson.is_object())
 		{
@@ -969,6 +1254,10 @@ namespace RigTemplateValidation
 		}
 
 		checkCollisionKeys(templateJson, report);
+		if (templateJson.contains(PoseSolvers))
+		{
+			checkPoseSolverList(templateJson.at(PoseSolvers), report);
+		}
 
 		if (templateJson.contains(RigModules))
 		{
@@ -1130,6 +1419,7 @@ namespace RigTemplateValidation
 
 		validateConstraints(rigData.rigConstraints, declaredModules, interfaces, graph, report);
 		validateCollisions(rigData.rigCollisions, rigData.rigConstraints, declaredModules, interfaces, report);
+		validatePoseSolvers(rigData, declaredModules, interfaces, graph, report);
 
 		// The module that drives the capsule's joint is upstream of the collided module. The edge leaves by no socket
 		// in particular, so no plug is blind to it.

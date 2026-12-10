@@ -442,6 +442,34 @@ bool PoseSet::fromJsonText(const std::string& text, PoseSet& outSet, std::string
 	return true;
 }
 
+bool PoseSet::fixupsFromJsonText(const std::string& text, std::map<std::string, FixupBlend::Trs>& outFixups, std::string& outError)
+{
+	outFixups.clear();
+	json root;
+	if (!parseText(text, root, outError))
+	{
+		return false;
+	}
+	if (!root.is_object())
+	{
+		return fail(outError, "the fixups must be an object keyed by target id");
+	}
+	for (const auto& item : root.items())
+	{
+		if (!isValidId(item.key()))
+		{
+			outFixups.clear();
+			return fail(outError, "the fixup id '" + item.key() + "' is not 'module.name'");
+		}
+		if (!readTrs(item.value(), outFixups[item.key()], "fixup '" + item.key() + "'", outError))
+		{
+			outFixups.clear();
+			return false;
+		}
+	}
+	return true;
+}
+
 std::string PoseSet::toJsonText() const
 {
 	json root = json::object();

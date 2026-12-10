@@ -93,6 +93,10 @@ bool loadRigTemplate(const std::string& filePath, RigRootData& rigData, Validati
         {
             rigData.rigCollisions = jsonData.at(TemplateKey::Collisions).get<std::vector<RigCollisionData>>();
         }
+        if (jsonData.contains(TemplateKey::PoseSolvers))
+        {
+            rigData.rigPoseSolvers = jsonData.at(TemplateKey::PoseSolvers).get<std::vector<RigPoseSolverData>>();
+        }
     }
     catch (const std::exception& e)
     {

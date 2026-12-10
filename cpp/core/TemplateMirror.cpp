@@ -287,5 +287,60 @@ namespace TemplateMirror
 			mirrorCollisions.push_back(std::move(mirror));
 		}
 		rigData.rigCollisions.insert(rigData.rigCollisions.end(), mirrorCollisions.begin(), mirrorCollisions.end());
+
+		// A pose solver's mirror swaps its name, its drivers, their spaces and its targets. It reads the same pose file: the build
+		// reflects the poses (PoseSet::mirrored), so one file serves both sides.
+		std::vector<RigPoseSolverData> mirrorSolvers;
+		for (std::size_t s = 0; s < rigData.rigPoseSolvers.size(); ++s)
+		{
+			const RigPoseSolverData& source = rigData.rigPoseSolvers[s];
+			if (!source.mirror)
+			{
+				continue;
+			}
+
+			const std::string where = RigTemplateValidation::poseSolverPath(s, source.name);
+			const std::string mirrorName = NamingConvention::swapSide(source.name);
+			if (mirrorName.empty())
+			{
+				report.addError(where + "." + TemplateKey::Name, std::string("a mirrored pose solver's name must be ")
+					+ NamingConvention::Form + " with a side of L or R, so its mirror's name can swap the side");
+				continue;
+			}
+
+			// A float driver names a control, which is not a module: its own name's side token swaps.
+			const bool isFloat = source.mode == PoseSolverModes::Float;
+			const auto mirrorDriverId = [&](const std::string& identifier, const std::string& path)
+			{
+				if (!isFloat)
+				{
+					return mirrorIdentifier(identifier, moduleSides, path, report);
+				}
+				std::string controlName;
+				std::string channelName;
+				const std::string swapped = StringUtils::splitIdentifier(identifier, controlName, channelName) ? NamingConvention::swapSide(controlName) : std::string();
+				return swapped.empty() ? identifier : swapped + "." + channelName;
+			};
+
+			RigPoseSolverData mirror = source;
+			mirror.mirror = false;
+			mirror.mirrorOf = static_cast<int>(s);
+			mirror.name = mirrorName;
+			for (std::size_t d = 0; d < mirror.drivers.size(); ++d)
+			{
+				const std::string driverPath = where + "." + TemplateKey::ConstraintDrivers + "[" + std::to_string(d) + "].";
+				mirror.drivers[d].source = mirrorDriverId(source.drivers[d].source, driverPath + TemplateKey::SolverDriverSource);
+				if (!source.drivers[d].space.empty())
+				{
+					mirror.drivers[d].space = mirrorIdentifier(source.drivers[d].space, moduleSides, driverPath + TemplateKey::SolverDriverSpace, report);
+				}
+			}
+			for (std::size_t t = 0; t < mirror.targets.size(); ++t)
+			{
+				mirror.targets[t] = mirrorIdentifier(source.targets[t], moduleSides, where + "." + TemplateKey::SolverTargets + "[" + std::to_string(t) + "]", report);
+			}
+			mirrorSolvers.push_back(std::move(mirror));
+		}
+		rigData.rigPoseSolvers.insert(rigData.rigPoseSolvers.end(), mirrorSolvers.begin(), mirrorSolvers.end());
 	}
 }

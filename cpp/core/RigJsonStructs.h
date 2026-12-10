@@ -68,6 +68,36 @@ struct RigCollisionData
 	}
 };
 
+// One driver of a pose solver: what its poses are measured on.
+struct RigPoseSolverDriverData
+{
+	std::string source;           // matrix mode: "module.name" (a socket or control world); float mode: "control.channel"
+	double weight = 1.0;          // scales this driver's share of a pose distance
+	std::string space;            // matrix mode, optional: "module.name" whose frame the motion is measured in
+};
+
+// One entry of the template's poseSolvers list (design/rbf-and-remap.md). It makes one rigPoseSolver node and one rigFixup on every
+// target.
+struct RigPoseSolverData
+{
+	std::string name;
+	std::string mode = PoseSolverModes::Matrix;
+	std::vector<RigPoseSolverDriverData> drivers;
+	std::vector<std::string> targets;             // "module.childPlug", each given one rigFixup
+	std::string kernel = PoseSolverKernels::All[0];
+	double radius = 0.0;                          // 0 is automatic (the key reads "auto" or a number above 0)
+	std::string metric = PoseSolverMetrics::All[0];
+	double translationScale = 1.0;
+	std::string poseFile;                         // empty: no poses, everything identity
+	bool mirror = false;          // template key: build a copy on the other side too
+	int mirrorOf = -1;            // set on a generated mirror: the template index of its source
+
+	bool isMirror() const
+	{
+		return mirrorOf >= 0;
+	}
+};
+
 struct RigModuleData
 {
     std::string moduleType;
@@ -110,6 +140,7 @@ struct RigRootData
     std::vector<RigModuleData> rigModules; // 1D Flat List of modules
 	std::vector<RigConstraintData> rigConstraints;
 	std::vector<RigCollisionData> rigCollisions;
+	std::vector<RigPoseSolverData> rigPoseSolvers;
 };
 
 // nlohmann JSON mapping macros
@@ -181,6 +212,33 @@ inline void from_json(const nlohmann::json& jsonData, RigCollisionData& collisio
 		const nlohmann::json& offset = capsule.at(TemplateKey::CapsuleOffset);
 		collision.translate = offset.value(TemplateKey::OffsetTranslate, collision.translate);
 		collision.rotate = offset.value(TemplateKey::OffsetRotate, collision.rotate);
+	}
+}
+
+// Pose solvers =================================================================
+
+// checkPoseSolverKeys has already checked every key and value type, so only the radius's two forms are read here.
+inline void from_json(const nlohmann::json& jsonData, RigPoseSolverDriverData& driver)
+{
+	jsonData.at(TemplateKey::SolverDriverSource).get_to(driver.source);
+	driver.weight = jsonData.value(TemplateKey::DriverWeight, driver.weight);
+	driver.space = jsonData.value(TemplateKey::SolverDriverSpace, std::string());
+}
+
+inline void from_json(const nlohmann::json& jsonData, RigPoseSolverData& solver)
+{
+	jsonData.at(TemplateKey::Name).get_to(solver.name);
+	jsonData.at(TemplateKey::ConstraintDrivers).get_to(solver.drivers);
+	jsonData.at(TemplateKey::SolverTargets).get_to(solver.targets);
+	solver.mode = jsonData.value(TemplateKey::SolverMode, solver.mode);
+	solver.kernel = jsonData.value(TemplateKey::SolverKernel, solver.kernel);
+	solver.metric = jsonData.value(TemplateKey::SolverMetric, solver.metric);
+	solver.translationScale = jsonData.value(TemplateKey::SolverTranslationScale, solver.translationScale);
+	solver.poseFile = jsonData.value(TemplateKey::SolverPoseFile, std::string());
+	solver.mirror = jsonData.value(TemplateKey::Mirror, false);
+	if (jsonData.contains(TemplateKey::SolverRadius) && jsonData.at(TemplateKey::SolverRadius).is_number())
+	{
+		solver.radius = jsonData.at(TemplateKey::SolverRadius).get<double>();
 	}
 }
 

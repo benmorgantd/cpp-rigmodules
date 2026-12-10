@@ -117,6 +117,10 @@ namespace RigTemplateValidation
 	std::string collisionPath(std::size_t index, const std::string& name);
 	std::string collisionPath(std::size_t index, const RigCollisionData& collision);
 
+	// "poseSolvers[0] 'shoulderFix_00_L_CON'", and the mirror form like modulePath.
+	std::string poseSolverPath(std::size_t index, const std::string& name);
+	std::string poseSolverPath(std::size_t index, const RigPoseSolverData& solver);
+
 	// Reports a non-object, a missing required key, or any key in neither list.
 	// Unknown keys are errors: a typo in an optional key would otherwise fall back to its default silently.
 	void checkKeys(
@@ -132,6 +136,10 @@ namespace RigTemplateValidation
 
 	// Keys at the top level and on every module, constraint and driver. Each module's plan step checks its own moduleArgs.
 	void checkTemplateKeys(const nlohmann::json& templateJson, ValidationReport& report);
+
+	// The keys and value types of a poseSolvers list, the part of checkTemplateKeys that createRigPoseSolvers also runs on a list
+	// it is given outside a template.
+	void checkPoseSolverList(const nlohmann::json& solvers, ValidationReport& report);
 
 	// rigTemplateName and rigVersion.
 	void validateHeader(const RigRootData& rigData, ValidationReport& report);

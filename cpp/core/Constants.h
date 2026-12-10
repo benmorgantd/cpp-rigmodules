@@ -429,6 +429,8 @@ namespace RigAttr
 	inline constexpr const char* Constraints{ "constraints" };      // RigRoot message array
 	inline constexpr const char* ControlSpace{ "space" };           // dynamic enum on a constrained control
 	inline constexpr const char* Collisions{ "collisions" };        // RigRoot message array, one per rigPushOut node
+	inline constexpr const char* PoseSolvers{ "poseSolvers" };      // RigRoot message array, one per rigPoseSolver node
+	inline constexpr const char* Fixups{ "fixups" };                // RigRoot message array, one per rigFixup node
 	// A temporary capsule display node: a rigControlNode with these attributes. The string holds the JSON of
 	// its PushOut: the collision's name and the joint it follows. The doubles are the capsule's size.
 	inline constexpr const char* PushOutDisplay{ "rigPushOutDisplay" };
@@ -784,6 +786,85 @@ namespace TemplateKey
 	inline constexpr const char* CapsuleOffset{ "offset" };
 	inline constexpr const char* OffsetTranslate{ "translate" };
 	inline constexpr const char* OffsetRotate{ "rotate" };            // degrees, XYZ
+
+	// Pose solvers: the key of the list, then the keys of one entry. The name, drivers, mirror and weight reuse the
+	// constraint keys above.
+	inline constexpr const char* PoseSolvers{ "poseSolvers" };
+	inline constexpr const char* SolverMode{ "mode" };
+	inline constexpr const char* SolverTargets{ "targets" };          // "module.childPlug" ids, each given one rigFixup
+	inline constexpr const char* SolverKernel{ "kernel" };
+	inline constexpr const char* SolverRadius{ "radius" };            // a number above 0, or "auto"
+	inline constexpr const char* SolverMetric{ "metric" };
+	inline constexpr const char* SolverTranslationScale{ "translationScale" };
+	inline constexpr const char* SolverPoseFile{ "poseFile" };
+	inline constexpr const char* SolverDriverSource{ "source" };      // inside a solver's driver: "module.name" or "control.channel"
+	inline constexpr const char* SolverDriverSpace{ "space" };        // inside a solver's driver: "module.name" whose frame the motion is in
+	inline constexpr const char* SolverRadiusAuto{ "auto" };
+}
+
+// The values a pose solver's strict string keys take, in the order of the node's enum attributes (scenes store the index, so
+// append new ones) and of RbfSolve::DriverMode, Kernel and Metric.
+namespace PoseSolverModes
+{
+	inline constexpr const char* Matrix{ "matrix" };   // drivers are socket or control world matrices
+	inline constexpr const char* Float{ "float" };     // drivers are control channels
+	inline constexpr std::array<const char*, 2> All{ Matrix, Float };
+}
+
+namespace PoseSolverKernels
+{
+	inline constexpr std::array<const char*, 3> All{ "gaussian", "inverseQuadratic", "linear" };
+}
+
+namespace PoseSolverMetrics
+{
+	inline constexpr std::array<const char*, 3> All{ "rotation", "translation", "full" };
+}
+
+// The index of a name in one of the lists above, or -1 for an unknown one.
+template <std::size_t N>
+constexpr int enumIndexOf(const std::array<const char*, N>& names, std::string_view value)
+{
+	for (std::size_t i = 0; i < N; ++i)
+	{
+		if (value == names[i])
+		{
+			return static_cast<int>(i);
+		}
+	}
+	return -1;
+}
+
+namespace PoseSolverAttr
+{
+	inline constexpr const char* Mode{ "mode" };
+	inline constexpr const char* Kernel{ "kernel" };
+	inline constexpr const char* Metric{ "metric" };
+	inline constexpr const char* Radius{ "radius" };                       // 0 is automatic
+	inline constexpr const char* TranslationScale{ "translationScale" };
+	inline constexpr const char* Drivers{ "drivers" };                     // compound array
+	inline constexpr const char* DriverId{ "driverId" };                   //   "module.name" or "control.channel", the id a pose file uses
+	inline constexpr const char* DriverMatrix{ "driverMatrix" };           //   live world matrix (matrix mode)
+	inline constexpr const char* DriverRest{ "driverRest" };               //   its world matrix at rest
+	inline constexpr const char* DriverSpaceMatrix{ "driverSpaceMatrix" }; //   the optional space's live world matrix, identity when unconnected
+	inline constexpr const char* DriverSpaceRest{ "driverSpaceRest" };     //   and at rest
+	inline constexpr const char* DriverValue{ "driverValue" };             //   the channel's value (float mode)
+	inline constexpr const char* DriverWeight{ "driverWeight" };           //   scales the driver's share of a distance
+	inline constexpr const char* TargetIds{ "targetIds" };                 // JSON array of "module.childPlug" ids, the order of fixups
+	inline constexpr const char* PoseData{ "poseData" };                   // the pose file's text (PoseSet::toJsonText)
+	inline constexpr const char* Weights{ "weights" };                     // one per pose, in the pose file's order
+	inline constexpr const char* FixupMatrices{ "fixupMatrices" };         // one per target
+	inline constexpr const char* RigRoot{ "rigRoot" };
+}
+
+namespace FixupAttr
+{
+	inline constexpr const char* Matrix{ "fixupMatrix" };                  // the solver's matrix for this target
+	inline constexpr const char* ParentMatrix{ "parentMatrix" };           // what feeds the plug: a socket, or a constraint's delta
+	inline constexpr const char* ParentRest{ "parentRest" };
+	inline constexpr const char* ChildRest{ "childRest" };
+	inline constexpr const char* OutParentMatrix{ "outParentMatrix" };
+	inline constexpr const char* RigRoot{ "rigRoot" };
 }
 
 // The types a template's collisions list holds. Strict values, like ConstraintTypes.

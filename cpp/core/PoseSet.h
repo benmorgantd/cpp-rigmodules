@@ -73,6 +73,10 @@ public:
 	// reader checks), an unknown key, a version other than 1, or anything validate rejects. outSet is left empty on failure.
 	static bool fromJsonText(const std::string& text, PoseSet& outSet, std::string& outError);
 
+	// Reads the text of one `fixups` object (target id to translate, rotate and scale) with the file's checks, for a command that is
+	// given fixups outside a file. outFixups is empty on failure.
+	static bool fixupsFromJsonText(const std::string& text, std::map<std::string, FixupBlend::Trs>& outFixups, std::string& outError);
+
 	// Pretty-printed text that fromJsonText reads back to the same set.
 	std::string toJsonText() const;
 

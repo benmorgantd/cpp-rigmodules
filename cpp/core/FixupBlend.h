@@ -35,6 +35,13 @@ namespace FixupBlend
 	// The matrix of a blendable vector: the inverse of toVector for a transform with no shear.
 	VectorMath::Mat4 toMatrix(const Vector9& vector);
 
+	// The translate, rotate and scale of a matrix made of scale, then rotate, then translate (what toMatrix makes): the scale is the
+	// length of each axis row, and a shear is not read. A zero-length axis row gets the world axis.
+	Trs fromMatrix(const VectorMath::Mat4& matrix);
+
+	// The fixup a blendable vector stands for: the inverse of toVector, for the file to store a captured vector.
+	Trs toTrs(const Vector9& vector);
+
 	// The sum of weights[i] * vectors[i] over `count` poses.
 	Vector9 blend(const double* weights, const Vector9* vectors, std::size_t count);
 }

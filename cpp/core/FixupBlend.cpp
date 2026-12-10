@@ -103,6 +103,35 @@ namespace FixupBlend
 		return composeMatrix(rotationFromVector({ vector[3], vector[4], vector[5] }), scale, { vector[0], vector[1], vector[2] });
 	}
 
+	Trs fromMatrix(const Mat4& matrix)
+	{
+		Trs trs;
+		trs.translate = VectorMath::origin(matrix);
+		Vec3 axes[3];
+		double scales[3];
+		for (int r = 0; r < 3; ++r)
+		{
+			scales[r] = VectorMath::length(VectorMath::row(matrix, r));
+			axes[r] = VectorMath::normalized(VectorMath::row(matrix, r), { r == 0 ? 1.0 : 0.0, r == 1 ? 1.0 : 0.0, r == 2 ? 1.0 : 0.0 });
+		}
+		trs.scale = { scales[0], scales[1], scales[2] };
+		trs.rotateDegrees = VectorMath::eulerXyzDegrees(VectorMath::makeFrame(axes[0], axes[1], axes[2], {}));
+		return trs;
+	}
+
+	Trs toTrs(const Vector9& vector)
+	{
+		Vector9 rotationOnly{};
+		for (std::size_t k = 3; k < 6; ++k)
+		{
+			rotationOnly[k] = vector[k];
+		}
+		Trs trs = fromMatrix(toMatrix(rotationOnly));
+		trs.translate = { vector[0], vector[1], vector[2] };
+		trs.scale = { std::exp(vector[6]), std::exp(vector[7]), std::exp(vector[8]) };
+		return trs;
+	}
+
 	Vector9 blend(const double* weights, const Vector9* vectors, std::size_t count)
 	{
 		Vector9 sum{};
