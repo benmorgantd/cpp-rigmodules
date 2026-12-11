@@ -140,6 +140,9 @@ public:
 //   already ("" for none). "loopsWith" lists the `driver` ids that already depend on the plug, which a fixup there would make a
 //   dependency cycle through. `drivers` appears only when `target` is given: the matrix driver ids ("module.name") that depend on none of
 //   those targets' plugs and are on none of their modules, as getRigConstraintCandidates lists them for one control. Not undoable.
+//   `space` ids count as drivers in "loopsWith" (the solver reads a space matrix like a driver), `solver` names a solver being edited so
+//   its own targets are not "taken", `mode` is "matrix" or "float" for how `driver` is read. Each target has a "reason" in words, and
+//   with `target` the result adds "blockedDrivers": [{"id", "target", "reason"}] for the drivers left out of `drivers`.
 class GetRigPoseSolverCandidatesCmd : public MPxCommand
 {
 public:

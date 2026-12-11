@@ -1,5 +1,6 @@
 #include "maya/nodes/Fixup.h"
 #include "maya/nodes/Constraints.h"
+#include "maya/nodes/PushOut.h"
 #include "maya/shared/RigModule.h"
 #include "maya/shared/RigTraversal.h"
 #include "maya/shared/Utilities.h"
@@ -8,6 +9,7 @@
 #include <maya/MFnMatrixAttribute.h>
 #include <maya/MFnMessageAttribute.h>
 #include <maya/MGlobal.h>
+#include <maya/MPlugArray.h>
 
 MTypeId RigFixupNode::id(0x00219B);
 
@@ -177,4 +179,53 @@ MStatus RigFixupNode::createFixup(const FixupBuildArgs& args, MDagModifier& dagM
 
 	oOutFixup = oFixup;
 	return MStatus::kSuccess;
+}
+
+MStatus RigFixupNode::spliceOut(const MObject& oFixup, MDagModifier& dagMod)
+{
+	MStatus status;
+	const MPlug pParentMatrix(oFixup, aParentMatrix);
+	const MPlug pOut(oFixup, aOutParentMatrix);
+	const MPlug pSource = pParentMatrix.source();
+	if (pSource.isNull())
+	{
+		MGlobal::displayError(MString("The fixup ") + MFnDependencyNode(oFixup).name() + " has no parent connected, so it cannot be taken out of the chain.");
+		return MStatus::kFailure;
+	}
+
+	// The rest the fixup took over from the plug: its own stored copy, given back to whatever is fed now.
+	const MMatrix mRest = DagUtils::getMatrixFromPlug(MPlug(oFixup, aParentRest));
+	MPlugArray destinations;
+	pOut.destinations(destinations, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.disconnect(pSource, pParentMatrix));
+	for (unsigned int d = 0; d < destinations.length(); ++d)
+	{
+		MPlug pDestination = destinations[d];
+		MPlug pRest;
+		const MFnDependencyNode fnDestination(pDestination.node());
+		if (fnDestination.typeId() == RigPushOutNode::id)
+		{
+			pRest = MPlug(pDestination.node(), RigPushOutNode::aParentRest);
+		}
+		else if (pDestination.isChild() && pDestination.parent().isElement())
+		{
+			// A module's child plug: the rest is its sibling in the same element.
+			MObject oRestAttr = fnDestination.attribute(RigAttr::ChildPlugParentRestMatrix, &status);
+			if (status)
+			{
+				pRest = pDestination.parent().child(oRestAttr, &status);
+			}
+		}
+		if (pRest.isNull())
+		{
+			// Something else reads the fixup (a ghost not deleted first): there is no rest to give back, so leave it connected.
+			continue;
+		}
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.disconnect(pOut, pDestination));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pSource, pDestination));
+		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pRest, mRest, dagMod));
+	}
+	// Run now: the caller deletes the fixup in a later step, once it has nothing left to read.
+	return dagMod.doIt();
 }

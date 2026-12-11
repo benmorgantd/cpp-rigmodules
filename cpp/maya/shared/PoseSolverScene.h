@@ -26,6 +26,7 @@ struct PoseSolverInfo
 	bool isFloat = false;
 	std::vector<std::string> driverIds;
 	std::vector<double> driverWeights;
+	std::vector<std::string> driverSpaceIds;   // one per driver, "" for none (a solver made before the id was kept has none)
 	std::vector<std::string> targetIds;
 	RbfSolve::Settings settings;
 	PoseSet poses;
@@ -47,9 +48,9 @@ public:
 	// driver's "control.channel"), so it builds in a rig or on any modules and controls that exist. oRigRoot may be null: the nodes are
 	// then not listed on a rig root. templatePath is what a relative `poseFile` is read against ("" for none). Fails, with the reason
 	// displayed, when an id does not resolve, a driver depends on a target's chain, or a pose file is bad. The caller undoes the
-	// modifier on failure.
+	// modifier on failure. pPoseData, when given, is the pose data text of the one solver in `solvers`, in place of its pose file.
 	static MStatus build(const std::vector<RigPoseSolverData>& solvers, const MString& rigNamespace, const MString& templatePath,
-		const MObject& oRigRoot, MDagModifier& dagMod);
+		const MObject& oRigRoot, MDagModifier& dagMod, const std::string* pPoseData = nullptr);
 
 	// Every rigPoseSolver node in the namespace (absolute, without colons at its ends, "" for the root).
 	static void findSolvers(const MString& absNamespace, MObjectArray& oOutSolvers);
@@ -131,15 +132,57 @@ public:
 		std::string id;                       // "module.childPlug"
 		MObject oControl;
 		std::string solver;                   // the solver that corrects it already, "" for none
-		std::vector<std::string> loopsWith;   // the drivers given that already depend on the plug
+		std::vector<std::string> loopsWith;   // the drivers given that already depend on the plug, or sit on its module
+		std::string reason;                   // loopsWith in words, "" when it is empty
+	};
+
+	// A driver that listDriverCandidates leaves out, and the target whose plug it depends on.
+	struct BlockedDriver
+	{
+		std::string id;
+		std::string target;
+		std::string reason;
 	};
 
 	// Every child plug in the namespace that has a control and a parent feeding it (what createRigPoseSolvers needs of a target). For each
-	// driver id given ("module.name", as a matrix driver), loopsWith lists the plugs it already depends on, which a fixup there would
-	// make a dependency cycle through. Fails, with the reason displayed, when a driver id does not resolve.
-	static MStatus listTargetCandidates(const MString& rigNamespace, const std::vector<std::string>& driverIds, std::vector<TargetCandidate>& outCandidates);
+	// driver id given (a "module.name" matrix driver, or a "control.channel" when isFloat), loopsWith lists the plugs it already depends
+	// on or sits on the module of, which a fixup there would make a dependency cycle through. oIgnoreSolver, when not null, is a solver
+	// being edited: its own targets are not reported as taken. Fails, with the reason displayed, when a driver id does not resolve.
+	static MStatus listTargetCandidates(const MString& rigNamespace, const std::vector<std::string>& driverIds, bool isFloat,
+		const MObject& oIgnoreSolver, std::vector<TargetCandidate>& outCandidates);
 
 	// The matrix driver ids ("module.name") a solver on these targets may read: every socket and control of the rig that depends on none
-	// of the targets' plugs and is on none of their modules, as getRigConstraintCandidates lists for one control.
-	static MStatus listDriverCandidates(const MString& rigNamespace, const std::vector<std::string>& targetIds, std::vector<std::string>& outDriverIds);
+	// of the targets' plugs and is on none of their modules, as getRigConstraintCandidates lists for one control. outBlocked, when given,
+	// lists the ones that depend on a target's plug, each with the target and why.
+	static MStatus listDriverCandidates(const MString& rigNamespace, const std::vector<std::string>& targetIds, std::vector<std::string>& outDriverIds,
+		std::vector<BlockedDriver>* pOutBlocked = nullptr);
+
+	// What an edit changes: a list left unset stays as it is. The mode never changes.
+	struct SolverEdit
+	{
+		bool setDrivers = false;
+		std::vector<RigPoseSolverDriverData> drivers;
+		bool setTargets = false;
+		std::vector<std::string> targets;
+	};
+
+	// What an edit did to the poses, for the tool to show.
+	struct SolverEditResult
+	{
+		std::vector<std::string> warnings;
+		std::vector<std::string> recapture;        // base poses to capture again: their drivers are not the ones they were made with
+		std::vector<std::string> droppedDrivers;
+		std::vector<std::string> droppedTargets;
+	};
+
+	// Deletes the solver and everything made for it: its ghosts and draw, and each fixup, which is taken out of its plug's chain (the
+	// plug is fed as it was before the solver). The pose data goes with the node, so undo is how it comes back. Runs the modifier's doIt
+	// itself. outWarnings lists what else read the solver's outputs, which is now unconnected.
+	static MStatus queueDeleteSolver(const MObject& oSolver, MDagModifier& dagMod, std::vector<std::string>& outDeleted, std::vector<std::string>& outWarnings);
+
+	// Changes the solver's drivers or targets by deleting it and building it again under the same name, with its settings and its poses
+	// fitted to the new lists (the fit a pose file load makes). Fails, with the reason displayed and nothing changed, when a target is
+	// another solver's, an id does not resolve, a driver depends on a target's chain, or the fitted poses cannot be solved. Run it with the
+	// solver's namespace as the current one. Runs the modifier's doIt itself.
+	static MStatus queueEditSolver(const MObject& oSolver, const SolverEdit& edit, MDagModifier& dagMod, SolverEditResult& outResult);
 };

@@ -30,6 +30,7 @@ MObject RigPoseSolverNode::aDriverMatrix;
 MObject RigPoseSolverNode::aDriverRest;
 MObject RigPoseSolverNode::aDriverSpaceMatrix;
 MObject RigPoseSolverNode::aDriverSpaceRest;
+MObject RigPoseSolverNode::aDriverSpaceId;
 MObject RigPoseSolverNode::aDriverValue;
 MObject RigPoseSolverNode::aDriverWeight;
 MObject RigPoseSolverNode::aTargetIds;
@@ -117,6 +118,7 @@ MStatus RigPoseSolverNode::initialize()
 	CHECK_MSTATUS_AND_RETURN_IT(addMatrix(aDriverRest, PoseSolverAttr::DriverRest, true));
 	CHECK_MSTATUS_AND_RETURN_IT(addMatrix(aDriverSpaceMatrix, PoseSolverAttr::DriverSpaceMatrix, false));
 	CHECK_MSTATUS_AND_RETURN_IT(addMatrix(aDriverSpaceRest, PoseSolverAttr::DriverSpaceRest, true));
+	CHECK_MSTATUS_AND_RETURN_IT(addString(aDriverSpaceId, PoseSolverAttr::DriverSpaceId));
 	aDriverValue = nAttr.create(PoseSolverAttr::DriverValue, PoseSolverAttr::DriverValue, MFnNumericData::kDouble, 0.0, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	aDriverWeight = nAttr.create(PoseSolverAttr::DriverWeight, PoseSolverAttr::DriverWeight, MFnNumericData::kDouble, 1.0, &status);
@@ -127,7 +129,8 @@ MStatus RigPoseSolverNode::initialize()
 
 	aDrivers = cAttr.create(PoseSolverAttr::Drivers, PoseSolverAttr::Drivers, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
-	const MObject driverChildren[]{ aDriverId, aDriverMatrix, aDriverRest, aDriverSpaceMatrix, aDriverSpaceRest, aDriverValue, aDriverWeight };
+	// aDriverSpaceId is a label that compute never reads, so it has no attributeAffects.
+	const MObject driverChildren[]{ aDriverId, aDriverMatrix, aDriverRest, aDriverSpaceMatrix, aDriverSpaceRest, aDriverSpaceId, aDriverValue, aDriverWeight };
 	for (const MObject& oChild : driverChildren)
 	{
 		CHECK_MSTATUS_AND_RETURN_IT(cAttr.addChild(oChild));
@@ -453,6 +456,7 @@ MStatus RigPoseSolverNode::createPoseSolver(const PoseSolverBuildArgs& args, MDa
 		{
 			MPlug pSpaceRest = pDriver.child(aDriverSpaceRest);
 			CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pSpaceRest, driver.mSpaceRest, dagMod));
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(pDriver.child(aDriverSpaceId), MString(driver.spaceId.c_str())));
 			status = dagMod.connect(driver.pSpaceMatrix, pDriver.child(aDriverSpaceMatrix));
 			CHECK_MSTATUS_AND_RETURN_IT(status);
 		}

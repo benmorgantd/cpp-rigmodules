@@ -217,6 +217,7 @@
     <ClCompile Include="maya\commands\MarkerCmds.cpp" />
     <ClCompile Include="maya\commands\GuideCmds.cpp" />
     <ClCompile Include="maya\commands\PoseSolverCmds.cpp" />
+    <ClCompile Include="maya\commands\PoseSolverEditCmds.cpp" />
     <ClCompile Include="maya\commands\PushOutCmds.cpp" />
     <ClCompile Include="maya\commands\SkeletonCmds.cpp" />
     <ClCompile Include="maya\commands\SkinWeightCmds.cpp" />
@@ -367,6 +368,7 @@
     <ClInclude Include="maya\commands\MarkerCmds.h" />
     <ClInclude Include="maya\commands\GuideCmds.h" />
     <ClInclude Include="maya\commands\PoseSolverCmds.h" />
+    <ClInclude Include="maya\commands\PoseSolverEditCmds.h" />
     <ClInclude Include="maya\commands\PushOutCmds.h" />
     <ClInclude Include="maya\commands\SkeletonCmds.h" />
     <ClInclude Include="maya\commands\SkinWeightCmds.h" />

@@ -52,6 +52,12 @@ public:
 	// args.name. Fails when a driver of the solver already depends on the plug (a dependency cycle).
 	static MStatus createFixup(const FixupBuildArgs& args, MDagModifier& dagMod, MObject& oOutFixup);
 
+	// The reverse of createFixup, short of deleting the node: what fed the fixup feeds what it fed (the plug, or the push out after it),
+	// and that node gets back the rest the fixup replaced with the identity. The chain is as if the fixup was never there, and the fixup
+	// is left with nothing to read, for the caller to delete. The caller first deletes whatever else reads the fixup's output (a ghost).
+	// Runs dagMod.
+	static MStatus spliceOut(const MObject& oFixup, MDagModifier& dagMod);
+
 public:
 	static MTypeId id;
 

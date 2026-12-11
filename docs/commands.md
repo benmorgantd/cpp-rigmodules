@@ -1591,7 +1591,7 @@ cmds.getRigPoseSolver("hero_body:shoulderFix_00_L_CON")
 # Returns '{"name": "...", "mode": "matrix", "drivers": [...], "targets": [...], "status": "...", "weights": {"raise90": 0.0}, "poses": {"version": 1, "poses": [...]}}'
 ```
 
-Object: a `rigPoseSolver` node. `weights` is the live weight of each pose, and `poses` is the pose file's content. Not undoable.
+Object: a `rigPoseSolver` node. `weights` is the live weight of each pose, and `poses` is the pose file's content. `driverSpecs` lists the drivers as a template writes them (`source`, `space` and `weight`; `space` is `""` for none), which is what [`editRigPoseSolver`](#editrigposesolver) starts from. Not undoable.
 
 ## getRigPoseSolverCandidates
 
@@ -1607,10 +1607,13 @@ json.loads(cmds.getRigPoseSolverCandidates(namespace="hero_body", driver=["spine
 | Flag | Type | Meaning |
 |---|---|---|
 | `namespace` | string | The rig's namespace. Defaults to the current one |
-| `driver` | string, multi-use | `module.name` ids of matrix drivers. Each target lists those that already depend on its plug in `loopsWith`, which a fixup there would make a dependency cycle through |
-| `target` | string, multi-use | `module.childPlug` ids. When given, `drivers` is added: the driver ids that depend on none of these plugs and are on none of their modules, as [`getRigConstraintCandidates`](#getrigconstraintcandidates) lists them for one control |
+| `driver` | string, multi-use | `module.name` ids of matrix drivers, or `control.channel` ids with `mode="float"`. Each target lists those that already depend on its plug, or sit on its module, in `loopsWith`: a fixup there would make a dependency cycle |
+| `space` | string, multi-use | `module.name` ids of the drivers' spaces. A space matrix is read by the solver like a driver, so it counts in `loopsWith` too |
+| `solver` | string | A solver being edited. Its own targets are not reported as taken |
+| `mode` | string | `matrix` (the default) or `float`: how `driver` is read |
+| `target` | string, multi-use | `module.childPlug` ids. When given, `drivers` is added: the driver ids that depend on none of these plugs and are on none of their modules, as [`getRigConstraintCandidates`](#getrigconstraintcandidates) lists them for one control. `blockedDrivers` lists the ones left out |
 
-`targets` has an entry for every child plug of the namespace's modules that has a control and a parent feeding it, sorted by id: `control` is the control's name, and `solver` the solver that corrects the plug already (`""` for none). A plug with no control is left out, so it is never offered. Not undoable.
+`targets` has an entry for every child plug of the namespace's modules that has a control and a parent feeding it, sorted by id: `control` is the control's name, `solver` the solver that corrects the plug already (`""` for none), and `reason` says in words why `loopsWith` is not empty. A plug with no control is left out, so it is never offered. `blockedDrivers` is a list of `{id, target, reason}`: a matrix driver that depends on a target's plug or is on its module. Not undoable.
 
 ## getRigRemap
 
@@ -1640,6 +1643,42 @@ cmds.createRigPoseSolvers(
 | `solvers` | string | JSON text of a `poseSolvers` list. Required. Checked like a template's, and `mirror` is not accepted here: list both sides |
 | `namespace` | string | The rig's namespace. Defaults to the current one |
 | `templateFile` | string | The template's path, so a relative `poseFile` resolves from its asset folder |
+
+## deleteRigPoseSolver
+
+Deletes a pose solver, its fixups, its ghosts and its draw, and returns the names of the nodes deleted. Each corrected plug goes back to what fed the fixup, with the rest it had, so the chain is the constraint then the push out again.
+
+```python
+cmds.deleteRigPoseSolver("hero_body:shoulderFix_00_L_CON")
+# Returns ['hero_body:shoulderFix_00_L_ghost...', 'hero_body:deltoidHelperStartFixup_00_L_CON', 'hero_body:shoulderFix_00_L_CON']
+```
+
+Object: a `rigPoseSolver` node. A node that reads the solver's `weights` or `fixupMatrices` (a remap, an expression) is left unconnected, and the command warns. The rig template is not changed, so a rebuild from it brings the solver back. One undo step.
+
+## editRigPoseSolver
+
+Changes a pose solver's drivers or targets. The solver is rebuilt in place with the same name, mode, kernel, metric, radius and translation scale. Returns a JSON report.
+
+```python
+import json
+report = json.loads(cmds.editRigPoseSolver(
+    "hero_body:shoulderFix_00_L_CON",
+    drivers=json.dumps([{"source": "armFk_00_L_MOD.start", "space": "spine_00_M_MOD.end"}, {"source": "armFk_00_L_MOD.end"}]),
+    target=["deltoidHelper_00_L_MOD.start", "elbowHelper_00_L_MOD.start"]))
+# {"name": "shoulderFix_00_L_CON", "warnings": [], "recapture": ["raise90"], "droppedDrivers": [], "droppedTargets": []}
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `drivers` | string | JSON text of the new driver list, each `{"source", "space", "weight"}` as a template writes them. Give the whole list: a driver left out is removed |
+| `target` | string, multi-use | The new target ids, in order. A target left out is removed, with its fixup |
+
+Give either or both. Poses are fitted as a pose file load fits them: an id the solver no longer has drops out of every pose, a new id starts at the identity, and the id hashes are stamped again. `recapture` names the base poses to capture again, because the drivers are not the ones they were made with (a driver was added, or a driver's space changed). A pose file saved before the edit loads with `idMismatch`.
+
+- It is refused, and changes nothing, for a dependency cycle (the message names the driver and the target), a target another solver corrects, a repeated id, no driver or no target, a float driver with a `space`, or when the poses could not be solved with the new lists. A solver that was already unsolvable can be edited, with a warning.
+- The mode does not change: make a new solver. The rig template and the pose files are not written, so a rebuild from the template brings the original solver back.
+
+Object: a `rigPoseSolver` node. One undo step.
 
 ## showRigPoseSolvers
 

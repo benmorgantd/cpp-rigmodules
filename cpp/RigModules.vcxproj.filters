@@ -231,6 +231,9 @@
     <ClCompile Include="maya\commands\PoseSolverCmds.cpp">
       <Filter>maya\commands</Filter>
     </ClCompile>
+    <ClCompile Include="maya\commands\PoseSolverEditCmds.cpp">
+      <Filter>maya\commands</Filter>
+    </ClCompile>
     <ClCompile Include="maya\commands\RemapCmds.cpp">
       <Filter>maya\commands</Filter>
     </ClCompile>
@@ -603,6 +606,9 @@
       <Filter>maya\commands</Filter>
     </ClInclude>
     <ClInclude Include="maya\commands\PoseSolverCmds.h">
+      <Filter>maya\commands</Filter>
+    </ClInclude>
+    <ClInclude Include="maya\commands\PoseSolverEditCmds.h">
       <Filter>maya\commands</Filter>
     </ClInclude>
     <ClInclude Include="maya\commands\RemapCmds.h">

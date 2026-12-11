@@ -126,7 +126,7 @@ bool PoseSolverScene::channelNegates(const MString& rigNamespace, const std::str
 }
 
 MStatus PoseSolverScene::build(const std::vector<RigPoseSolverData>& solvers, const MString& rigNamespace, const MString& templatePath,
-	const MObject& oRigRoot, MDagModifier& dagMod)
+	const MObject& oRigRoot, MDagModifier& dagMod, const std::string* pPoseData)
 {
 	for (const RigPoseSolverData& solver : solvers)
 	{
@@ -146,6 +146,7 @@ MStatus PoseSolverScene::build(const std::vector<RigPoseSolverData>& solvers, co
 		{
 			PoseSolverDriverArgs driverArgs;
 			driverArgs.id = driver.source;
+			driverArgs.spaceId = driver.space;
 			driverArgs.weight = driver.weight;
 			if (isFloat)
 			{
@@ -165,25 +166,32 @@ MStatus PoseSolverScene::build(const std::vector<RigPoseSolverData>& solvers, co
 			args.drivers.push_back(driverArgs);
 		}
 
-		// The pose file, reflected for a mirror. A float driver that mirrors negated is a mirrorNegate channel of the control.
-		const RigPoseSolverData* pSource = solver.isMirror() ? &solvers[static_cast<std::size_t>(solver.mirrorOf)] : nullptr;
-		PoseSet poses;
-		std::vector<std::string> warnings;
-		std::string error;
-		const auto negatesFloat = [&rigNamespace](const std::string& id)
+		if (pPoseData != nullptr)
 		{
-			return channelNegates(rigNamespace, id);
-		};
-		if (!PoseSolverConfig::poseSetFor(solver, pSource, templatePath.asChar(), negatesFloat, poses, warnings, error))
-		{
-			MGlobal::displayError(MString("Pose solver ") + solver.name.c_str() + ": " + error.c_str());
-			return MStatus::kFailure;
+			args.poseData = *pPoseData;
 		}
-		for (const std::string& warning : warnings)
+		else
 		{
-			MGlobal::displayWarning(MString("Pose solver ") + solver.name.c_str() + ": " + warning.c_str());
+			// The pose file, reflected for a mirror. A float driver that mirrors negated is a mirrorNegate channel of the control.
+			const RigPoseSolverData* pSource = solver.isMirror() ? &solvers[static_cast<std::size_t>(solver.mirrorOf)] : nullptr;
+			PoseSet poses;
+			std::vector<std::string> warnings;
+			std::string error;
+			const auto negatesFloat = [&rigNamespace](const std::string& id)
+			{
+				return channelNegates(rigNamespace, id);
+			};
+			if (!PoseSolverConfig::poseSetFor(solver, pSource, templatePath.asChar(), negatesFloat, poses, warnings, error))
+			{
+				MGlobal::displayError(MString("Pose solver ") + solver.name.c_str() + ": " + error.c_str());
+				return MStatus::kFailure;
+			}
+			for (const std::string& warning : warnings)
+			{
+				MGlobal::displayWarning(MString("Pose solver ") + solver.name.c_str() + ": " + warning.c_str());
+			}
+			args.poseData = poses.poses.empty() ? std::string() : poses.toJsonText();
 		}
-		args.poseData = poses.poses.empty() ? std::string() : poses.toJsonText();
 
 		MObject oSolver;
 		CHECK_MSTATUS_AND_RETURN_IT(RigPoseSolverNode::createPoseSolver(args, dagMod, oSolver));
@@ -255,6 +263,7 @@ MStatus PoseSolverScene::readSolver(const MObject& oSolver, PoseSolverInfo& outI
 		const MPlug pDriver = pDrivers.elementByPhysicalIndex(d);
 		outInfo.driverIds.push_back(pDriver.child(RigPoseSolverNode::aDriverId).asString().asChar());
 		outInfo.driverWeights.push_back(pDriver.child(RigPoseSolverNode::aDriverWeight).asDouble());
+		outInfo.driverSpaceIds.push_back(pDriver.child(RigPoseSolverNode::aDriverSpaceId).asString().asChar());
 	}
 
 	std::string error;
@@ -1089,7 +1098,25 @@ MStatus PoseSolverScene::resolveTarget(const MString& rigNamespace, const std::s
 	return status;
 }
 
-MStatus PoseSolverScene::listTargetCandidates(const MString& rigNamespace, const std::vector<std::string>& driverIds, std::vector<TargetCandidate>& outCandidates)
+namespace
+{
+	// One sentence for a driver a fixup on the target would loop with, used by the target list and the driver list so they say the same.
+	std::string loopReason(const std::string& driverId, const std::string& targetId)
+	{
+		return "driver " + driverId + " depends on " + targetId + "'s child plug or is on its module, so a fixup there would make a dependency cycle";
+	}
+
+	// The module name of a "module.name" driver id, "" when it has no dot.
+	std::string moduleNameOf(const std::string& id)
+	{
+		std::string moduleName;
+		std::string rest;
+		return StringUtils::splitIdentifier(id, moduleName, rest) ? moduleName : std::string();
+	}
+}
+
+MStatus PoseSolverScene::listTargetCandidates(const MString& rigNamespace, const std::vector<std::string>& driverIds, bool isFloat,
+	const MObject& oIgnoreSolver, std::vector<TargetCandidate>& outCandidates)
 {
 	outCandidates.clear();
 	std::vector<MPlug> driverPlugs;
@@ -1097,7 +1124,7 @@ MStatus PoseSolverScene::listTargetCandidates(const MString& rigNamespace, const
 	{
 		MPlug pDriver;
 		MMatrix mRest;
-		CHECK_MSTATUS_AND_RETURN_IT(resolveMatrix(rigNamespace, driverId, pDriver, mRest));
+		CHECK_MSTATUS_AND_RETURN_IT(isFloat ? resolveChannel(rigNamespace, driverId, pDriver) : resolveMatrix(rigNamespace, driverId, pDriver, mRest));
 		driverPlugs.push_back(pDriver);
 	}
 
@@ -1108,6 +1135,10 @@ MStatus PoseSolverScene::listTargetCandidates(const MString& rigNamespace, const
 	for (unsigned int s = 0; s < oSolvers.length(); ++s)
 	{
 		PoseSolverInfo info;
+		if (!oIgnoreSolver.isNull() && MObjectHandle(oSolvers[s]) == MObjectHandle(oIgnoreSolver))
+		{
+			continue;
+		}
 		if (readSolver(oSolvers[s], info))
 		{
 			for (const std::string& targetId : info.targetIds)
@@ -1148,9 +1179,11 @@ MStatus PoseSolverScene::listTargetCandidates(const MString& rigNamespace, const
 			downstream.add(pParentMatrix);
 			for (std::size_t d = 0; d < driverPlugs.size(); ++d)
 			{
-				if (downstream.contains(driverPlugs[d]))
+				// A driver on the target's own module loops too: the module reads this plug, and its sockets and controls read the module.
+				if (downstream.contains(driverPlugs[d]) || (!isFloat && moduleNameOf(driverIds[d]) == moduleName))
 				{
 					candidate.loopsWith.push_back(driverIds[d]);
+					candidate.reason += (candidate.reason.empty() ? "" : "; ") + loopReason(driverIds[d], candidate.id);
 				}
 			}
 			outCandidates.push_back(std::move(candidate));
@@ -1163,9 +1196,14 @@ MStatus PoseSolverScene::listTargetCandidates(const MString& rigNamespace, const
 	return MStatus::kSuccess;
 }
 
-MStatus PoseSolverScene::listDriverCandidates(const MString& rigNamespace, const std::vector<std::string>& targetIds, std::vector<std::string>& outDriverIds)
+MStatus PoseSolverScene::listDriverCandidates(const MString& rigNamespace, const std::vector<std::string>& targetIds, std::vector<std::string>& outDriverIds,
+	std::vector<BlockedDriver>* pOutBlocked)
 {
 	outDriverIds.clear();
+	if (pOutBlocked != nullptr)
+	{
+		pOutBlocked->clear();
+	}
 	bool isFirst = true;
 	for (const std::string& targetId : targetIds)
 	{
@@ -1188,6 +1226,23 @@ MStatus PoseSolverScene::listDriverCandidates(const MString& rigNamespace, const
 		{
 			ids.push_back(candidate.id);
 		}
+		if (pOutBlocked != nullptr)
+		{
+			// What the same listing gives with nothing downstream, less what it gave: the drivers this target's plug feeds.
+			std::vector<ConstraintCandidate> everything;
+			CHECK_MSTATUS_AND_RETURN_IT(RigConstraintNode::listCandidates(plugInfo.oTransform, oModule, DownstreamPlugs(), 0, everything));
+			for (const ConstraintCandidate& candidate : everything)
+			{
+				const auto taken = [&candidate](const BlockedDriver& blocked)
+				{
+					return blocked.id == candidate.id;
+				};
+				if (std::find(ids.begin(), ids.end(), candidate.id) == ids.end() && std::none_of(pOutBlocked->begin(), pOutBlocked->end(), taken))
+				{
+					pOutBlocked->push_back({ candidate.id, targetId, loopReason(candidate.id, targetId) });
+				}
+			}
+		}
 		if (isFirst)
 		{
 			outDriverIds = std::move(ids);
@@ -1201,4 +1256,247 @@ MStatus PoseSolverScene::listDriverCandidates(const MString& rigNamespace, const
 			}), outDriverIds.end());
 	}
 	return MStatus::kSuccess;
+}
+
+MStatus PoseSolverScene::queueDeleteSolver(const MObject& oSolver, MDagModifier& dagMod, std::vector<std::string>& outDeleted, std::vector<std::string>& outWarnings)
+{
+	outDeleted.clear();
+	outWarnings.clear();
+	if (oSolver.isNull() || MFnDependencyNode(oSolver).typeId() != RigPoseSolverNode::id)
+	{
+		MGlobal::displayError("The node is not a rigPoseSolver.");
+		return MStatus::kFailure;
+	}
+
+	// The display first: a ghost reads its fixup's output, so the fixup can only be taken out once the ghost is gone.
+	MObjectArray oDisplays;
+	for (const auto& [index, oGhost] : ghostsOf(oSolver))
+	{
+		oDisplays.append(oGhost);
+	}
+	const MObject oDraw = drawOf(oSolver);
+	if (!oDraw.isNull())
+	{
+		oDisplays.append(oDraw);
+	}
+	for (unsigned int i = 0; i < oDisplays.length(); ++i)
+	{
+		outDeleted.push_back(DagUtils::getPartialPathName(oDisplays[i]).asChar());
+	}
+	if (oDisplays.length() > 0)
+	{
+		CHECK_MSTATUS_AND_RETURN_IT(queueDeleteDisplays(oDisplays, dagMod));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.doIt());
+	}
+
+	// The fixups, found by what the solver's matrix outputs feed (the solver's pose data may be unreadable, so the target list is not used).
+	const MPlug pFixupMatrices(oSolver, RigPoseSolverNode::aFixupMatrices);
+	std::vector<MObject> fixups;
+	for (unsigned int e = 0; e < pFixupMatrices.numElements(); ++e)
+	{
+		const MObject oFixup = fixupOf(oSolver, pFixupMatrices.elementByPhysicalIndex(e).logicalIndex());
+		if (!oFixup.isNull())
+		{
+			fixups.push_back(oFixup);
+		}
+	}
+
+	// Whatever else reads the solver is left unconnected: say so.
+	for (const MPlug& pArray : { MPlug(oSolver, RigPoseSolverNode::aWeights), pFixupMatrices })
+	{
+		for (unsigned int e = 0; e < pArray.numElements(); ++e)
+		{
+			MPlugArray destinations;
+			pArray.elementByPhysicalIndex(e).destinations(destinations);
+			for (unsigned int d = 0; d < destinations.length(); ++d)
+			{
+				if (MFnDependencyNode(destinations[d].node()).typeId() != RigFixupNode::id)
+				{
+					outWarnings.push_back(std::string(destinations[d].name().asChar()) + " reads the solver and is now unconnected");
+				}
+			}
+		}
+	}
+
+	for (const MObject& oFixup : fixups)
+	{
+		outDeleted.push_back(MFnDependencyNode(oFixup).name().asChar());
+		CHECK_MSTATUS_AND_RETURN_IT(RigFixupNode::spliceOut(oFixup, dagMod));
+	}
+
+	// The solver goes first and the fixups after, each only if it is still there: deleting a fixup first took the solver with it.
+	outDeleted.push_back(MFnDependencyNode(oSolver).name().asChar());
+	std::vector<MObject> nodes{ oSolver };
+	nodes.insert(nodes.end(), fixups.begin(), fixups.end());
+	for (const MObject& oNode : nodes)
+	{
+		if (MObjectHandle(oNode).isValid())
+		{
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.MDGModifier::deleteNode(oNode));
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.doIt());
+		}
+	}
+	return MStatus::kSuccess;
+}
+
+namespace
+{
+	bool contains(const std::vector<std::string>& ids, const std::string& id)
+	{
+		return std::find(ids.begin(), ids.end(), id) != ids.end();
+	}
+
+	// The ids of `from` that `to` lacks.
+	std::vector<std::string> missingFrom(const std::vector<std::string>& from, const std::vector<std::string>& to)
+	{
+		std::vector<std::string> missing;
+		for (const std::string& id : from)
+		{
+			if (!contains(to, id))
+			{
+				missing.push_back(id);
+			}
+		}
+		return missing;
+	}
+
+	bool hasRepeat(const std::vector<std::string>& ids)
+	{
+		for (std::size_t i = 0; i < ids.size(); ++i)
+		{
+			if (std::find(ids.begin() + static_cast<std::ptrdiff_t>(i) + 1, ids.end(), ids[i]) != ids.end())
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+}
+
+MStatus PoseSolverScene::queueEditSolver(const MObject& oSolver, const SolverEdit& edit, MDagModifier& dagMod, SolverEditResult& outResult)
+{
+	outResult = SolverEditResult();
+	PoseSolverInfo info;
+	CHECK_MSTATUS_AND_RETURN_IT(readSolver(oSolver, info));
+	const MString solverName = MNamespace::stripNamespaceFromName(MFnDependencyNode(oSolver).name());
+	const MString absNamespace = DagUtils::getAbsoluteNamespace(oSolver);
+	const MString rigNamespace = absNamespace.length() > 1 ? absNamespace.substring(1, absNamespace.length() - 1) : MString();
+	const auto fail = [&solverName](const std::string& why)
+	{
+		MGlobal::displayError(MString("Pose solver ") + solverName + ": " + why.c_str());
+		return MStatus::kFailure;
+	};
+
+	// The solver as the template would write it, with the lists the edit gives.
+	RigPoseSolverData solver;
+	solver.name = solverName.asChar();
+	solver.mode = info.isFloat ? PoseSolverModes::Float : PoseSolverModes::Matrix;
+	solver.kernel = PoseSolverKernels::All[static_cast<std::size_t>(MPlug(oSolver, RigPoseSolverNode::aKernel).asShort())];
+	solver.metric = PoseSolverMetrics::All[static_cast<std::size_t>(MPlug(oSolver, RigPoseSolverNode::aMetric).asShort())];
+	solver.radius = MPlug(oSolver, RigPoseSolverNode::aRadius).asDouble();
+	solver.translationScale = MPlug(oSolver, RigPoseSolverNode::aTranslationScale).asDouble();
+	if (edit.setDrivers)
+	{
+		solver.drivers = edit.drivers;
+	}
+	else
+	{
+		for (std::size_t d = 0; d < info.driverIds.size(); ++d)
+		{
+			solver.drivers.push_back({ info.driverIds[d], info.driverWeights[d], info.driverSpaceIds[d] });
+		}
+	}
+	solver.targets = edit.setTargets ? edit.targets : info.targetIds;
+
+	std::vector<std::string> driverIds;
+	std::vector<double> driverWeights;
+	for (const RigPoseSolverDriverData& driver : solver.drivers)
+	{
+		driverIds.push_back(driver.source);
+		driverWeights.push_back(driver.weight);
+		if (info.isFloat && !driver.space.empty())
+		{
+			return fail("driver " + driver.source + ": a float driver has no space.");
+		}
+	}
+	if (driverIds.empty() || solver.targets.empty())
+	{
+		return fail("a solver needs at least one driver and one target.");
+	}
+	if (hasRepeat(driverIds) || hasRepeat(solver.targets))
+	{
+		return fail("a driver or a target is listed twice.");
+	}
+
+	// A plug is the target of one solver at most.
+	MObjectArray oOthers;
+	findSolvers(absNamespace, oOthers);
+	for (unsigned int s = 0; s < oOthers.length(); ++s)
+	{
+		PoseSolverInfo other;
+		if (MObjectHandle(oOthers[s]) == MObjectHandle(oSolver) || !readSolver(oOthers[s], other))
+		{
+			continue;
+		}
+		for (const std::string& target : solver.targets)
+		{
+			if (contains(other.targetIds, target))
+			{
+				return fail("the target " + target + " is already corrected by " + other.name + ".");
+			}
+		}
+	}
+
+	// The poses fitted to the new lists, as a pose file load fits them. It has to stay solvable, unless it was not before.
+	PoseSet poses = info.poses;
+	outResult.droppedDrivers = missingFrom(info.driverIds, driverIds);
+	outResult.droppedTargets = missingFrom(info.targetIds, solver.targets);
+	bool driversChanged = !outResult.droppedDrivers.empty() || !missingFrom(driverIds, info.driverIds).empty();
+	for (std::size_t d = 0; d < info.driverIds.size() && !driversChanged; ++d)
+	{
+		for (const RigPoseSolverDriverData& driver : solver.drivers)
+		{
+			// The same driver in another space is another location.
+			driversChanged = driversChanged || (driver.source == info.driverIds[d] && driver.space != info.driverSpaceIds[d]);
+		}
+	}
+	PoseSolverConfig::reconcileIds(poses, driverIds, solver.targets, outResult.warnings);
+	if (driversChanged)
+	{
+		for (const Pose& pose : poses.poses)
+		{
+			if (pose.kind == PoseKind::Base)
+			{
+				outResult.recapture.push_back(pose.name);
+			}
+		}
+	}
+	if (!poses.poses.empty())
+	{
+		RbfSolve::Solver trial;
+		std::string error;
+		if (!trial.configure(poses, driverIds, driverWeights, info.settings, error))
+		{
+			if (info.status.empty())
+			{
+				return fail("the poses could not be solved with these drivers and targets (" + error + "). Remove or recapture those poses first.");
+			}
+			outResult.warnings.push_back("the poses still cannot be solved: " + error);
+		}
+	}
+	poses.stampIds(driverIds, solver.targets);
+	const std::string poseData = poses.poses.empty() ? std::string() : poses.toJsonText();
+
+	// The rig root is read before the node goes: the new solver is listed on it as the old one was.
+	const MPlug pRigRoot = MPlug(oSolver, RigPoseSolverNode::aRigRoot).source();
+	const MObject oRigRoot = pRigRoot.isNull() ? MObject::kNullObj : pRigRoot.node();
+
+	std::vector<std::string> deleted;
+	std::vector<std::string> consumers;
+	CHECK_MSTATUS_AND_RETURN_IT(queueDeleteSolver(oSolver, dagMod, deleted, consumers));
+	for (const std::string& consumer : consumers)
+	{
+		outResult.warnings.push_back(consumer);
+	}
+	return build({ solver }, rigNamespace, MString(), oRigRoot, dagMod, &poseData);
 }

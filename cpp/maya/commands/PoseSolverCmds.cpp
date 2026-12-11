@@ -31,6 +31,9 @@ namespace
 	constexpr const char* kFromControlsFlag{ "-fromControls" };
 	constexpr const char* kTargetFlag{ "-target" };
 	constexpr const char* kDriverFlag{ "-driver" };
+	constexpr const char* kSpaceFlag{ "-space" };
+	constexpr const char* kSolverFlag{ "-solver" };
+	constexpr const char* kModeFlag{ "-mode" };
 	constexpr const char* kNameFlag{ "-name" };
 	constexpr const char* kToFlag{ "-toSolver" };
 	constexpr const char* kFileFlag{ "-file" };
@@ -525,6 +528,16 @@ MStatus GetRigPoseSolverCmd::doIt(const MArgList& args)
 	report[PoseSolverReport::Name] = info.name;
 	report[PoseSolverReport::Mode] = info.isFloat ? PoseSolverModes::Float : PoseSolverModes::Matrix;
 	report[PoseSolverReport::Drivers] = info.driverIds;
+	nlohmann::json driverSpecs = nlohmann::json::array();
+	for (std::size_t d = 0; d < info.driverIds.size(); ++d)
+	{
+		nlohmann::json spec = nlohmann::json::object();
+		spec[TemplateKey::SolverDriverSource] = info.driverIds[d];
+		spec[TemplateKey::SolverDriverSpace] = info.driverSpaceIds[d];
+		spec[TemplateKey::DriverWeight] = info.driverWeights[d];
+		driverSpecs.push_back(spec);
+	}
+	report[PoseSolverReport::DriverSpecs] = driverSpecs;
 	report[PoseSolverReport::Targets] = info.targetIds;
 	report[PoseSolverReport::Status] = info.status;
 	nlohmann::json weights = nlohmann::json::object();
@@ -560,6 +573,10 @@ MSyntax GetRigPoseSolverCandidatesCmd::newSyntax()
 	CHECK_MSTATUS(syntax.makeFlagMultiUse(kTargetFlag));
 	CHECK_MSTATUS(syntax.addFlag("-drv", kDriverFlag, MSyntax::kString));
 	CHECK_MSTATUS(syntax.makeFlagMultiUse(kDriverFlag));
+	CHECK_MSTATUS(syntax.addFlag("-spc", kSpaceFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.makeFlagMultiUse(kSpaceFlag));
+	CHECK_MSTATUS(syntax.addFlag("-sv", kSolverFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-md", kModeFlag, MSyntax::kString));
 	return syntax;
 }
 
@@ -575,8 +592,38 @@ MStatus GetRigPoseSolverCandidatesCmd::doIt(const MArgList& args)
 	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringList(argData, kTargetFlag, targetIds));
 	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringList(argData, kDriverFlag, driverIds));
 
+	// A solver being edited: its own targets are not taken, and it names the mode unless the flag does.
+	MObject oSolver;
+	bool isFloat = false;
+	if (argData.isFlagSet(kSolverFlag))
+	{
+		MString solverName;
+		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kSolverFlag, 0, solverName));
+		if (!DagUtils::getMObjectFromName(solverName, oSolver) || MFnDependencyNode(oSolver).typeId() != RigPoseSolverNode::id)
+		{
+			MGlobal::displayError(solverName + " is not a rigPoseSolver node.");
+			return MStatus::kFailure;
+		}
+		isFloat = MPlug(oSolver, RigPoseSolverNode::aMode).asShort() == PoseSolverModes::FloatIndex;
+	}
+	if (argData.isFlagSet(kModeFlag))
+	{
+		MString mode;
+		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kModeFlag, 0, mode));
+		if (enumIndexOf(PoseSolverModes::All, mode.asChar()) < 0)
+		{
+			MGlobal::displayError(MString(aCommandString) + ": mode must be 'matrix' or 'float'.");
+			return MStatus::kFailure;
+		}
+		isFloat = mode == PoseSolverModes::Float;
+	}
+	// A driver's space is read by the solver like the driver is, so it loops where the driver does.
+	std::vector<std::string> spaceIds;
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringList(argData, kSpaceFlag, spaceIds));
+	driverIds.insert(driverIds.end(), spaceIds.begin(), spaceIds.end());
+
 	std::vector<PoseSolverScene::TargetCandidate> candidates;
-	CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::listTargetCandidates(rigNamespace, driverIds, candidates));
+	CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::listTargetCandidates(rigNamespace, driverIds, isFloat, oSolver, candidates));
 
 	nlohmann::json report = nlohmann::json::object();
 	nlohmann::json targets = nlohmann::json::array();
@@ -587,6 +634,7 @@ MStatus GetRigPoseSolverCandidatesCmd::doIt(const MArgList& args)
 		entry[PoseCandidateReport::Control] = std::string(DagUtils::getPartialPathName(candidate.oControl).asChar());
 		entry[PoseCandidateReport::Solver] = candidate.solver;
 		entry[PoseCandidateReport::LoopsWith] = candidate.loopsWith;
+		entry[PoseCandidateReport::Reason] = candidate.reason;
 		targets.push_back(entry);
 	}
 	report[PoseCandidateReport::Targets] = targets;
@@ -594,8 +642,19 @@ MStatus GetRigPoseSolverCandidatesCmd::doIt(const MArgList& args)
 	if (!targetIds.empty())
 	{
 		std::vector<std::string> candidateDrivers;
-		CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::listDriverCandidates(rigNamespace, targetIds, candidateDrivers));
+		std::vector<PoseSolverScene::BlockedDriver> blocked;
+		CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::listDriverCandidates(rigNamespace, targetIds, candidateDrivers, &blocked));
 		report[PoseCandidateReport::Drivers] = candidateDrivers;
+		nlohmann::json blockedList = nlohmann::json::array();
+		for (const PoseSolverScene::BlockedDriver& driver : blocked)
+		{
+			nlohmann::json entry = nlohmann::json::object();
+			entry[PoseCandidateReport::Id] = driver.id;
+			entry[PoseCandidateReport::Target] = driver.target;
+			entry[PoseCandidateReport::Reason] = driver.reason;
+			blockedList.push_back(entry);
+		}
+		report[PoseCandidateReport::BlockedDrivers] = blockedList;
 	}
 	setResult(MString(report.dump().c_str()));
 	return MStatus::kSuccess;

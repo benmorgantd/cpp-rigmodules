@@ -848,6 +848,7 @@ namespace PoseSolverReport
 	inline constexpr const char* Name{ "name" };
 	inline constexpr const char* Mode{ "mode" };
 	inline constexpr const char* Drivers{ "drivers" };
+	inline constexpr const char* DriverSpecs{ "driverSpecs" };   // [{source, space, weight}]: the drivers as a template writes them
 	inline constexpr const char* Targets{ "targets" };
 	inline constexpr const char* Status{ "status" };
 	inline constexpr const char* Weights{ "weights" };
@@ -863,6 +864,19 @@ namespace PoseCandidateReport
 	inline constexpr const char* Control{ "control" };
 	inline constexpr const char* Solver{ "solver" };         // the solver that already corrects the plug, "" for none
 	inline constexpr const char* LoopsWith{ "loopsWith" };   // the given drivers that already depend on the plug
+	inline constexpr const char* Reason{ "reason" };         // in words, why a fixup on the plug would loop with them: "" when it would not
+	inline constexpr const char* BlockedDrivers{ "blockedDrivers" };   // [{id, target, reason}]: drivers left out of `drivers`, and why
+	inline constexpr const char* Target{ "target" };         // inside a blocked driver: the given target whose plug it depends on
+}
+
+// The keys of editRigPoseSolver's JSON result, which tools read.
+namespace PoseEditReport
+{
+	inline constexpr const char* Name{ "name" };
+	inline constexpr const char* Warnings{ "warnings" };
+	inline constexpr const char* Recapture{ "recapture" };               // base poses whose location no longer matches their drivers
+	inline constexpr const char* DroppedDrivers{ "droppedDrivers" };     // driver ids no pose names any more
+	inline constexpr const char* DroppedTargets{ "droppedTargets" };     // target ids whose fixups are gone from every pose
 }
 
 namespace PoseSolverKernels
@@ -903,6 +917,7 @@ namespace PoseSolverAttr
 	inline constexpr const char* DriverRest{ "driverRest" };               //   its world matrix at rest
 	inline constexpr const char* DriverSpaceMatrix{ "driverSpaceMatrix" }; //   the optional space's live world matrix, identity when unconnected
 	inline constexpr const char* DriverSpaceRest{ "driverSpaceRest" };     //   and at rest
+	inline constexpr const char* DriverSpaceId{ "driverSpaceId" };         //   the space's "module.name" ("" for none), so an edit can build the driver again
 	inline constexpr const char* DriverValue{ "driverValue" };             //   the channel's value (float mode)
 	inline constexpr const char* DriverWeight{ "driverWeight" };           //   scales the driver's share of a distance
 	inline constexpr const char* TargetIds{ "targetIds" };                 // JSON array of "module.childPlug" ids, the order of fixups

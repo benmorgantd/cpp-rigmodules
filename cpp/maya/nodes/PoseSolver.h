@@ -25,6 +25,7 @@
 struct PoseSolverDriverArgs
 {
 	std::string id;                  // "module.name" or "control.channel": the id the pose file uses
+	std::string spaceId;             // matrix mode: the space's "module.name", kept on the node so the driver can be built again
 	MPlug pMatrix;                   // matrix mode
 	MMatrix mRest;
 	MPlug pSpaceMatrix;              // matrix mode, null for no space
@@ -86,6 +87,7 @@ public:
 	static MObject aDriverRest;
 	static MObject aDriverSpaceMatrix;
 	static MObject aDriverSpaceRest;
+	static MObject aDriverSpaceId;       // string, not read by the solve
 	static MObject aDriverValue;
 	static MObject aDriverWeight;
 	static MObject aTargetIds;           // JSON array of strings

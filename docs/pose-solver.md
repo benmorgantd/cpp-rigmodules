@@ -101,6 +101,15 @@ cmds.hideRigPoseSolvers(namespace="hero_body")
 - The pose display draws a frame at the driver for each base pose (a matrix driver) or a bar on the control for each float pose, labelled with the pose's name and as bright as its weight: full colour at weight 1, a faint ghost of it at 0, so a pose out of reach is still there to read. A float bar sits 10 units out along the control's X (it turns with the control), so frame the camera on it to see it. Show again after editing poses to redraw it.
 - Nothing is keyed and nothing here is part of the rig: a template builds the same solvers from the saved file.
 
+## Editing and deleting a solver
+
+A solver in a scene can be changed or removed without touching the template.
+
+- [`deleteRigPoseSolver`](commands.md#deleterigposesolver) removes the solver, its fixups, its ghosts and its draw. Each corrected plug goes back to the constraint (then the push out), as if the solver had never been there. One undo step.
+- [`editRigPoseSolver`](commands.md#editrigposesolver) gives the solver a new driver list, a new target list, or both. It rebuilds the solver under the same name and settings, and fits the poses the way a pose file load does: ids that are gone drop out, new ids start at the identity. Base poses made with other drivers are listed in `recapture`: capture them again. An edit that would leave the poses unsolvable, make a dependency cycle or take a target another solver corrects is refused and changes nothing.
+- Both are scene-only. A rebuild from the template brings the template's solver back, so write the change into the template's `poseSolvers` to keep it.
+- A solver made by the mirror of a template pair is a separate solver: editing one does not edit its twin.
+
 ## Commands
 
-[`showRigPoseSolvers`](commands.md#showrigposesolvers), [`hideRigPoseSolvers`](commands.md#hiderigposesolvers), [`setRigPose`](commands.md#setrigpose), [`getRigPoseSolverCandidates`](commands.md#getrigposesolvercandidates), [`removeRigPose`](commands.md#removerigpose), [`renameRigPose`](commands.md#renamerigpose), [`mirrorRigSolverPose`](commands.md#mirrorrigsolverpose), [`saveRigSolverPoses`](commands.md#saverigsolverposes), [`loadRigSolverPoses`](commands.md#loadrigsolverposes), [`getRigPoseSolver`](commands.md#getrigposesolver) and [`createRigPoseSolvers`](commands.md#createrigposesolvers).
+[`deleteRigPoseSolver`](commands.md#deleterigposesolver), [`editRigPoseSolver`](commands.md#editrigposesolver), [`showRigPoseSolvers`](commands.md#showrigposesolvers), [`hideRigPoseSolvers`](commands.md#hiderigposesolvers), [`setRigPose`](commands.md#setrigpose), [`getRigPoseSolverCandidates`](commands.md#getrigposesolvercandidates), [`removeRigPose`](commands.md#removerigpose), [`renameRigPose`](commands.md#renamerigpose), [`mirrorRigSolverPose`](commands.md#mirrorrigsolverpose), [`saveRigSolverPoses`](commands.md#saverigsolverposes), [`loadRigSolverPoses`](commands.md#loadrigsolverposes), [`getRigPoseSolver`](commands.md#getrigposesolver) and [`createRigPoseSolvers`](commands.md#createrigposesolvers).
