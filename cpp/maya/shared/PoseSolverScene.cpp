@@ -704,8 +704,19 @@ namespace
 					// space's live matrix. Without a space both are the identity.
 					const MMatrix mRest = DagUtils::getMatrixFromPlug(pDriver.child(RigPoseSolverNode::aDriverRest));
 					const MMatrix mSpaceRest = DagUtils::getMatrixFromPlug(pDriver.child(RigPoseSolverNode::aDriverSpaceRest));
-					frame.mStatic = mRest * mSpaceRest.inverse() * MathUtils::toMMatrix(FixupBlend::toMatrix(found->second.motion));
 					frame.pFollow = pDriver.child(RigPoseSolverNode::aDriverSpaceMatrix).source();
+					if (frame.pFollow.isNull())
+					{
+						// No space: the solver measures the driver in the world, so the pose has no frame to hang from. Its label (and axes) sit at
+						// the driver's live world matrix instead, so they follow the driver when a parent of it moves; the poses of a driver
+						// share that place, and each is as bright as its weight.
+						frame.mStatic = MMatrix::identity;
+						frame.pFollow = pDriver.child(RigPoseSolverNode::aDriverMatrix).source();
+					}
+					else
+					{
+						frame.mStatic = mRest * mSpaceRest.inverse() * MathUtils::toMMatrix(FixupBlend::toMatrix(found->second.motion));
+					}
 					frame.style = DrawNodeAttr::FrameStyleAxes;
 				}
 				frames.push_back(frame);

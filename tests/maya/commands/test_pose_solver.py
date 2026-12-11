@@ -758,6 +758,29 @@ class PoseSolverSpaceDriver(PoseSolverTestCase):
         self.assertEqual(cmds.getAttr(draws()[0] + ".frameLabel"), ["raised"])
 
 
+class PoseSolverDrawFollowsDriver(PoseSolverTestCase):
+    """A driver with no space is solved in the world, so its labels sit at the driver's live world position."""
+
+    # aim_01_R_MOD.aim is a child of the control MOVER, 2 units off its pivot, so turning MOVER carries the driver around it.
+    AIM_ENTRY = dict(LIVE_ENTRY, drivers=[{"source": "aim_01_R_MOD.aim"}])
+
+    def test_the_label_follows_the_driver_when_its_parent_moves(self):
+        self.build_with_solver(self.AIM_ENTRY)
+        turn(90)
+        capture("raised")
+        cmds.showRigPoseSolvers(namespace=config.RIG_NAMESPACE)
+        draw = draws()[0]
+        driver_plug = SOLVER + ".drivers[0].driverMatrix"
+        at_pose = cmds.getAttr(driver_plug)[12:15]
+        for angle in (30, -45, 90):
+            turn(angle)
+            driver = cmds.getAttr(driver_plug)[12:15]
+            if angle != 90:
+                self.assertGreater(sum((a - b) ** 2 for a, b in zip(at_pose, driver)), 1.0, "the driver did not move with its parent")
+            for got, wanted in zip(cmds.getAttr(draw + ".frameMatrix[0]")[12:15], driver):
+                self.assertAlmostEqual(got, wanted, places=4)
+
+
 class PoseSolverDraw(PoseSolverTestCase):
     """The rigDraw pose display: a labelled frame per matrix pose, dimmed by the live weight."""
 

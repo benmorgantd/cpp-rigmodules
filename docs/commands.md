@@ -1690,7 +1690,7 @@ cmds.showRigPoseSolvers(namespace="hero_body")
 ```
 
 - A **ghost** for each fixup target: an orange sphere, named `<fixup name>_ghost`, that follows where the control would be with no animation on it, with the live fixup in it. Move and rotate it to say what the fixup should be here, then `cmds.setRigPose(solver, pose="raise90", capture=True)` reads it. The ghost's transform is its offset from the live frame; its `radius` attribute sizes it.
-- A **rigDraw** for each solver with poses, named `<solver name>_poseDraw`: one frame per base pose and matrix driver (the driver as it is at that pose, in its space's frame), or one bar per pose and float driver (along the control's X, the largest value 10 units out, a row for each driver). Each is labelled with its pose and dimmed by the pose's live weight.
+- A **rigDraw** for each solver with poses, named `<solver name>_poseDraw`: one frame per base pose and matrix driver (the driver as it is at that pose, in its space's frame; a driver with no space has them all at its live world matrix, so they follow it when a parent moves), or one bar per pose and float driver (along the control's X, the largest value 10 units out, a row for each driver). Each is labelled with its pose and dimmed by the pose's live weight.
 
 A ghost that is already there stays where it is, and the draws are made again, so run it after editing poses to refresh them. A draw is a snapshot of the poses and is not kept in a saved scene: hide before saving.
 
