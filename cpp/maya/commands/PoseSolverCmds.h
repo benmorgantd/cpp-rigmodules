@@ -36,6 +36,11 @@ protected:
 // cmds.setRigPose("shoulder_00_L_CON", pose="raiseForward", capture=True, combo=["raise90", "forward90"], fixups=...)
 //   -> a combo of 2 to 4 base poses: no location, its weight is the product of its parents', its fixup a residual on top of theirs.
 //   `controlPose` (JSON text, control name to channel values) is stored as the pose's snapshot for tooling.
+// cmds.setRigPose("shoulder_00_L_CON", pose="raise90", capture=True, fromControls=True)
+//   -> the pose's name. The fixups come from the targets' own controls: pose a target's control with its channels, and the fixup is that
+//   offset on top of the live one, as a ghost's would be. Each moved control then goes back to rest in the same undo step, so the offset is
+//   not counted twice. A target with neither a moved control nor a ghost keeps its fixup. Fails when a target's ghost and control are
+//   both moved, or a moved control has a locked, keyed or driven translate, rotate or scale off its rest. Needs `capture`, not `fixups`.
 // With `capture` and no `fixups`, the ghosts of showRigPoseSolvers give the fixups: each target with a ghost is posed where its ghost is
 //   (the live fixup moved by the ghost's transform), and the ghosts go back to no offset. A solver with no ghosts captures the location
 //   only. Without `controlPose`, a capture stores the channels of the controls the drivers belong to as the pose's `controlPose`, so a
@@ -119,6 +124,23 @@ public:
 //   -> JSON text: {"name", "mode", "drivers": [ids], "targets": [ids], "status": "" or why the solve is not running,
 //   "weights": {pose name: live weight}, "poses": the pose file's object}. Not undoable.
 class GetRigPoseSolverCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+};
+
+// cmds.getRigPoseSolverCandidates(namespace="skel", driver=["spine_00_M_MOD.end"], target=["deltoid_00_L_MOD.start"])
+//   -> JSON text: {"targets": [{"id", "control", "solver", "loopsWith"}], "drivers": [ids]}. `targets` is every child plug of the
+//   namespace's modules that a pose solver can correct: it has a control and a parent feeding it. "solver" names the one that corrects it
+//   already ("" for none). "loopsWith" lists the `driver` ids that already depend on the plug, which a fixup there would make a
+//   dependency cycle through. `drivers` appears only when `target` is given: the matrix driver ids ("module.name") that depend on none of
+//   those targets' plugs and are on none of their modules, as getRigConstraintCandidates lists them for one control. Not undoable.
+class GetRigPoseSolverCandidatesCmd : public MPxCommand
 {
 public:
 	MStatus doIt(const MArgList& args) override;

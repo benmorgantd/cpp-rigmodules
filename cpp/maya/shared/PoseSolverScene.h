@@ -4,6 +4,7 @@
 #include "core/RbfSolve.h"
 #include "core/RigJsonStructs.h"
 #include "core/RigTemplateValidation.h"
+#include "maya/shared/RigModule.h"
 
 #include <map>
 #include <string>
@@ -106,6 +107,39 @@ public:
 	// ghost's transform, as translate, rotate and scale. oOutGhosts lists the ghosts read. Empty when the solver has no ghost.
 	static void readGhostFixups(const PoseSolverInfo& info, std::map<std::string, FixupBlend::Trs>& outPosed, MObjectArray& oOutGhosts);
 
-	// Queues a ghost back to no offset. After a capture the fixup output has moved to where the ghost was, so the ghost starts again.
-	static MStatus queueResetGhosts(const MObjectArray& oGhosts, MDagModifier& dagMod);
+	// What the targets' own controls say the fixups should be, merged into outPosed (which readGhostFixups filled, or is empty). A control
+	// hangs from its plug's delta, so its local matrix is its offset from the frame the fixup now makes, the same thing a ghost's
+	// transform is: a moved control's fixup is that offset times the live one. A target whose control is at rest and that has no ghost is
+	// given its live fixup, so a capture leaves it as it is. oOutControls lists the controls that were moved, for queueResetOffsets.
+	// False, with outError set, when a target has no control, when a ghost and a control of one target are both moved (which of the two
+	// to believe is the animator's to say), or when a moved control has a locked, keyed or driven transform channel off its rest: it could
+	// not go back to rest, so the offset would be counted twice.
+	static bool readControlFixups(const PoseSolverInfo& info, std::map<std::string, FixupBlend::Trs>& inOutPosed, MObjectArray& oOutControls, std::string& outError);
+
+	// Queues each transform's translate, rotate and scale back to no offset: a ghost after a capture (the fixup output has moved to where
+	// it was, so it starts again), or a control after readControlFixups (the fixup now holds its offset). A locked or driven channel is
+	// left alone.
+	static MStatus queueResetOffsets(const MObjectArray& oTransforms, MDagModifier& dagMod);
+
+	// The module and child plug a target id "module.childPlug" names, in rigNamespace (without colons at its ends). outPlug.oTransform is the
+	// control the plug's fixup corrects, null when the plug has none. Displays its own error.
+	static MStatus resolveTarget(const MString& rigNamespace, const std::string& targetId, MObject& oOutModule, RigModuleChildPlugInfo& outPlug);
+
+	// A child plug a pose solver could correct.
+	struct TargetCandidate
+	{
+		std::string id;                       // "module.childPlug"
+		MObject oControl;
+		std::string solver;                   // the solver that corrects it already, "" for none
+		std::vector<std::string> loopsWith;   // the drivers given that already depend on the plug
+	};
+
+	// Every child plug in the namespace that has a control and a parent feeding it (what createRigPoseSolvers needs of a target). For each
+	// driver id given ("module.name", as a matrix driver), loopsWith lists the plugs it already depends on, which a fixup there would
+	// make a dependency cycle through. Fails, with the reason displayed, when a driver id does not resolve.
+	static MStatus listTargetCandidates(const MString& rigNamespace, const std::vector<std::string>& driverIds, std::vector<TargetCandidate>& outCandidates);
+
+	// The matrix driver ids ("module.name") a solver on these targets may read: every socket and control of the rig that depends on none
+	// of the targets' plugs and is on none of their modules, as getRigConstraintCandidates lists for one control.
+	static MStatus listDriverCandidates(const MString& rigNamespace, const std::vector<std::string>& targetIds, std::vector<std::string>& outDriverIds);
 };

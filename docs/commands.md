@@ -3,7 +3,7 @@
 Every command:
 
 - Takes the nodes it acts on **by name**. None of them reads the selection, except `setRigMeshId`, `pruneToMaxInfluences`, `smoothSkinWeights` and `bakeDeltaMushToSkinCluster` when nothing is named.
-- Is undoable, apart from the queries `getRigControls`, `getRigControlInfo`, `getRigControlChannels`, `getRigControlSpace`, `getRigMirrorControl`, `getRigKeys`, `getRigInfo`, `getRigMarkers`, `getRigPushOutCapsule`, `getRigGuides`, `getRigJointPlanarity`, `getRigPoseSolver` and `getRigRemap`, and `saveRigControlShapes`, `saveRigSkinWeights`, `saveRigSkeleton`, `saveRigMarkers`, `saveRigGuides` and `saveRigSolverPoses` (they write a file and change nothing in the scene).
+- Is undoable, apart from the queries `getRigControls`, `getRigControlInfo`, `getRigControlChannels`, `getRigControlSpace`, `getRigMirrorControl`, `getRigKeys`, `getRigInfo`, `getRigMarkers`, `getRigPushOutCapsule`, `getRigGuides`, `getRigJointPlanarity`, `getRigPoseSolver`, `getRigPoseSolverCandidates` and `getRigRemap`, and `saveRigControlShapes`, `saveRigSkinWeights`, `saveRigSkeleton`, `saveRigMarkers`, `saveRigGuides` and `saveRigSolverPoses` (they write a file and change nothing in the scene).
 - Reports errors through `displayError`. From Python, the error text arrives as a `RuntimeError`.
 
 Examples use Python `maya.cmds` (`from maya import cmds`). Flags are keyword arguments named by their long flag name. A flag that can be given several times takes a list.
@@ -1503,8 +1503,23 @@ Object: a `rigPoseSolver` node. Without `capture`, a name already in the solver 
 | `combo` | string, multi-use | The two to four base poses a combo is made of. Needs `capture` |
 | `fixups` | string | JSON text: target id to `translate`, `rotate` (degrees) and `scale`. Used in place of reading the ghosts. Needs `capture` |
 | `controlPose` | string | JSON text of the control channels that were posed, kept with the pose for tools. The solver never reads it. A capture without it stores the channels of the controls the drivers belong to |
+| `fromControls` | bool | Read the fixups from the targets' own controls (see below). Needs `capture`, and does not go with `fixups` |
 
 With `capture` and no `fixups`, the [ghosts](#showrigposesolvers) give the fixups: each target that has a ghost is posed where its ghost is, and the ghosts go back to no offset. A solver with no ghosts captures the drivers' location only, and the pose keeps the fixups it had.
+
+With `fromControls=True` the targets' own controls give them instead. Pose a target's control with its translate, rotate and scale, as an animator would, and capture:
+
+```python
+cmds.setAttr("hero_body:deltoidHelper_00_L_CTRL.translateY", 0.4)
+cmds.setRigPose("hero_body:shoulderFix_00_L_CON", pose="raise90", capture=True, fromControls=True)
+# The control is back at 0, and the fixup holds the 0.4
+```
+
+- The fixup is the control's offset on top of the fixup that is live now, the same thing a ghost's transform is, so capturing again refines the pose. A combo stores the residual over its parents either way.
+- Each control that was moved goes back to rest in the same undo step, so its offset is not counted by the control and the fixup both. It does not jump in the viewport.
+- A target whose control is at rest, and that has no moved ghost, keeps its fixup. No ghosts need to be shown, and a moved ghost on a target whose control is at rest is still read.
+- It fails, and changes nothing, when a target's ghost and control are both moved, or when a moved control has a translate, rotate or scale channel that is locked, keyed or driven and off its rest: it could not go back to rest. A keyed control at rest is fine.
+- [`getRigPoseSolverCandidates`](#getrigposesolvercandidates) lists the targets that have controls.
 
 Undoable.
 
@@ -1577,6 +1592,25 @@ cmds.getRigPoseSolver("hero_body:shoulderFix_00_L_CON")
 ```
 
 Object: a `rigPoseSolver` node. `weights` is the live weight of each pose, and `poses` is the pose file's content. Not undoable.
+
+## getRigPoseSolverCandidates
+
+Lists what a pose solver can be built on: the child plugs that have a control, and the matrix drivers that would not make a dependency cycle. Returns JSON text.
+
+```python
+import json
+json.loads(cmds.getRigPoseSolverCandidates(namespace="hero_body", driver=["spine_00_M_MOD.end"], target=["deltoidHelper_00_L_MOD.start"]))
+# {"targets": [{"id": "deltoidHelper_00_L_MOD.start", "control": "hero_body:deltoidHelper_00_L_CTRL", "solver": "", "loopsWith": []}, ...],
+#  "drivers": ["spine_00_M_MOD.end", "armFk_00_L_MOD.start", ...]}
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `namespace` | string | The rig's namespace. Defaults to the current one |
+| `driver` | string, multi-use | `module.name` ids of matrix drivers. Each target lists those that already depend on its plug in `loopsWith`, which a fixup there would make a dependency cycle through |
+| `target` | string, multi-use | `module.childPlug` ids. When given, `drivers` is added: the driver ids that depend on none of these plugs and are on none of their modules, as [`getRigConstraintCandidates`](#getrigconstraintcandidates) lists them for one control |
+
+`targets` has an entry for every child plug of the namespace's modules that has a control and a parent feeding it, sorted by id: `control` is the control's name, and `solver` the solver that corrects the plug already (`""` for none). A plug with no control is left out, so it is never offered. Not undoable.
 
 ## getRigRemap
 

@@ -854,6 +854,17 @@ namespace PoseSolverReport
 	inline constexpr const char* Poses{ "poses" };
 }
 
+// The keys of getRigPoseSolverCandidates' JSON result, which tools read.
+namespace PoseCandidateReport
+{
+	inline constexpr const char* Targets{ "targets" };       // [{id, control, solver, loopsWith}]
+	inline constexpr const char* Drivers{ "drivers" };       // matrix driver ids that depend on none of the given targets
+	inline constexpr const char* Id{ "id" };
+	inline constexpr const char* Control{ "control" };
+	inline constexpr const char* Solver{ "solver" };         // the solver that already corrects the plug, "" for none
+	inline constexpr const char* LoopsWith{ "loopsWith" };   // the given drivers that already depend on the plug
+}
+
 namespace PoseSolverKernels
 {
 	inline constexpr std::array<const char*, 3> All{ "gaussian", "inverseQuadratic", "linear" };

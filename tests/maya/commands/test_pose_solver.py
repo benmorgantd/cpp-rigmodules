@@ -569,6 +569,178 @@ class PoseSolverFloatGhosts(PoseSolverTestCase):
         self.assertAlmostEqual(cmds.getAttr(ghosts()[0] + ".translateY"), 0.0, places=6)
 
 
+def candidates(**flags):
+    return json.loads(cmds.getRigPoseSolverCandidates(namespace=config.RIG_NAMESPACE, **flags))
+
+
+def target_control():
+    return next(t["control"] for t in candidates()["targets"] if t["id"] == TARGET)
+
+
+def stored_fixups(pose=0):
+    return solver_report()["poses"]["poses"][pose].get("fixups", {})
+
+
+class PoseSolverFromControls(PoseSolverTestCase):
+    """setRigPose(capture=True, fromControls=True): the target's own control, posed by its channels, is read as the fixup and then put
+    back to rest."""
+
+    def setUp(self):
+        super().setUp()
+        self.build_with_solver(LIVE_ENTRY)
+        turn(90)
+        cmds.setRigPose(SOLVER, pose="raised")
+        self.control = target_control()
+
+    def from_controls(self):
+        return cmds.setRigPose(SOLVER, pose="raised", capture=True, fromControls=True)
+
+    def world(self):
+        return cmds.xform(self.control, query=True, worldSpace=True, translation=True)
+
+    def test_a_moved_control_becomes_the_fixup_and_goes_back_to_rest_without_moving_in_the_world(self):
+        cmds.setAttr(self.control + ".translateY", 0.5)
+        posed = self.world()
+        self.from_controls()
+        for got, wanted in zip(fixup_translation(), (0.0, 0.5, 0.0)):
+            self.assertAlmostEqual(got, wanted, places=4)
+        for channel in ("translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ"):
+            self.assertAlmostEqual(cmds.getAttr(self.control + "." + channel), 0.0, places=6)
+        for got, wanted in zip(self.world(), posed):
+            self.assertAlmostEqual(got, wanted, places=4)
+        self.assertEqual(cmds.getAttr(self.control + ".scaleY"), 1.0)
+        turn(0)
+        for got in fixup_translation():
+            self.assertAlmostEqual(got, 0.0, places=5)
+
+    def test_a_rotated_control_stores_the_same_fixup_as_the_same_move_of_the_ghost(self):
+        cmds.showRigPoseSolvers(namespace=config.RIG_NAMESPACE)
+        cmds.setAttr(ghosts()[0] + ".translateY", 0.4)
+        cmds.setAttr(ghosts()[0] + ".rotateZ", 20)
+        cmds.setRigPose(SOLVER, pose="raised", capture=True)
+        by_ghost = stored_fixups()
+        cmds.removeRigPose(SOLVER, pose="raised")
+        cmds.setRigPose(SOLVER, pose="raised")
+        cmds.setAttr(self.control + ".translateY", 0.4)
+        cmds.setAttr(self.control + ".rotateZ", 20)
+        self.from_controls()
+        by_control = stored_fixups()
+        self.assertEqual(by_ghost.keys(), by_control.keys())
+        for part in ("translate", "rotate", "scale"):
+            for got, wanted in zip(by_control[TARGET].get(part, []), by_ghost[TARGET].get(part, [])):
+                self.assertAlmostEqual(got, wanted, places=4)
+
+    def test_a_second_capture_moves_from_the_live_fixup_not_from_the_rest(self):
+        cmds.setAttr(self.control + ".translateY", 0.5)
+        self.from_controls()
+        cmds.setAttr(self.control + ".translateY", 0.25)
+        self.from_controls()
+        for got, wanted in zip(fixup_translation(), (0.0, 0.75, 0.0)):
+            self.assertAlmostEqual(got, wanted, places=4)
+
+    def test_a_control_at_rest_leaves_the_fixup_alone(self):
+        capture("raised")
+        self.from_controls()
+        for got, wanted in zip(fixup_translation(), (0.0, 0.5, 0.0)):
+            self.assertAlmostEqual(got, wanted, places=4)
+
+    def test_undo_puts_the_control_and_the_pose_back_in_one_step(self):
+        cmds.setAttr(self.control + ".translateY", 0.5)
+        self.from_controls()
+        cmds.undo()
+        self.assertEqual(stored_fixups(), {})
+        self.assertAlmostEqual(cmds.getAttr(self.control + ".translateY"), 0.5, places=5)
+
+    def test_a_keyed_channel_that_is_off_its_rest_is_refused_and_nothing_changes(self):
+        cmds.setAttr(self.control + ".translateY", 0.5)
+        cmds.setKeyframe(self.control, attribute="translateY")
+        self.assertMayaError(self.from_controls, "keyed")
+        self.assertEqual(stored_fixups(), {})
+        self.assertAlmostEqual(cmds.getAttr(self.control + ".translateY"), 0.5, places=5)
+
+    def test_a_locked_channel_that_is_off_its_rest_is_refused(self):
+        cmds.setAttr(self.control + ".translateY", 0.5)
+        cmds.setAttr(self.control + ".translateY", lock=True)
+        self.assertMayaError(self.from_controls, "locked")
+        self.assertEqual(stored_fixups(), {})
+
+    def test_a_keyed_control_that_is_at_rest_is_not_a_problem(self):
+        cmds.setKeyframe(self.control, attribute="translateY")
+        self.from_controls()
+        self.assertEqual(stored_fixups(), {})
+
+    def test_a_moved_ghost_and_a_moved_control_on_one_target_are_refused(self):
+        cmds.showRigPoseSolvers(namespace=config.RIG_NAMESPACE)
+        cmds.setAttr(ghosts()[0] + ".translateY", 0.3)
+        cmds.setAttr(self.control + ".translateY", 0.2)
+        self.assertMayaError(self.from_controls, "both")
+        self.assertEqual(stored_fixups(), {})
+
+    def test_a_moved_ghost_alone_is_still_read_with_the_flag(self):
+        cmds.showRigPoseSolvers(namespace=config.RIG_NAMESPACE)
+        cmds.setAttr(ghosts()[0] + ".translateY", 0.5)
+        self.from_controls()
+        for got, wanted in zip(fixup_translation(), (0.0, 0.5, 0.0)):
+            self.assertAlmostEqual(got, wanted, places=4)
+
+    def test_the_flag_needs_capture_and_does_not_go_with_fixups(self):
+        self.assertMayaError(lambda: cmds.setRigPose(SOLVER, pose="other", fromControls=True), "fromControls")
+        self.assertMayaError(lambda: cmds.setRigPose(SOLVER, pose="raised", capture=True, fromControls=True, fixups=json.dumps(RAISE)),
+                             "fromControls")
+
+
+class PoseSolverFromControlsCombo(PoseSolverTestCase):
+    """A control posed at a combination gives the residual the ghost would."""
+
+    ENTRY = dict(FLOAT_ENTRY, drivers=[{"source": MOVER + ".rotateZ"}, {"source": MOVER + ".rotateY"}])
+
+    def test_the_combo_residual_is_the_same_from_a_control_and_a_ghost(self):
+        self.build_with_solver(self.ENTRY)
+        control = target_control()
+        for pose, (z, y) in (("z", (30, 0)), ("y", (0, 30))):
+            cmds.setAttr(rig_name(MOVER + ".rotateZ"), z)
+            cmds.setAttr(rig_name(MOVER + ".rotateY"), y)
+            cmds.setRigPose(SOLVER, pose=pose, capture=True)
+        cmds.setAttr(rig_name(MOVER + ".rotateZ"), 30)
+        cmds.setAttr(rig_name(MOVER + ".rotateY"), 30)
+        cmds.setRigPose(SOLVER, pose="both")
+        cmds.showRigPoseSolvers(namespace=config.RIG_NAMESPACE)
+        cmds.setAttr(ghosts()[0] + ".translateY", 0.4)
+        cmds.setRigPose(SOLVER, pose="both", capture=True, combo=["z", "y"])
+        by_ghost = stored_fixups(2)
+        cmds.removeRigPose(SOLVER, pose="both")
+        cmds.setRigPose(SOLVER, pose="both")
+        cmds.setAttr(control + ".translateY", 0.4)
+        cmds.setRigPose(SOLVER, pose="both", capture=True, combo=["z", "y"], fromControls=True)
+        by_control = stored_fixups(2)
+        self.assertEqual(by_ghost.keys(), by_control.keys())
+        self.assertTrue(by_control, "the combo stored no fixup")
+        for got, wanted in zip(by_control[TARGET].get("translate", []), by_ghost[TARGET].get("translate", [])):
+            self.assertAlmostEqual(got, wanted, places=4)
+
+
+class PoseSolverCandidates(PoseSolverTestCase):
+
+    def test_the_targets_are_the_plugs_with_a_control_and_name_their_solver(self):
+        self.build_with_solver()
+        targets = {t["id"]: t for t in candidates()["targets"]}
+        self.assertIn(TARGET, targets)
+        self.assertIn("fkchainSolver_00_M_CON", targets[TARGET]["solver"])
+        self.assertTrue(cmds.objExists(targets[TARGET]["control"]))
+        other = next(t for t in targets.values() if t["id"] != TARGET)
+        self.assertEqual(other["solver"], "")
+        self.assertNotIn("drivers", candidates())
+
+    def test_a_driver_that_depends_on_a_plug_is_listed_against_it_and_is_not_a_driver_candidate(self):
+        self.build_with_solver()
+        looping = "aim_01_R_MOD.aim"
+        targets = {t["id"]: t for t in candidates(driver=[looping])["targets"]}
+        self.assertEqual(targets["fkchain_01_M_MOD.start"]["loopsWith"], [looping])
+        drivers = candidates(target=["fkchain_01_M_MOD.start"])["drivers"]
+        self.assertNotIn(looping, drivers)
+        self.assertIn(DRIVER, drivers)
+
+
 class PoseSolverSpaceDriver(PoseSolverTestCase):
     """A matrix driver measured in a space's frame is captured, weighed and drawn like one with no space."""
 

@@ -28,6 +28,9 @@ namespace
 	constexpr const char* kComboFlag{ "-combo" };
 	constexpr const char* kFixupsFlag{ "-fixups" };
 	constexpr const char* kControlPoseFlag{ "-controlPose" };
+	constexpr const char* kFromControlsFlag{ "-fromControls" };
+	constexpr const char* kTargetFlag{ "-target" };
+	constexpr const char* kDriverFlag{ "-driver" };
 	constexpr const char* kNameFlag{ "-name" };
 	constexpr const char* kToFlag{ "-toSolver" };
 	constexpr const char* kFileFlag{ "-file" };
@@ -102,6 +105,7 @@ MSyntax SetRigPoseCmd::newSyntax()
 	CHECK_MSTATUS(syntax.makeFlagMultiUse(kComboFlag));
 	CHECK_MSTATUS(syntax.addFlag("-fx", kFixupsFlag, MSyntax::kString));
 	CHECK_MSTATUS(syntax.addFlag("-cp", kControlPoseFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-fc", kFromControlsFlag, MSyntax::kBoolean));
 	syntax.setObjectType(MSyntax::kStringObjects, 1, 1);
 	syntax.useSelectionAsDefault(false);
 	return syntax;
@@ -131,9 +135,21 @@ MStatus SetRigPoseCmd::doIt(const MArgList& args)
 		return MStatus::kFailure;
 	}
 
+	bool fromControls = false;
+	if (argData.isFlagSet(kFromControlsFlag))
+	{
+		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kFromControlsFlag, 0, fromControls));
+	}
+	if (fromControls && (!capture || argData.isFlagSet(kFixupsFlag)))
+	{
+		MGlobal::displayError(MString(aCommandString) + ": -fromControls needs -capture, and reads the scene, so it does not go with -fixups.");
+		return MStatus::kFailure;
+	}
+
 	PoseSet poses = info.poses;
 	std::string error;
 	MObjectArray oGhosts;
+	MObjectArray oControls;
 	if (!capture)
 	{
 		if (poses.indexOf(poseName) >= 0)
@@ -166,6 +182,15 @@ MStatus SetRigPoseCmd::doIt(const MArgList& args)
 			// for its location only.
 			PoseSolverScene::readGhostFixups(info, posed, oGhosts);
 			hasFixups = oGhosts.length() > 0;
+			if (fromControls)
+			{
+				if (!PoseSolverScene::readControlFixups(info, posed, oControls, error))
+				{
+					MGlobal::displayError(MString(aCommandString) + ": " + error.c_str());
+					return MStatus::kFailure;
+				}
+				hasFixups = true;
+			}
 		}
 		if (!PoseSolverScene::capturePose(info, poseName, combo, hasFixups ? &posed : nullptr, poses, error))
 		{
@@ -196,8 +221,10 @@ MStatus SetRigPoseCmd::doIt(const MArgList& args)
 		poses.poses[static_cast<std::size_t>(index)].controlPose = controlPose;
 	}
 
-	// The fixup output moves to where the ghosts were, so they start again from the new frame.
-	CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::queueResetGhosts(oGhosts, fDagMod));
+	// The fixup output moves to where the ghosts and the controls were, so they start again from the new frame: a control left offset
+	// would be moved by its own channels and by the fixup both.
+	CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::queueResetOffsets(oGhosts, fDagMod));
+	CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::queueResetOffsets(oControls, fDagMod));
 	CHECK_MSTATUS_AND_RETURN_IT(commit(info, poses, fDagMod, aCommandString));
 	setResult(MString(poseName.c_str()));
 	return MStatus::kSuccess;
@@ -508,6 +535,68 @@ MStatus GetRigPoseSolverCmd::doIt(const MArgList& args)
 	}
 	report[PoseSolverReport::Weights] = weights;
 	report[PoseSolverReport::Poses] =nlohmann::json::parse(info.poses.toJsonText());
+	setResult(MString(report.dump().c_str()));
+	return MStatus::kSuccess;
+}
+
+// getRigPoseSolverCandidates ---------------------------------------------------------------------
+const char* GetRigPoseSolverCandidatesCmd::aCommandString = "getRigPoseSolverCandidates";
+
+void* GetRigPoseSolverCandidatesCmd::creator()
+{
+	return new GetRigPoseSolverCandidatesCmd();
+}
+
+bool GetRigPoseSolverCandidatesCmd::isUndoable() const
+{
+	return false;
+}
+
+MSyntax GetRigPoseSolverCandidatesCmd::newSyntax()
+{
+	MSyntax syntax;
+	CHECK_MSTATUS(syntax.addFlag("-ns", kNamespaceFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-tg", kTargetFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.makeFlagMultiUse(kTargetFlag));
+	CHECK_MSTATUS(syntax.addFlag("-drv", kDriverFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.makeFlagMultiUse(kDriverFlag));
+	return syntax;
+}
+
+MStatus GetRigPoseSolverCandidatesCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	MString rigNamespace;
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readNamespace(argData, kNamespaceFlag, rigNamespace));
+	std::vector<std::string> targetIds;
+	std::vector<std::string> driverIds;
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringList(argData, kTargetFlag, targetIds));
+	CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readStringList(argData, kDriverFlag, driverIds));
+
+	std::vector<PoseSolverScene::TargetCandidate> candidates;
+	CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::listTargetCandidates(rigNamespace, driverIds, candidates));
+
+	nlohmann::json report = nlohmann::json::object();
+	nlohmann::json targets = nlohmann::json::array();
+	for (const PoseSolverScene::TargetCandidate& candidate : candidates)
+	{
+		nlohmann::json entry = nlohmann::json::object();
+		entry[PoseCandidateReport::Id] = candidate.id;
+		entry[PoseCandidateReport::Control] = std::string(DagUtils::getPartialPathName(candidate.oControl).asChar());
+		entry[PoseCandidateReport::Solver] = candidate.solver;
+		entry[PoseCandidateReport::LoopsWith] = candidate.loopsWith;
+		targets.push_back(entry);
+	}
+	report[PoseCandidateReport::Targets] = targets;
+
+	if (!targetIds.empty())
+	{
+		std::vector<std::string> candidateDrivers;
+		CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::listDriverCandidates(rigNamespace, targetIds, candidateDrivers));
+		report[PoseCandidateReport::Drivers] = candidateDrivers;
+	}
 	setResult(MString(report.dump().c_str()));
 	return MStatus::kSuccess;
 }

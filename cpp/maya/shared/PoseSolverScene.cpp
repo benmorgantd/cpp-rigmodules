@@ -18,6 +18,7 @@
 #include <cmath>
 
 #include <maya/MAngle.h>
+#include <maya/MFnAttribute.h>
 #include <maya/MFnDagNode.h>
 #include <maya/MFnDependencyNode.h>
 #include <maya/MFnIntArrayData.h>
@@ -190,13 +191,9 @@ MStatus PoseSolverScene::build(const std::vector<RigPoseSolverData>& solvers, co
 		// One fixup on each target plug. Its name comes from the target, so two plugs of one module have two names.
 		for (std::size_t t = 0; t < solver.targets.size(); ++t)
 		{
-			std::string moduleName;
-			std::string plugName;
-			StringUtils::splitIdentifier(solver.targets[t], moduleName, plugName);
 			MObject oModule;
 			RigModuleChildPlugInfo plugInfo;
-			CHECK_MSTATUS_AND_RETURN_IT(RigModuleNodeBase::findModuleByName(DagUtils::qualifyName(rigNamespace, moduleName), oModule));
-			CHECK_MSTATUS_AND_RETURN_IT(RigModuleNodeBase::resolveChildPlug(oModule, plugName.c_str(), plugInfo));
+			CHECK_MSTATUS_AND_RETURN_IT(resolveTarget(rigNamespace, solver.targets[t], oModule, plugInfo));
 			if (plugInfo.oTransform.isNull())
 			{
 				MGlobal::displayError(MString("Pose solver target has no control to correct: ") + solver.targets[t].c_str());
@@ -999,22 +996,209 @@ void PoseSolverScene::readGhostFixups(const PoseSolverInfo& info, std::map<std::
 	}
 }
 
-MStatus PoseSolverScene::queueResetGhosts(const MObjectArray& oGhosts, MDagModifier& dagMod)
+namespace
 {
-	for (unsigned int g = 0; g < oGhosts.length(); ++g)
+	// How far from the identity an offset must be to count as moved: the noise of a matrix that went through a decomposition.
+	constexpr double kMovedTolerance{ 1.0e-6 };
+}
+
+bool PoseSolverScene::readControlFixups(const PoseSolverInfo& info, std::map<std::string, FixupBlend::Trs>& inOutPosed, MObjectArray& oOutControls, std::string& outError)
+{
+	oOutControls.clear();
+	const MString rigNamespace = DagUtils::getTrimmedNamespace(info.oSolver);
+	const std::map<unsigned int, MObject> ghosts = ghostsOf(info.oSolver);
+	for (unsigned int t = 0; t < info.targetIds.size(); ++t)
 	{
-		for (const MObject* oTranslate : { &MPxTransform::translateX, &MPxTransform::translateY, &MPxTransform::translateZ })
+		const std::string& targetId = info.targetIds[t];
+		MObject oModule;
+		RigModuleChildPlugInfo plugInfo;
+		if (!resolveTarget(rigNamespace, targetId, oModule, plugInfo) || plugInfo.oTransform.isNull())
 		{
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(MPlug(oGhosts[g], *oTranslate), 0.0));
+			outError = "'" + targetId + "' has no control to read";
+			return false;
 		}
-		for (const MObject* oRotate : { &MPxTransform::rotateX, &MPxTransform::rotateY, &MPxTransform::rotateZ })
+
+		// The control's own matrix is its offset from the frame it hangs on, which is the frame the fixup makes.
+		const MMatrix mOffset = DagUtils::getMatrixFromPlug(MPlug(plugInfo.oTransform, MPxTransform::matrix));
+		const MMatrix mLive = DagUtils::getMatrixFromPlug(MPlug(info.oSolver, RigPoseSolverNode::aFixupMatrices).elementByLogicalIndex(t));
+		const auto ghost = ghosts.find(t);
+		if (mOffset.isEquivalent(MMatrix::identity, kMovedTolerance))
 		{
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueMAngle(MPlug(oGhosts[g], *oRotate), MAngle(0.0)));
+			if (ghost == ghosts.end())
+			{
+				// Left out, a target is read as the identity, which would clear the fixup it has now.
+				inOutPosed[targetId] = FixupBlend::fromMatrix(MathUtils::toMat4(mLive));
+			}
+			continue;
 		}
-		for (const MObject* oScale : { &MPxTransform::scaleX, &MPxTransform::scaleY, &MPxTransform::scaleZ })
+
+		if (ghost != ghosts.end() && !MFnTransform(ghost->second).transformation().asMatrix().isEquivalent(MMatrix::identity, kMovedTolerance))
 		{
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(MPlug(oGhosts[g], *oScale), 1.0));
+			outError = "'" + targetId + "': both its control and its ghost are moved. Put one of them back first.";
+			return false;
 		}
+		// The offset goes into the fixup and the control goes back to rest. One that cannot go back would be counted twice.
+		for (const TransformAttrEntry& transform : kDefaultTransformValues)
+		{
+			const MPlug pChannel(plugInfo.oTransform, transform.attr);
+			if (std::fabs(pChannel.asDouble() - transform.value) > 1.0e-9 && (pChannel.isLocked() || pChannel.isDestination()))
+			{
+				outError = std::string("the control of '") + targetId + "' is moved on " + MFnDependencyNode(plugInfo.oTransform).name().asChar() + "."
+					+ MFnAttribute(transform.attr).name().asChar() + ", which is locked, keyed or driven, so it cannot go back to rest after the capture";
+				return false;
+			}
+		}
+		inOutPosed[targetId] = FixupBlend::fromMatrix(MathUtils::toMat4(mOffset * mLive));
+		oOutControls.append(plugInfo.oTransform);
+	}
+	return true;
+}
+
+MStatus PoseSolverScene::queueResetOffsets(const MObjectArray& oTransforms, MDagModifier& dagMod)
+{
+	for (unsigned int i = 0; i < oTransforms.length(); ++i)
+	{
+		for (const TransformAttrEntry& transform : kDefaultTransformValues)
+		{
+			const MPlug pChannel(oTransforms[i], transform.attr);
+			if (pChannel.isLocked() || pChannel.isDestination())
+			{
+				continue;
+			}
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueDouble(pChannel, transform.value));
+		}
+	}
+	return MStatus::kSuccess;
+}
+
+MStatus PoseSolverScene::resolveTarget(const MString& rigNamespace, const std::string& targetId, MObject& oOutModule, RigModuleChildPlugInfo& outPlug)
+{
+	std::string moduleName;
+	std::string plugName;
+	if (!StringUtils::splitIdentifier(targetId, moduleName, plugName))
+	{
+		MGlobal::displayError(MString("Target '") + targetId.c_str() + "' must be 'module.childPlug'.");
+		return MStatus::kFailure;
+	}
+	CHECK_MSTATUS_AND_RETURN_IT(RigModuleNodeBase::findModuleByName(DagUtils::qualifyName(rigNamespace, moduleName), oOutModule));
+	const MStatus status = RigModuleNodeBase::resolveChildPlug(oOutModule, plugName.c_str(), outPlug);
+	if (!status)
+	{
+		MGlobal::displayError(MString("Target '") + targetId.c_str() + "': the module has no child plug '" + plugName.c_str() + "'.");
+	}
+	return status;
+}
+
+MStatus PoseSolverScene::listTargetCandidates(const MString& rigNamespace, const std::vector<std::string>& driverIds, std::vector<TargetCandidate>& outCandidates)
+{
+	outCandidates.clear();
+	std::vector<MPlug> driverPlugs;
+	for (const std::string& driverId : driverIds)
+	{
+		MPlug pDriver;
+		MMatrix mRest;
+		CHECK_MSTATUS_AND_RETURN_IT(resolveMatrix(rigNamespace, driverId, pDriver, mRest));
+		driverPlugs.push_back(pDriver);
+	}
+
+	const MString absNamespace = rigNamespace.length() == 0 ? MString(":") : MString(":") + rigNamespace;
+	std::map<std::string, std::string> solverOf;
+	MObjectArray oSolvers;
+	findSolvers(absNamespace, oSolvers);
+	for (unsigned int s = 0; s < oSolvers.length(); ++s)
+	{
+		PoseSolverInfo info;
+		if (readSolver(oSolvers[s], info))
+		{
+			for (const std::string& targetId : info.targetIds)
+			{
+				solverOf[targetId] = info.name;
+			}
+		}
+	}
+
+	for (MItDependencyNodes it; !it.isDone(); it.next())
+	{
+		const MObject oModule = it.thisNode();
+		if (!RigModuleNodeBase::isRigModule(oModule) || DagUtils::getAbsoluteNamespace(oModule) != absNamespace)
+		{
+			continue;
+		}
+		MFnDependencyNode fnModule(oModule);
+		const std::string moduleName = MNamespace::stripNamespaceFromName(fnModule.name()).asChar();
+		const MPlug pChildPlugs = fnModule.findPlug(RigAttr::ChildPlugs, false);
+		MObject oChildPlugName = fnModule.attribute(RigAttr::ChildPlugName);
+		for (unsigned int e = 0; e < pChildPlugs.numElements(); ++e)
+		{
+			const MString plugName = pChildPlugs.elementByPhysicalIndex(e).child(oChildPlugName).asString();
+			RigModuleChildPlugInfo plugInfo;
+			MPlug pParentMatrix;
+			MPlug pParentRest;
+			if (plugName.length() == 0 || !RigModuleNodeBase::resolveChildPlug(oModule, plugName, plugInfo) || plugInfo.oTransform.isNull()
+				|| !RigModuleNodeBase::getChildPlugMatrixPlugs(oModule, plugInfo.plugIndex, pParentMatrix, pParentRest) || pParentMatrix.source().isNull())
+			{
+				continue;
+			}
+			TargetCandidate candidate;
+			candidate.id = moduleName + "." + plugName.asChar();
+			candidate.oControl = plugInfo.oTransform;
+			const auto found = solverOf.find(candidate.id);
+			candidate.solver = found == solverOf.end() ? std::string() : found->second;
+			DownstreamPlugs downstream;
+			downstream.add(pParentMatrix);
+			for (std::size_t d = 0; d < driverPlugs.size(); ++d)
+			{
+				if (downstream.contains(driverPlugs[d]))
+				{
+					candidate.loopsWith.push_back(driverIds[d]);
+				}
+			}
+			outCandidates.push_back(std::move(candidate));
+		}
+	}
+	std::sort(outCandidates.begin(), outCandidates.end(), [](const TargetCandidate& a, const TargetCandidate& b)
+		{
+			return a.id < b.id;
+		});
+	return MStatus::kSuccess;
+}
+
+MStatus PoseSolverScene::listDriverCandidates(const MString& rigNamespace, const std::vector<std::string>& targetIds, std::vector<std::string>& outDriverIds)
+{
+	outDriverIds.clear();
+	bool isFirst = true;
+	for (const std::string& targetId : targetIds)
+	{
+		MObject oModule;
+		RigModuleChildPlugInfo plugInfo;
+		CHECK_MSTATUS_AND_RETURN_IT(resolveTarget(rigNamespace, targetId, oModule, plugInfo));
+		MPlug pParentMatrix;
+		MPlug pParentRest;
+		if (plugInfo.oTransform.isNull() || !RigModuleNodeBase::getChildPlugMatrixPlugs(oModule, plugInfo.plugIndex, pParentMatrix, pParentRest))
+		{
+			MGlobal::displayError(MString("Target '") + targetId.c_str() + "' has no control to correct.");
+			return MStatus::kFailure;
+		}
+		DownstreamPlugs downstream;
+		downstream.add(pParentMatrix);
+		std::vector<ConstraintCandidate> candidates;
+		CHECK_MSTATUS_AND_RETURN_IT(RigConstraintNode::listCandidates(plugInfo.oTransform, oModule, downstream, 0, candidates));
+		std::vector<std::string> ids;
+		for (const ConstraintCandidate& candidate : candidates)
+		{
+			ids.push_back(candidate.id);
+		}
+		if (isFirst)
+		{
+			outDriverIds = std::move(ids);
+			isFirst = false;
+			continue;
+		}
+		// Kept in the first target's order: a driver is a candidate only when no target's plug feeds it.
+		outDriverIds.erase(std::remove_if(outDriverIds.begin(), outDriverIds.end(), [&ids](const std::string& id)
+			{
+				return std::find(ids.begin(), ids.end(), id) == ids.end();
+			}), outDriverIds.end());
 	}
 	return MStatus::kSuccess;
 }
