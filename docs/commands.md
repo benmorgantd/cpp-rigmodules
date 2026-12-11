@@ -1650,7 +1650,7 @@ Deletes a pose solver, its fixups, its ghosts and its draw, and returns the name
 
 ```python
 cmds.deleteRigPoseSolver("hero_body:shoulderFix_00_L_CON")
-# Returns ['hero_body:shoulderFix_00_L_ghost...', 'hero_body:deltoidHelperStartFixup_00_L_CON', 'hero_body:shoulderFix_00_L_CON']
+# Returns the names of the nodes deleted: the fixups (such as 'hero_body:deltoidHelperStartFixup_00_L_CON') and the solver
 ```
 
 Object: a `rigPoseSolver` node. A node that reads the solver's `weights` or `fixupMatrices` (a remap, an expression) is left unconnected, and the command warns. The rig template is not changed, so a rebuild from it brings the solver back. One undo step.
