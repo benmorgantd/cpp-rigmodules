@@ -369,6 +369,10 @@ Scaling a layout control uniformly leaves a TwoBoneIk in IK (the default), an an
   - **Rejected.** (1) Mapping a ghost or fixup to its control on the mayadev side: it cannot do it reliably, and the control would still hold its offset after the capture. (2) Reading the control's world matrix in the fixup frame (so a push-out after the fixup would count): an untouched control would then bake the push-out's displacement into the fixup. The control's own channels are the animator's offset and nothing else. (3) Controls only, ignoring ghosts: a moved ghost would be lost without a word.
   - **Not built.** The other direction (put a target's control at a pose's stored fixup): `fitLocalToChannels` is the piece it would use. Not built because it is a new command surface the author has not asked for.
   - **Consequence.** New names: the `fromControls` flag and `getRigPoseSolverCandidates` (flags `namespace`, `driver`, `target`; result keys in `PoseCandidateReport`). No existing name changes, so no saved pose, animation or export is affected. `queueResetGhosts` became `queueResetOffsets`, which also skips a locked or driven channel.
+- **Amendment (2026-12-11), a matrix driver with no space draws its pose labels at its live world matrix (author):**
+  - **Decision.** With no space, the pose display frames of a matrix driver follow the driver's own world matrix with an identity offset, so the labels move with a parent (a lowered COG moves the hip's labels). Before, they were constants at the driver's rest world position. A driver with a space, and the solve, are unchanged.
+  - **Why.** The frame follows the plug `driverSpaceMatrix` is connected to. With no space that plug has no source, so `queueCreateDisplays` wrote the frame in as a constant.
+  - **Consequence.** The poses of one driver overlap at the driver, each as bright as its weight. No name changes, so no saved pose, animation or export is affected.
 
 ### D99. A pose solver is deleted and edited in the scene by taking its fixups out of the chain and rebuilding it, not by patching the node in place
 

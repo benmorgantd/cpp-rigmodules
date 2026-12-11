@@ -907,6 +907,32 @@ class PoseSolverDocExamples(RigTestCase):
         with open(saved, encoding="utf-8") as handle:
             self.assertEqual([p["name"] for p in json.load(handle)["poses"]], ["raise90"])
 
+    @staticmethod
+    def commands_doc_python(heading):
+        """The first python block under a heading of docs/commands.md, with the page's ids swapped for layout_rig's."""
+        with open(os.path.join(config.REPO_DIR, "docs", "commands.md"), encoding="utf-8") as handle:
+            section = handle.read().split("\n## " + heading + "\n", 1)[1]
+        code = re.search(r"```python\s*\n(.*?)```", section, re.S).group(1)
+        # layout_rig has two child plugs with a control (the two targets) and one driver that depends on neither
+        # (layout_00_M_MOD.end), so the page's two drivers become that one.
+        code = re.sub(r"drivers=json\.dumps\(\[.*?\]\),", 'drivers=json.dumps([{"source": "layout_00_M_MOD.end"}]),', code, flags=re.S)
+        swaps = {"deltoidHelper_00_L_MOD.start": "fkchain_02_L_MOD.start", "elbowHelper_00_L_MOD.start": "fkchain_01_M_MOD.start"}
+        for old, new in swaps.items():
+            code = code.replace(old, new)
+        return code.replace("hero_body:shoulderFix_00_L_CON", PoseSolverDocExamples.SOLVER)
+
+    def test_the_edit_and_delete_examples_run_as_written(self):
+        self.build_example()
+        namespace = {"cmds": cmds}
+        exec(self.commands_doc_python("editRigPoseSolver"), namespace)
+        report = namespace["report"]
+        self.assertEqual(sorted(report), ["droppedDrivers", "droppedTargets", "name", "recapture", "warnings"])
+        self.assertEqual(report["name"], "shoulderFix_00_L_CON")
+        self.assertEqual(len(cmds.ls(type="rigFixup")), 2)   # one fixup for each of the two targets
+        exec(self.commands_doc_python("deleteRigPoseSolver"), namespace)
+        self.assertEqual(cmds.ls(type="rigPoseSolver"), [])
+        self.assertEqual(cmds.ls(type="rigFixup"), [])
+
     def test_the_authoring_example_runs_as_written(self):
         self.build_example()
         saved = os.path.join(config.WORK_DIR, "authored.rigposes.json").replace("\\", "/")
