@@ -1379,8 +1379,7 @@ MStatus PoseSolverScene::queueEditSolver(const MObject& oSolver, const SolverEdi
 	PoseSolverInfo info;
 	CHECK_MSTATUS_AND_RETURN_IT(readSolver(oSolver, info));
 	const MString solverName = MNamespace::stripNamespaceFromName(MFnDependencyNode(oSolver).name());
-	const MString absNamespace = DagUtils::getAbsoluteNamespace(oSolver);
-	const MString rigNamespace = absNamespace.length() > 1 ? absNamespace.substring(1, absNamespace.length() - 1) : MString();
+	const MString rigNamespace = DagUtils::getTrimmedNamespace(oSolver);
 	const auto fail = [&solverName](const std::string& why)
 	{
 		MGlobal::displayError(MString("Pose solver ") + solverName + ": " + why.c_str());
@@ -1430,7 +1429,7 @@ MStatus PoseSolverScene::queueEditSolver(const MObject& oSolver, const SolverEdi
 
 	// A plug is the target of one solver at most.
 	MObjectArray oOthers;
-	findSolvers(absNamespace, oOthers);
+	findSolvers(DagUtils::getAbsoluteNamespace(oSolver), oOthers);
 	for (unsigned int s = 0; s < oOthers.length(); ++s)
 	{
 		PoseSolverInfo other;

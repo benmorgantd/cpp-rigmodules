@@ -32,13 +32,6 @@ namespace
 		}
 		return MStatus::kSuccess;
 	}
-
-	// The namespace a node is in, without the colons at its ends ("" for the root).
-	MString namespaceOf(const MObject& oNode)
-	{
-		const MString absolute = DagUtils::getAbsoluteNamespace(oNode);
-		return absolute.length() > 1 ? absolute.substring(1, absolute.length() - 1) : MString();
-	}
 }
 
 // deleteRigPoseSolver ----------------------------------------------------------------------------
@@ -147,7 +140,7 @@ MStatus EditRigPoseSolverCmd::doIt(const MArgList& args)
 	}
 
 	// The new nodes are made in the solver's namespace, so it is the current one while they are.
-	fNamespace = namespaceOf(oSolver);
+	fNamespace = DagUtils::getTrimmedNamespace(oSolver);
 	ScopedRigNamespace scopedNamespace(fNamespace);
 	CHECK_MSTATUS_AND_RETURN_IT(scopedNamespace.status());
 	const std::string name = MNamespace::stripNamespaceFromName(MFnDependencyNode(oSolver).name()).asChar();
