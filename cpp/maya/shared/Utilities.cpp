@@ -476,6 +476,58 @@ MStatus DagUtils::setMatrixPlug(MPlug& matrixPlug, MMatrix matrix, MDagModifier&
 	}
 }
 
+bool DagUtils::isNodeOfType(const MObject& oNode, const char* typeName)
+{
+	return !oNode.isNull() && MFnDependencyNode(oNode).typeName() == typeName;
+}
+
+MObject DagUtils::getSourceNode(const MPlug& pPlug)
+{
+	const MPlug pSource = pPlug.source();
+	return pSource.isNull() ? MObject::kNullObj : pSource.node();
+}
+
+void DagUtils::ensureMatrixNodesLoaded()
+{
+	// The one command string: there is no API call to load a plugin by name.
+	MGlobal::executeCommand("loadPlugin -quiet \"matrixNodes\"", false, false);
+}
+
+MStatus DagUtils::queueOffsetMult(const MObject& oMult, const MMatrix& mStored, const MPlug& pFollow, const MPlug& pDestination, MDagModifier& dagMod)
+{
+	MStatus status;
+	const MFnDependencyNode fnMult(oMult);
+	MPlug pMatrixIn = fnMult.findPlug(MayaAttr::MatrixIn, false, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	MPlug pStoredIn = pMatrixIn.elementByLogicalIndex(0, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(setMatrixPlug(pStoredIn, mStored, dagMod));
+	MPlug pFollowIn = pMatrixIn.elementByLogicalIndex(1, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pFollow, pFollowIn));
+	const MPlug pMatrixSum = fnMult.findPlug(MayaAttr::MatrixSum, false, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	return dagMod.connect(pMatrixSum, pDestination);
+}
+
+MStatus DagUtils::queueScaleCompose(const MObject& oCompose, const MPlug& pX, const MPlug& pY, const MPlug& pZ, const MPlug& pDestination, MDagModifier& dagMod)
+{
+	MStatus status;
+	const MFnDependencyNode fnCompose(oCompose);
+	const MPlug pScaleX = fnCompose.findPlug(MayaAttr::InputScaleX, false, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	const MPlug pScaleY = fnCompose.findPlug(MayaAttr::InputScaleY, false, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	const MPlug pScaleZ = fnCompose.findPlug(MayaAttr::InputScaleZ, false, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	const MPlug pComposed = fnCompose.findPlug(MayaAttr::OutputMatrix, false, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pX, pScaleX));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pY, pScaleY));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pZ, pScaleZ));
+	return dagMod.connect(pComposed, pDestination);
+}
+
 MStatus DagUtils::getDagPathFromName(const MString& name, MDagPath& outPath, NodeKind kind)
 {
 	MSelectionList sel;

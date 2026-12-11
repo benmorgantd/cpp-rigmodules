@@ -55,6 +55,9 @@ public:
 	// Every rigPoseSolver node in the namespace (absolute, without colons at its ends, "" for the root).
 	static void findSolvers(const MString& absNamespace, MObjectArray& oOutSolvers);
 
+	// The rigPoseSolver node a name resolves to. Reports "<name> is not a rigPoseSolver node." and fails for any other node or a miss.
+	static MStatus getSolverFromName(const MString& solverName, MObject& oOutSolver);
+
 	// The solver's drivers, targets, settings and poses. Fails for a node that is not a pose solver, or whose pose data does not parse.
 	static MStatus readSolver(const MObject& oSolver, PoseSolverInfo& outInfo);
 

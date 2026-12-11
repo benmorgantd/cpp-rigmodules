@@ -591,6 +591,14 @@ namespace MayaAttr
 	inline constexpr const char* JointOrientZ{ "jointOrientZ" };
 	inline constexpr const char* SegmentScaleCompensate{ "segmentScaleCompensate" };
 	inline constexpr const char* LockInfluenceWeights{ "lockInfluenceWeights" };
+
+	// The plugs of the matrixNodes utility nodes (multMatrix, composeMatrix) that the displays wire.
+	inline constexpr const char* MatrixIn{ "matrixIn" };
+	inline constexpr const char* MatrixSum{ "matrixSum" };
+	inline constexpr const char* InputScaleX{ "inputScaleX" };
+	inline constexpr const char* InputScaleY{ "inputScaleY" };
+	inline constexpr const char* InputScaleZ{ "inputScaleZ" };
+	inline constexpr const char* OutputMatrix{ "outputMatrix" };
 }
 
 // Maya's own node types that the build creates by name. This plugin's node types are registered in ModuleRegistry.
@@ -600,6 +608,8 @@ namespace MayaNodeType
 	inline constexpr const char* Joint{ "joint" };
 	inline constexpr const char* DisplayLayer{ "displayLayer" };
 	inline constexpr const char* ObjectSet{ "objectSet" };
+	inline constexpr const char* MultMatrix{ "multMatrix" };
+	inline constexpr const char* ComposeMatrix{ "composeMatrix" };
 }
 
 // Labels of the pole control's module-owned space enum. Append-only: the index is the value.

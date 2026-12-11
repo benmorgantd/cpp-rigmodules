@@ -236,6 +236,23 @@ public:
 	static MPlug worldMatrixPlug(const MObject& oTransform);
 	static MStatus setMatrixPlug(MPlug& matrixPlug, MMatrix matrix, MDagModifier& dagMod);
 
+	// True when the node is not null and its node type is typeName ("multMatrix").
+	static bool isNodeOfType(const MObject& oNode, const char* typeName);
+
+	// The node on the other end of a plug's connection, or a null object.
+	static MObject getSourceNode(const MPlug& pPlug);
+
+	// Loads matrixNodes, which owns multMatrix and composeMatrix. It is loaded by default, and loading is a no-op when it is.
+	static void ensureMatrixNodesLoaded();
+
+	// Queues the wiring of a multMatrix that places something: input 0 is the stored matrix, input 1 is fed from pFollow, and the
+	// product goes to pDestination. The multMatrix must exist in the scene (after a doIt).
+	static MStatus queueOffsetMult(const MObject& oMult, const MMatrix& mStored, const MPlug& pFollow, const MPlug& pDestination, MDagModifier& dagMod);
+
+	// Queues the wiring of a composeMatrix used as a scale: the three scale inputs are fed from pX, pY and pZ, and the matrix goes
+	// to pDestination. The composeMatrix must exist in the scene (after a doIt).
+	static MStatus queueScaleCompose(const MObject& oCompose, const MPlug& pX, const MPlug& pY, const MPlug& pZ, const MPlug& pDestination, MDagModifier& dagMod);
+
 	// The node's namespace as an absolute path for MNamespace calls: ":rig", or ":" for the root namespace.
 	static MString getAbsoluteNamespace(const MObject& oNode);
 

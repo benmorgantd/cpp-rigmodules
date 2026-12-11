@@ -240,6 +240,16 @@ void PoseSolverScene::findSolvers(const MString& absNamespace, MObjectArray& oOu
 	}
 }
 
+MStatus PoseSolverScene::getSolverFromName(const MString& solverName, MObject& oOutSolver)
+{
+	if (!DagUtils::getMObjectFromName(solverName, oOutSolver) || MFnDependencyNode(oOutSolver).typeId() != RigPoseSolverNode::id)
+	{
+		MGlobal::displayError(solverName + " is not a rigPoseSolver node.");
+		return MStatus::kFailure;
+	}
+	return MStatus::kSuccess;
+}
+
 MStatus PoseSolverScene::readSolver(const MObject& oSolver, PoseSolverInfo& outInfo)
 {
 	if (oSolver.isNull() || MFnDependencyNode(oSolver).typeId() != RigPoseSolverNode::id)
@@ -529,9 +539,6 @@ nlohmann::json PoseSolverScene::snapshotControls(const PoseSolverInfo& info)
 // The temporary authoring display ------------------------------------------------------------------
 namespace
 {
-	constexpr const char* kMultMatrixType{ "multMatrix" };
-	constexpr const char* kComposeMatrixType{ "composeMatrix" };
-
 	// The ghosts are orange, apart from the push-out displays' blue and the rig's controls.
 	constexpr float kGhostColor[3]{ 1.0f, 0.6f, 0.1f };
 	// Every control shape fits a cube from -1 to 1 at scale 1, so a ghost of radius 1 is as big as a control with no scaling: it marks
@@ -543,18 +550,6 @@ namespace
 	// further along its Z.
 	constexpr double kBarSpan{ 10.0 };
 	constexpr double kBarRowSpacing{ 4.0 };
-
-	bool isNodeOfType(const MObject& oNode, const char* typeName)
-	{
-		return !oNode.isNull() && MFnDependencyNode(oNode).typeName() == typeName;
-	}
-
-	// The node on the other end of a plug's connection, or a null object.
-	MObject sourceNodeOf(const MPlug& pPlug)
-	{
-		const MPlug pSource = pPlug.source();
-		return pSource.isNull() ? MObject::kNullObj : pSource.node();
-	}
 
 	// The rigFixup that the solver's fixup output for target `index` feeds, or a null object.
 	MObject fixupOf(const MObject& oSolver, unsigned int index)
@@ -574,18 +569,18 @@ namespace
 	// The solver and the target index a ghost was made for, by following its wiring: ghost, multMatrix, fixup, solver's output.
 	bool ghostOrigin(const MObject& oGhost, MObject& oOutSolver, unsigned int& outIndex)
 	{
-		const MObject oMult = sourceNodeOf(MPlug(oGhost, MPxTransform::offsetParentMatrix));
-		if (!isNodeOfType(oMult, kMultMatrixType))
+		const MObject oMult = DagUtils::getSourceNode(MPlug(oGhost, MPxTransform::offsetParentMatrix));
+		if (!DagUtils::isNodeOfType(oMult, MayaNodeType::MultMatrix))
 		{
 			return false;
 		}
 		MStatus status;
-		const MPlug pMatrixIn = MFnDependencyNode(oMult).findPlug("matrixIn", false, &status);
+		const MPlug pMatrixIn = MFnDependencyNode(oMult).findPlug(MayaAttr::MatrixIn, false, &status);
 		if (!status)
 		{
 			return false;
 		}
-		const MObject oFixup = sourceNodeOf(pMatrixIn.elementByLogicalIndex(1));
+		const MObject oFixup = DagUtils::getSourceNode(pMatrixIn.elementByLogicalIndex(1));
 		if (oFixup.isNull() || MFnDependencyNode(oFixup).typeId() != RigFixupNode::id)
 		{
 			return false;
@@ -759,7 +754,7 @@ MStatus PoseSolverScene::queueCreateDisplays(const MObjectArray& oSolvers, MDagM
 	MStatus status;
 	outError.clear();
 	oOutDisplays.clear();
-	MGlobal::executeCommand("loadPlugin -quiet \"matrixNodes\"", false, false);
+	DagUtils::ensureMatrixNodesLoaded();
 
 	struct GhostParts
 	{
@@ -819,10 +814,10 @@ MStatus PoseSolverScene::queueCreateDisplays(const MObjectArray& oSolvers, MDagM
 			ghost.oGhost = dagMod.createNode(RigControlNode::id, MObject::kNullObj, &status);
 			CHECK_MSTATUS_AND_RETURN_IT(status);
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(ghost.oGhost, ghostName));
-			ghost.oMult = dagMod.MDGModifier::createNode(MString(kMultMatrixType), &status);
+			ghost.oMult = dagMod.MDGModifier::createNode(MString(MayaNodeType::MultMatrix), &status);
 			CHECK_MSTATUS_AND_RETURN_IT(status);
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(ghost.oMult, ghostName + "Frame"));
-			ghost.oCompose = dagMod.MDGModifier::createNode(MString(kComposeMatrixType), &status);
+			ghost.oCompose = dagMod.MDGModifier::createNode(MString(MayaNodeType::ComposeMatrix), &status);
 			CHECK_MSTATUS_AND_RETURN_IT(status);
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(ghost.oCompose, ghostName + "Size"));
 			ghosts.push_back(ghost);
@@ -852,7 +847,7 @@ MStatus PoseSolverScene::queueCreateDisplays(const MObjectArray& oSolvers, MDagM
 				MObject oMult;
 				if (!frame.pFollow.isNull())
 				{
-					oMult = dagMod.MDGModifier::createNode(MString(kMultMatrixType), &status);
+					oMult = dagMod.MDGModifier::createNode(MString(MayaNodeType::MultMatrix), &status);
 					CHECK_MSTATUS_AND_RETURN_IT(status);
 				}
 				draw.mults.push_back(oMult);
@@ -892,31 +887,12 @@ MStatus PoseSolverScene::queueCreateDisplays(const MObjectArray& oSolvers, MDagM
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(MPlug(ghost.oGhost, ghost.oMarker), MString(ghost.targetId.c_str())));
 		CHECK_MSTATUS_AND_RETURN_IT(PushOutScene::queueDisplayStyle(ghost.oGhost, static_cast<short>(ShapeType::Sphere), kGhostColor, dagMod));
 
-		const MFnDependencyNode fnCompose(ghost.oCompose);
 		const MPlug pRadius(ghost.oGhost, ghost.oRadius);
-		for (const char* scaleName : { "inputScaleX", "inputScaleY", "inputScaleZ" })
-		{
-			MPlug pScale = fnCompose.findPlug(scaleName, false, &status);
-			CHECK_MSTATUS_AND_RETURN_IT(status);
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pRadius, pScale));
-		}
-		MPlug pComposed = fnCompose.findPlug("outputMatrix", false, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pComposed, MPlug(ghost.oGhost, RigControlNode::aShapeTransform)));
+		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueScaleCompose(ghost.oCompose, pRadius, pRadius, pRadius, MPlug(ghost.oGhost, RigControlNode::aShapeTransform), dagMod));
 
 		// The ghost's frame is where the control would be with no animation on it: its rest, then the delta the fixup passes on.
-		const MFnDependencyNode fnMult(ghost.oMult);
-		MPlug pMatrixIn = fnMult.findPlug("matrixIn", false, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		MPlug pRestIn = pMatrixIn.elementByLogicalIndex(0, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pRestIn, DagUtils::getMatrixFromPlug(MPlug(ghost.oFixup, RigFixupNode::aChildRest)), dagMod));
-		MPlug pDeltaIn = pMatrixIn.elementByLogicalIndex(1, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(MPlug(ghost.oFixup, RigFixupNode::aOutParentMatrix), pDeltaIn));
-		MPlug pPlace = fnMult.findPlug("matrixSum", false, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pPlace, MPlug(ghost.oGhost, MPxTransform::offsetParentMatrix)));
+		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueOffsetMult(ghost.oMult, DagUtils::getMatrixFromPlug(MPlug(ghost.oFixup, RigFixupNode::aChildRest)),
+			MPlug(ghost.oFixup, RigFixupNode::aOutParentMatrix), MPlug(ghost.oGhost, MPxTransform::offsetParentMatrix), dagMod));
 		oOutDisplays.append(ghost.oGhost);
 	}
 
@@ -943,16 +919,7 @@ MStatus PoseSolverScene::queueCreateDisplays(const MObjectArray& oSolvers, MDagM
 			}
 			else
 			{
-				const MFnDependencyNode fnMult(draw.mults[f]);
-				MPlug pMatrixIn = fnMult.findPlug("matrixIn", false, &status);
-				CHECK_MSTATUS_AND_RETURN_IT(status);
-				MPlug pStaticIn = pMatrixIn.elementByLogicalIndex(0, &status);
-				CHECK_MSTATUS_AND_RETURN_IT(status);
-				CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pStaticIn, frame.mStatic, dagMod));
-				CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(frame.pFollow, pMatrixIn.elementByLogicalIndex(1, &status)));
-				MPlug pFramePlace = fnMult.findPlug("matrixSum", false, &status);
-				CHECK_MSTATUS_AND_RETURN_IT(status);
-				CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pFramePlace, pFrame));
+				CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueOffsetMult(draw.mults[f], frame.mStatic, frame.pFollow, pFrame, dagMod));
 			}
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(MPlug(draw.oSolver, RigPoseSolverNode::aWeights).elementByLogicalIndex(static_cast<unsigned int>(frame.poseIndex)),
 				pFrameWeights.elementByLogicalIndex(index, &status)));
@@ -985,8 +952,8 @@ MStatus PoseSolverScene::queueDeleteDisplays(const MObjectArray& oDisplays, MDag
 		const MPlug pFrames(oDisplays[i], RigDrawNode::aFrameMatrix);
 		for (unsigned int f = 0; f < pFrames.numElements(); ++f)
 		{
-			const MObject oMult = sourceNodeOf(pFrames.elementByPhysicalIndex(f));
-			if (isNodeOfType(oMult, kMultMatrixType))
+			const MObject oMult = DagUtils::getSourceNode(pFrames.elementByPhysicalIndex(f));
+			if (DagUtils::isNodeOfType(oMult, MayaNodeType::MultMatrix))
 			{
 				CHECK_MSTATUS_AND_RETURN_IT(dagMod.deleteNode(oMult));
 			}

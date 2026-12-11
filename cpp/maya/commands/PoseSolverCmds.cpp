@@ -47,11 +47,7 @@ namespace
 		MString solverName;
 		CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readSingleObject(argData, commandName, "pose solver", solverName));
 		MObject oSolver;
-		if (!DagUtils::getMObjectFromName(solverName, oSolver) || MFnDependencyNode(oSolver).typeId() != RigPoseSolverNode::id)
-		{
-			MGlobal::displayError(solverName + " is not a rigPoseSolver node.");
-			return MStatus::kFailure;
-		}
+		CHECK_MSTATUS_AND_RETURN_IT(PoseSolverScene::getSolverFromName(solverName, oSolver));
 		return PoseSolverScene::readSolver(oSolver, outInfo);
 	}
 

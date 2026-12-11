@@ -35,21 +35,6 @@ namespace
 	// How far a display's offset from its joint may be from a unit scale before it is refused.
 	constexpr double ScaleTolerance{ 1.0e-4 };
 
-	constexpr const char* MultMatrixType{ "multMatrix" };
-	constexpr const char* ComposeMatrixType{ "composeMatrix" };
-
-	bool isNodeOfType(const MObject& oNode, const char* typeName)
-	{
-		return !oNode.isNull() && MFnDependencyNode(oNode).typeName() == typeName;
-	}
-
-	// The node on the other end of a matrix plug's connection, or a null object.
-	MObject sourceNode(const MObject& oNode, const MObject& oAttr)
-	{
-		const MPlug pSource = MPlug(oNode, oAttr).source();
-		return pSource.isNull() ? MObject::kNullObj : pSource.node();
-	}
-
 	struct DisplayParts
 	{
 		MObject oPushOut;
@@ -92,13 +77,13 @@ void PushOutScene::findDisplays(const MString& absNamespace, MObjectArray& oOutD
 
 MObject PushOutScene::followedJoint(const MObject& oDisplay)
 {
-	const MObject oMult = sourceNode(oDisplay, MPxTransform::offsetParentMatrix);
-	if (!isNodeOfType(oMult, MultMatrixType))
+	const MObject oMult = DagUtils::getSourceNode(MPlug(oDisplay, MPxTransform::offsetParentMatrix));
+	if (!DagUtils::isNodeOfType(oMult, MayaNodeType::MultMatrix))
 	{
 		return MObject::kNullObj;
 	}
 	MStatus status;
-	const MPlug pMatrixIn = MFnDependencyNode(oMult).findPlug("matrixIn", false, &status);
+	const MPlug pMatrixIn = MFnDependencyNode(oMult).findPlug(MayaAttr::MatrixIn, false, &status);
 	if (!status)
 	{
 		return MObject::kNullObj;
@@ -113,8 +98,8 @@ MStatus PushOutScene::queueCreateDisplays(const MObjectArray& oPushOuts, MDagMod
 	outError.clear();
 	oOutDisplays.clear();
 
-	// The two utility nodes of a display come from matrixNodes. It is loaded by default, and loading is a no-op when it is.
-	MGlobal::executeCommand("loadPlugin -quiet \"matrixNodes\"", false, false);
+	// The two utility nodes of a display come from matrixNodes.
+	DagUtils::ensureMatrixNodesLoaded();
 
 	std::vector<DisplayParts> parts(oPushOuts.length());
 	for (unsigned int i = 0; i < oPushOuts.length(); ++i)
@@ -144,10 +129,10 @@ MStatus PushOutScene::queueCreateDisplays(const MObjectArray& oPushOuts, MDagMod
 		part.oDisplay = dagMod.createNode(RigControlNode::id, MObject::kNullObj, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(part.oDisplay, displayName));
-		part.oMult = dagMod.MDGModifier::createNode(MString(MultMatrixType), &status);
+		part.oMult = dagMod.MDGModifier::createNode(MString(MayaNodeType::MultMatrix), &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(part.oMult, displayName + "Offset"));
-		part.oCompose = dagMod.MDGModifier::createNode(MString(ComposeMatrixType), &status);
+		part.oCompose = dagMod.MDGModifier::createNode(MString(MayaNodeType::ComposeMatrix), &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(part.oCompose, displayName + "Size"));
 	}
@@ -191,37 +176,15 @@ MStatus PushOutScene::queueCreateDisplays(const MObjectArray& oPushOuts, MDagMod
 		CHECK_MSTATUS_AND_RETURN_IT(queueDisplayStyle(part.oDisplay, static_cast<short>(ShapeType::Capsule), DisplayWireColor, dagMod));
 
 		// The size drives the shape: the diagonal is (halfLength, radius, radius), which RigControlNode reads as the capsule.
-		const MFnDependencyNode fnCompose(part.oCompose);
 		const MPlug pRadius(part.oDisplay, part.oRadius);
 		const MPlug pHalfLength(part.oDisplay, part.oHalfLength);
-		const MPlug pScaleX = fnCompose.findPlug("inputScaleX", false, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		const MPlug pScaleY = fnCompose.findPlug("inputScaleY", false, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		const MPlug pScaleZ = fnCompose.findPlug("inputScaleZ", false, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		const MPlug pComposed = fnCompose.findPlug("outputMatrix", false, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pHalfLength, pScaleX));
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pRadius, pScaleY));
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pRadius, pScaleZ));
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pComposed, MPlug(part.oDisplay, RigControlNode::aShapeTransform)));
+		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueScaleCompose(part.oCompose, pHalfLength, pRadius, pRadius, MPlug(part.oDisplay, RigControlNode::aShapeTransform), dagMod));
 
 		// The display's place is the stored offset times the joint's live world.
-		const MFnDependencyNode fnMult(part.oMult);
-		MPlug pMatrixIn = fnMult.findPlug("matrixIn", false, &status);
+		const MPlug pJointWorld = MPlug(part.oJoint, MPxTransform::worldMatrix).elementByLogicalIndex(0, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
-		MPlug pOffsetIn = pMatrixIn.elementByLogicalIndex(0, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::setMatrixPlug(pOffsetIn, DagUtils::getMatrixFromPlug(MPlug(part.oPushOut, RigPushOutNode::aCapsuleOffset)), dagMod));
-		MPlug pJointIn = pMatrixIn.elementByLogicalIndex(1, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		MPlug pJointWorld = MPlug(part.oJoint, MPxTransform::worldMatrix).elementByLogicalIndex(0, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pJointWorld, pJointIn));
-		const MPlug pMatrixSum = fnMult.findPlug("matrixSum", false, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		CHECK_MSTATUS_AND_RETURN_IT(dagMod.connect(pMatrixSum, MPlug(part.oDisplay, MPxTransform::offsetParentMatrix)));
+		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueOffsetMult(part.oMult, DagUtils::getMatrixFromPlug(MPlug(part.oPushOut, RigPushOutNode::aCapsuleOffset)), pJointWorld,
+			MPlug(part.oDisplay, MPxTransform::offsetParentMatrix), dagMod));
 	}
 	status = dagMod.doIt();
 	CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -250,14 +213,14 @@ MStatus PushOutScene::queueDeleteDisplays(const MObjectArray& oDisplays, MDagMod
 {
 	for (unsigned int i = 0; i < oDisplays.length(); ++i)
 	{
-		const MObject oMult = sourceNode(oDisplays[i], MPxTransform::offsetParentMatrix);
-		const MObject oCompose = sourceNode(oDisplays[i], RigControlNode::aShapeTransform);
+		const MObject oMult = DagUtils::getSourceNode(MPlug(oDisplays[i], MPxTransform::offsetParentMatrix));
+		const MObject oCompose = DagUtils::getSourceNode(MPlug(oDisplays[i], RigControlNode::aShapeTransform));
 		// The utility nodes first, so the display is the last thing deleted with nothing left feeding it.
-		if (isNodeOfType(oMult, MultMatrixType))
+		if (DagUtils::isNodeOfType(oMult, MayaNodeType::MultMatrix))
 		{
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.deleteNode(oMult));
 		}
-		if (isNodeOfType(oCompose, ComposeMatrixType))
+		if (DagUtils::isNodeOfType(oCompose, MayaNodeType::ComposeMatrix))
 		{
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.deleteNode(oCompose));
 		}

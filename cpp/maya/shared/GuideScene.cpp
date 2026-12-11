@@ -213,13 +213,6 @@ namespace
 		return MStatus::kSuccess;
 	}
 
-	// The node a first pin or a pin plug is fed from, or a null object.
-	MObject sourceNode(const MPlug& pPlug)
-	{
-		const MPlug pSource = pPlug.source();
-		return pSource.isNull() ? MObject() : pSource.node();
-	}
-
 	// The solver's own settings, from the guide it solves.
 	MStatus queueSolverSettings(const MObject& oSolver, const Guide& guide, bool isParentEnd, MDagModifier& dagMod)
 	{
@@ -958,7 +951,7 @@ MStatus GuideScene::readGuides(GuideSet& outSet, ValidationReport& report, bool 
 			const std::vector<std::string> pinNames = guidePinNames(guide);
 			for (std::size_t p = 0; p < pinNames.size(); ++p)
 			{
-				const MObject oPin = sourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(p)));
+				const MObject oPin = DagUtils::getSourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(p)));
 				if (oPin.isNull() || !oPin.hasFn(MFn::kTransform))
 				{
 					report.addError(where, "pin '" + pinNames[p] + "' is not connected to a pin transform");
@@ -1246,9 +1239,9 @@ namespace
 		std::vector<MObject> pins;
 		for (int p = 0; p < oldShape; ++p)
 		{
-			pins.push_back(sourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(p))));
+			pins.push_back(DagUtils::getSourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(p))));
 		}
-		const MObject oRoll = sourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(oldShape)));
+		const MObject oRoll = DagUtils::getSourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(oldShape)));
 		std::vector<MObject> sockets;
 		for (int j = 0; j < oldJoint; ++j)
 		{
@@ -1260,7 +1253,7 @@ namespace
 		std::vector<std::array<double, 16>> rollMatrices;
 		for (int j = 0; hasRolls && j < oldJoint; ++j)
 		{
-			rolls.push_back(sourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(oldShape + 1 + j))));
+			rolls.push_back(DagUtils::getSourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(oldShape + 1 + j))));
 			if (rolls.back().isNull())
 			{
 				break;
@@ -1475,7 +1468,7 @@ namespace
 		outPins.clear();
 		for (int p = 0; p < guideShapePinCount(outGuide); ++p)
 		{
-			const MObject oPin = sourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(p)));
+			const MObject oPin = DagUtils::getSourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(p)));
 			if (oPin.isNull())
 			{
 				return false;
@@ -1533,7 +1526,7 @@ void GuideScene::refreshParentFlags()
 		}
 
 		// parentIsEnd means "hangs from the last joint whatever the count": it holds only while the guide is on that joint.
-		const MObject oFirstPin = sourceNode(plugOf(oNode, GuideNodeAttr::PinMatrix).elementByLogicalIndex(0));
+		const MObject oFirstPin = DagUtils::getSourceNode(plugOf(oNode, GuideNodeAttr::PinMatrix).elementByLogicalIndex(0));
 		bool isEnd = false;
 		bool isOnSocket = false;
 		MObject oOwner;
@@ -1650,7 +1643,7 @@ bool GuideScene::setDisplaySize(double size, MDagModifier& dagMod, std::string& 
 		const MPlug pPins = plugOf(oNodes[n], GuideNodeAttr::PinMatrix);
 		for (unsigned int e = 0; e < pPins.numElements(); ++e)
 		{
-			const MObject oPin = sourceNode(pPins.elementByPhysicalIndex(e));
+			const MObject oPin = DagUtils::getSourceNode(pPins.elementByPhysicalIndex(e));
 			if (oPin.isNull() || !oPin.hasFn(MFn::kTransform))
 			{
 				continue;
@@ -2054,7 +2047,7 @@ bool GuideScene::setMirror(const MObject& oGuideNode, bool isMirrored, MDagModif
 	const MPlug pPins = plugOf(oGuideNode, GuideNodeAttr::PinMatrix);
 	for (std::size_t p = 0; p < guidePinNames(guide).size(); ++p)
 	{
-		pins.push_back(sourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(p))));
+		pins.push_back(DagUtils::getSourceNode(pPins.elementByLogicalIndex(static_cast<unsigned int>(p))));
 	}
 	MObject oSetRoot;
 	if (hasNull(pins) || !DagUtils::getMObjectFromName(SetRootName, oSetRoot) || oSetRoot.isNull())
@@ -2172,7 +2165,7 @@ bool GuideScene::duplicateGuide(const MObject& oGuideNode, const std::string& ne
 	}
 
 	// It hangs from the same joint as the original: the guide whose parent was outside the copy keeps the offsets it had.
-	const MObject oFirstPin = sourceNode(plugOf(oGuideNode, GuideNodeAttr::PinMatrix).elementByLogicalIndex(0));
+	const MObject oFirstPin = DagUtils::getSourceNode(plugOf(oGuideNode, GuideNodeAttr::PinMatrix).elementByLogicalIndex(0));
 	MObject oSetRoot;
 	if (oFirstPin.isNull() || !DagUtils::getMObjectFromName(SetRootName, oSetRoot) || oSetRoot.isNull())
 	{
