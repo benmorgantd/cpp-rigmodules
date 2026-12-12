@@ -33,6 +33,7 @@
 #include <array>
 #include <cstddef>
 #include <span>
+#include <string>
 
 namespace FootSolve
 {
@@ -54,6 +55,10 @@ namespace FootSolve
 
 	// The usage text of a role: "heel", "bankOut", "bankIn", "toeTip", "toe".
 	const char* roleName(Role role);
+
+	// The socket a pivot is published on: its role name, and for the toe and toe tip (whose names are also the solved joints' sockets)
+	// that name plus "Pivot", so the socket names stay unique.
+	std::string pivotSocketName(Role role);
 
 	// The chain every foot builds, root first: heel, toeTip, bankOut, bankIn, toe. Every role is in it once.
 	const std::array<Role, kRoleCount>& chainOrder();

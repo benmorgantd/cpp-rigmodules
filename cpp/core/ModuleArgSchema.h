@@ -57,10 +57,58 @@ namespace ModuleArgSchema
 		std::string tip;
 	};
 
+	enum class PortSide
+	{
+		Plug,     // a child plug: takes a parent
+		Socket,   // a socket: gives a joint or control to parent to
+	};
+
+	// One child plug or socket a module has, with when it has it. A name is public API (templates, saved poses and animation use it).
+	struct PortDef
+	{
+		std::string name;
+		PortSide side = PortSide::Plug;
+		std::string role;                  // chain, control, bind, ik, aim or matrix: what the editor colours it by
+		std::string tag;                   // a word or two for what it is: "ik control", "parent"
+		bool matrixOnly = false;           // a plug with no control, or a socket with no control transform: it only carries a matrix
+		std::vector<std::string> needs;    // the port exists only when all of these args are present (and not false)
+		std::vector<std::string> without;  // ... and none of these is
+	};
+
+	// A run of numbered ports, prefix_0 to prefix_(n-1): index_<n> for a module's controls, bind_<n> for its bind joints.
+	struct PortFamily
+	{
+		std::string prefix;
+		PortSide side = PortSide::Socket;
+		std::string role;
+		std::string tag;                   // the number is added: "control" gives "control 0"
+		std::string countKey;              // the arg whose list length (or integer value) gives the count; empty for countDefault alone
+		std::string countFallbackKey;      // used when countKey is absent: fkControlCount falls back to controlCount
+		int countOffset = 0;               // added to the count: a SingleJoint has its lead controls and one more
+		int countDefault = 0;              // the count when no arg gives it
+		std::vector<std::string> needs;
+		std::vector<std::string> without;
+	};
+
+	// A port with its family number worked out, for one module's args.
+	struct Port
+	{
+		std::string name;
+		PortSide side = PortSide::Plug;
+		std::string role;
+		std::string tag;
+		bool matrixOnly = false;
+	};
+
 	struct ModuleSchema
 	{
 		std::string moduleType;
 		std::vector<ArgDef> args;
+		std::vector<PortDef> ports;
+		std::vector<PortFamily> families;
+		// False when the module's sockets depend on the skeleton, which a template alone cannot say (an FkHierarchy has one per joint under
+		// its root): the ports listed are the ones always there.
+		bool portsComplete = true;
 
 		const ArgDef* find(const std::string& key) const;
 		std::vector<const char*> requiredKeys() const;   // for RigTemplateValidation::checkKeys, valid while the schema lives
@@ -76,6 +124,17 @@ namespace ModuleArgSchema
 	// outside its range or choices, with the wrong count, or without the key it needs. False when anything was reported.
 	bool check(const nlohmann::json& args, const ModuleSchema& schema, const std::string& where, ValidationReport& report);
 
-	// The whole table as JSON, for getRigTemplateSchema: {"FkChain": {"args": [...]}, ...}.
+	// The child plugs and sockets a module of this type has when built with `args`, in a stable order (plugs, then sockets). Empty for a
+	// type with no schema.
+	std::vector<Port> portsFor(const std::string& moduleType, const nlohmann::json& args);
+
+	// Reports an internal error when the child plug and socket names a module's plan step built are not the ones the schema declares for
+	// the same args, so the schema cannot drift from the module. Every module that has a schema is held to it each time a template is planned.
+	bool checkInterface(const std::string& moduleType, const nlohmann::json& args, const std::vector<std::string>& plugNames,
+		const std::vector<std::string>& socketNames, const std::string& where, ValidationReport& report);
+
+	// The whole table as JSON, for getRigTemplateSchema: {"FkChain": {"args": [...], "portsComplete": true}, ...}. The ports depend on the
+	// args, so they are served per module by portsToJson.
 	nlohmann::json toJson();
+	nlohmann::json portsToJson(const std::string& moduleType, const nlohmann::json& args);
 }

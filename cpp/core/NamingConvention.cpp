@@ -127,6 +127,16 @@ namespace NamingConvention
 		return true;
 	}
 
+	std::string namePattern()
+	{
+		std::string tokens;
+		for (const Kind kind : { Kind::Joint, Kind::Control, Kind::Module, Kind::Constraint, Kind::Mesh, Kind::Marker })
+		{
+			tokens += (tokens.empty() ? "" : "|") + std::string(kindToken(kind));
+		}
+		return "^[a-z][A-Za-z0-9]*_[0-9]{2,}_[LRM]_(" + tokens + ")$";
+	}
+
 	std::string format(const Name& name)
 	{
 		return name.base + "_" + indexText(name.index) + "_" + sideToken(name.side) + "_" + kindToken(name.kind);

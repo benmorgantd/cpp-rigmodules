@@ -109,6 +109,9 @@ namespace RigTemplateValidation
 	// type. The read phase reports it in place of the unknown type error, so an old template says how to fix it.
 	std::string removedModuleTypeHint(const std::string& moduleType);
 
+	// The error for a moduleType templates cannot build: the removed type's hint when it has one, else the list of types that can be built.
+	std::string unknownModuleTypeMessage(const std::string& moduleType, const std::string& buildableTypes);
+
 	// "constraints[0] 'armSpace_00_L_CON'", and the mirror form like modulePath.
 	std::string constraintPath(std::size_t index, const std::string& name);
 	std::string constraintPath(std::size_t index, const RigConstraintData& constraint);
@@ -140,6 +143,19 @@ namespace RigTemplateValidation
 		const std::vector<const char*>& optionalKeys,
 		const std::string& where,
 		ValidationReport& report);
+
+	// The keys one section of a template takes: "template", "module", "constraint", "constraintDriver", "collision", "capsule",
+	// "capsuleOffset", "poseSolver", "poseSolverDriver", "remap" and "remapChannel". One table, so the checks below and
+	// getRigTemplateSchema name the same keys, and a new key is one row.
+	struct KeySet
+	{
+		std::string section;
+		std::vector<const char*> required;
+		std::vector<const char*> optional;
+	};
+	const std::vector<KeySet>& keySets();
+	// checkKeyLists with the keys of the named section.
+	void checkKeySet(const nlohmann::json& jsonObject, const char* section, const std::string& where, ValidationReport& report);
 
 	// A [side, usage] pair with a known side and a usage, as the skeleton and marker files write a joint or marker
 	// selector. False, with what is wrong reported at `where`, for anything else.

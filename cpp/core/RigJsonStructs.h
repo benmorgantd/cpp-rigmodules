@@ -180,6 +180,10 @@ const UpdateTable& templateUpdateTable();
 // False if the template could not be parsed into the structs. Errors in the report still need checking on true.
 bool loadRigTemplate(const std::string& filePath, RigRootData& rigData, ValidationReport& report);
 
+// The same from the template's text, for a template that is not a file (validateRigTemplate). `source` is where errors that have no
+// JSON path point: the file path, or a name for the text.
+bool parseRigTemplate(const std::string& text, const std::string& source, RigRootData& rigData, ValidationReport& report);
+
 // Constraints ==================================================================
 
 inline void from_json(const nlohmann::json& jsonData, RigConstraintDriverData& driver)

@@ -111,6 +111,9 @@
     <ClCompile Include="core\ModuleArgSchema.cpp">
       <Filter>core</Filter>
     </ClCompile>
+    <ClCompile Include="core\TemplateSchema.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
     <ClCompile Include="core\RibbonMath.cpp">
       <Filter>core</Filter>
     </ClCompile>
@@ -217,6 +220,9 @@
       <Filter>maya\commands</Filter>
     </ClCompile>
     <ClCompile Include="maya\commands\RigInverseCmds.cpp">
+      <Filter>maya\commands</Filter>
+    </ClCompile>
+    <ClCompile Include="maya\commands\TemplateSchemaCmds.cpp">
       <Filter>maya\commands</Filter>
     </ClCompile>
     <ClCompile Include="maya\commands\TwoBoneIkCmds.cpp">
@@ -349,6 +355,9 @@
       <Filter>maya\shared</Filter>
     </ClCompile>
     <ClCompile Include="maya\shared\RigTraversal.cpp">
+      <Filter>maya\shared</Filter>
+    </ClCompile>
+    <ClCompile Include="maya\shared\TemplateCheck.cpp">
       <Filter>maya\shared</Filter>
     </ClCompile>
     <ClCompile Include="maya\shared\NamingScene.cpp">
@@ -488,6 +497,9 @@
     <ClInclude Include="core\ModuleArgSchema.h">
       <Filter>core</Filter>
     </ClInclude>
+    <ClInclude Include="core\TemplateSchema.h">
+      <Filter>core</Filter>
+    </ClInclude>
     <ClInclude Include="core\RibbonMath.h">
       <Filter>core</Filter>
     </ClInclude>
@@ -597,6 +609,9 @@
       <Filter>maya\commands</Filter>
     </ClInclude>
     <ClInclude Include="maya\commands\RigInverseCmds.h">
+      <Filter>maya\commands</Filter>
+    </ClInclude>
+    <ClInclude Include="maya\commands\TemplateSchemaCmds.h">
       <Filter>maya\commands</Filter>
     </ClInclude>
     <ClInclude Include="maya\commands\TwoBoneIkCmds.h">
@@ -732,6 +747,9 @@
       <Filter>maya\shared</Filter>
     </ClInclude>
     <ClInclude Include="maya\shared\RigTraversal.h">
+      <Filter>maya\shared</Filter>
+    </ClInclude>
+    <ClInclude Include="maya\shared\TemplateCheck.h">
       <Filter>maya\shared</Filter>
     </ClInclude>
     <ClInclude Include="maya\shared\NamingScene.h">

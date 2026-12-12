@@ -102,18 +102,6 @@ namespace
 		return plugsMatch && socketsMatch;
 	}
 
-	std::string buildableModuleTypes()
-	{
-		std::string types;
-		for (const ModuleDescriptor& descriptor : ModuleRegistry::all())
-		{
-			if (descriptor.plan)
-			{
-				types += types.empty() ? descriptor.moduleType : std::string(", ") + descriptor.moduleType;
-			}
-		}
-		return types;
-	}
 }
 
 // Read phase ---------------------------------------------------------
@@ -134,9 +122,7 @@ std::vector<ModulePlan> RigModuleNodeBase::planModules(
 		const ModuleDescriptor* pDescriptor = ModuleRegistry::find(moduleData.moduleType);
 		if (!pDescriptor || !pDescriptor->plan)
 		{
-			const std::string hint = RigTemplateValidation::removedModuleTypeHint(moduleData.moduleType);
-			report.addError(where + "." + TemplateKey::ModuleType, !hint.empty() ? hint
-				: "'" + moduleData.moduleType + "' is not a module type templates can build (has: " + buildableModuleTypes() + ")");
+			report.addError(where + "." + TemplateKey::ModuleType, RigTemplateValidation::unknownModuleTypeMessage(moduleData.moduleType, ModuleRegistry::buildableTypes()));
 			continue;
 		}
 
@@ -154,7 +140,15 @@ std::vector<ModulePlan> RigModuleNodeBase::planModules(
 		plan.name = moduleData.name;
 		if (pDescriptor->plan(moduleArgs, ctx, plan))
 		{
-			plans.push_back(std::move(plan));
+			std::vector<std::string> plugNames;
+			for (const ModulePlugInfo& plug : plan.moduleInterface.childPlugs)
+			{
+				plugNames.push_back(plug.name);
+			}
+			if (ModuleArgSchema::checkInterface(moduleData.moduleType, moduleArgs, plugNames, plan.moduleInterface.sockets, where, report))
+			{
+				plans.push_back(std::move(plan));
+			}
 		}
 	}
 

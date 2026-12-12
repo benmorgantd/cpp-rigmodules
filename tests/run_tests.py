@@ -79,6 +79,7 @@ TIERS = [
         "concepts.test_save_reopen",      # a saved and reopened scene gives the same joint worlds, at rest and posed, per module type
         "commands.test_rig_control_cmds",   # control markup, traversal and shape files on a built rig
         "commands.test_rig_info",           # getRigInfo and the rigmodules Python query
+        "commands.test_template_schema",    # getRigTemplateSchema and validateRigTemplate: the schema, the ports and the scene-free checks
         "commands.test_skin_weight_cmds",   # weight files; binding at rest needs a built rig
         "commands.test_smooth_skin_weights",  # smoothSkinWeights: neighbor averaging, locks, max influences, undo
         "commands.test_bake_delta_mush",    # bakeDeltaMushToSkinCluster: multi-pose simplex solve, locks, max influences, undo
