@@ -133,6 +133,14 @@ namespace RigTemplateValidation
 		const std::string& where,
 		ValidationReport& report);
 
+	// checkKeys for key lists built at run time, such as a module's from its ModuleArgSchema.
+	void checkKeyLists(
+		const nlohmann::json& jsonObject,
+		const std::vector<const char*>& requiredKeys,
+		const std::vector<const char*>& optionalKeys,
+		const std::string& where,
+		ValidationReport& report);
+
 	// A [side, usage] pair with a known side and a usage, as the skeleton and marker files write a joint or marker
 	// selector. False, with what is wrong reported at `where`, for anything else.
 	bool parseSelector(const nlohmann::json& entry, const std::string& where, JointSelector& outSelector, ValidationReport& report);

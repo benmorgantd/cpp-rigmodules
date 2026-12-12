@@ -1158,6 +1158,16 @@ namespace RigTemplateValidation
 		const std::string& where,
 		ValidationReport& report)
 	{
+		checkKeyLists(jsonObject, std::vector<const char*>(requiredKeys), std::vector<const char*>(optionalKeys), where, report);
+	}
+
+	void checkKeyLists(
+		const nlohmann::json& jsonObject,
+		const std::vector<const char*>& requiredKeys,
+		const std::vector<const char*>& optionalKeys,
+		const std::string& where,
+		ValidationReport& report)
+	{
 		if (!jsonObject.is_object())
 		{
 			report.addError(where, "must be a JSON object, got " + std::string(jsonObject.type_name()));

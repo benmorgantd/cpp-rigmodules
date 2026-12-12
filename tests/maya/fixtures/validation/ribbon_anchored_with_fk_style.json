@@ -10,7 +10,7 @@
   ],
   "expectErrors": [
     {
-      "contains": "is not used by an anchored ribbon",
+      "contains": "is not used together with anchorJoints",
       "path": "rigModules[1] 'armRibbon_01_L_MOD'.moduleArgs.fkStyle"
     }
   ]

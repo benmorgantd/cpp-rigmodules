@@ -3,6 +3,7 @@
 #include "core/Constants.h"
 #include "core/FormatUpdate.h"
 #include "core/MarkerFile.h"
+#include "core/ModuleArgSchema.h"
 #include "core/RigJsonStructs.h"
 #include "core/RigTemplateValidation.h"
 #include "maya/nodes/RigControlNode.h"
@@ -204,12 +205,12 @@ public:
 	static MStatus buildModules(const std::vector<ModulePlan>& plans, MObject oRigRoot, MDagModifier& dagMod, RigModuleMap& outModuleMap);
 
 	// Plan step helpers, shared by every module built from JSON. Both report into ctx.report and return false on failure.
-	// knownKeys are the required moduleArgs keys, optionalKeys the ones that may be left out. Together they must match the field
-	// names TArgs's JSON macro maps, and a macro with defaults (NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT) keeps a left-out
-	// key's default.
+	// Reads the module's moduleArgs into TArgs, taking the keys and every static check (types, ranges, choices, counts, needed and
+	// refused keys) from the module type's ModuleArgSchema, so a module declares an argument in one place. The struct's JSON fields
+	// must match the schema's keys (a suite test holds them to it), and a macro with defaults
+	// (NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT) keeps a left-out key's default.
 	template <typename TArgs>
-	static bool readModuleArgs(const nlohmann::json& args, std::initializer_list<const char*> knownKeys, PlanContext& ctx, TArgs& outArgs,
-		std::initializer_list<const char*> optionalKeys = {});
+	static bool readModuleArgs(const nlohmann::json& args, PlanContext& ctx, TArgs& outArgs);
 	static bool claimJoint(PlanContext& ctx, const JointSelector& selector, MObject& oOutJoint, MMatrix& mOutRestWorld);
 	// A marker a module selects with a [side, usage] pair: the marker as the file has it (markup, joint, export flag, name) and its
 	// rest world matrix, the joint's rest world times its offset. An error naming the marker and the module, and false, when the build was given no markers file, the file has
@@ -273,13 +274,16 @@ public:
 };
 
 template <typename TArgs>
-bool RigModuleNodeBase::readModuleArgs(const nlohmann::json& args, std::initializer_list<const char*> knownKeys, PlanContext& ctx, TArgs& outArgs,
-	std::initializer_list<const char*> optionalKeys)
+bool RigModuleNodeBase::readModuleArgs(const nlohmann::json& args, PlanContext& ctx, TArgs& outArgs)
 {
 	const std::string argsPath = ctx.where + "." + TemplateKey::ModuleArgs;
-	const std::size_t errorCount = ctx.report.errors.size();
-	RigTemplateValidation::checkKeys(args, knownKeys, optionalKeys, argsPath, ctx.report);
-	if (ctx.report.errors.size() != errorCount)
+	const ModuleArgSchema::ModuleSchema* pSchema = ModuleArgSchema::find(ctx.moduleData.moduleType);
+	if (pSchema == nullptr)
+	{
+		ctx.report.addError(argsPath, "module type '" + ctx.moduleData.moduleType + "' has no argument schema");
+		return false;
+	}
+	if (!ModuleArgSchema::check(args, *pSchema, argsPath, ctx.report))
 	{
 		return false;
 	}

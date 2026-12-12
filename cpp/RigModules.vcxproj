@@ -180,6 +180,7 @@
     <ClCompile Include="core\RigTemplateValidation.cpp" />
     <ClCompile Include="core\FootSolve.cpp" />
     <ClCompile Include="core\Hash64.cpp" />
+    <ClCompile Include="core\ModuleArgSchema.cpp" />
     <ClCompile Include="core\RibbonMath.cpp" />
     <ClCompile Include="core\ControlPlacement.cpp" />
     <ClCompile Include="core\SwingTwist.cpp" />
@@ -329,6 +330,7 @@
     <ClInclude Include="core\RigTemplateValidation.h" />
     <ClInclude Include="core\FootSolve.h" />
     <ClInclude Include="core\Hash64.h" />
+    <ClInclude Include="core\ModuleArgSchema.h" />
     <ClInclude Include="core\RibbonMath.h" />
     <ClInclude Include="core\ControlPlacement.h" />
     <ClInclude Include="core\SwingTwist.h" />

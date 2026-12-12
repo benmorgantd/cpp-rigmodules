@@ -963,18 +963,13 @@ MStatus ReverseFootModuleNode::hostChannels(const MObject& oModule, const MObjec
 bool ReverseFootModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ctx, ModulePlan& outPlan)
 {
 	ReverseFootArgs footArgs;
-	if (!readModuleArgs(args, { "joints", RigAttr::IkFkDriver }, ctx, footArgs))
+	if (!readModuleArgs(args, ctx, footArgs))
 	{
 		return false;
 	}
 
 	const std::string argsPath = ctx.where + "." + TemplateKey::ModuleArgs;
 	const std::string driverPath = argsPath + "." + RigAttr::IkFkDriver;
-	if (footArgs.joints.size() != 3)
-	{
-		ctx.report.addError(argsPath + ".joints", "needs three joints, the ankle, the toe and the toe tip, got " + std::to_string(footArgs.joints.size()));
-		return false;
-	}
 	bool valid = true;
 
 	// The five pivots are the markers named by role on the foot's own side ([Left, heel]), in the fixed chain order (author,

@@ -15,7 +15,7 @@
   ],
   "expectErrors": [
     {
-      "contains": "bind joints"
+      "contains": "takes between 2 and 64 entries"
     }
   ]
 }

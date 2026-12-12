@@ -191,7 +191,7 @@ private:
 	// The removed Limb's inverse steps 2 and 3, moved (design/limb-split.md section 5): the anchors from the plugs' solved parents, the setup rebuilt
 	// from the stored rests, the tweakers from the bind joints.
 	static ModuleInverseResult anchoredInverse(const ModuleInverseContext& context, const ModuleInverseInput& input);
-	static bool planAnchored(const RibbonArgs& ribbonArgs, const nlohmann::json& args, PlanContext& ctx, ModulePlan& outPlan);
+	static bool planAnchored(const RibbonArgs& ribbonArgs, PlanContext& ctx, ModulePlan& outPlan);
 	// Pass 2 for the settings plug: adds the anchored channels to the host control and connects them to the node (design/limb-split.md
 	// section 3.5). A name the control already has is an error, which is a second ribbon on one settings plug or a name the host's module uses.
 	static MStatus hostChannels(const MObject& oModule, const MObject& oHost, const std::array<double, RibbonChannel::Count>& channelDefaults, MDagModifier& dagMod);

@@ -308,7 +308,7 @@ RigModuleBuildResult AimModuleNode::createModule(
 bool AimModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ctx, ModulePlan& outPlan)
 {
 	AimModuleArgs aimArgs;
-	if (!readModuleArgs(args, { kAimPartNames[AimPart::Aim], kAimPartNames[AimPart::Target], kAimPartNames[AimPart::Up] }, ctx, aimArgs))
+	if (!readModuleArgs(args, ctx, aimArgs))
 	{
 		return false;
 	}

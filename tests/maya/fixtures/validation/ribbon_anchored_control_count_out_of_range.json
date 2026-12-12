@@ -10,7 +10,7 @@
   ],
   "expectErrors": [
     {
-      "contains": "between 1 and 6 interior ik controls",
+      "contains": "must be between 1 and 6",
       "path": "rigModules[1] 'armRibbon_01_L_MOD'.moduleArgs.controlCount"
     }
   ]

@@ -19,7 +19,7 @@
   ],
   "expectErrors": [
     {
-      "contains": "exactly three joints",
+      "contains": "takes exactly 3 entries, got 2",
       "path": "rigModules[0] 'arm_01_L_MOD'.moduleArgs.joints"
     }
   ]

@@ -108,6 +108,9 @@
     <ClCompile Include="core\RigTemplateValidation.cpp">
       <Filter>core</Filter>
     </ClCompile>
+    <ClCompile Include="core\ModuleArgSchema.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
     <ClCompile Include="core\RibbonMath.cpp">
       <Filter>core</Filter>
     </ClCompile>
@@ -480,6 +483,9 @@
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="core\RigTemplateValidation.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="core\ModuleArgSchema.h">
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="core\RibbonMath.h">
