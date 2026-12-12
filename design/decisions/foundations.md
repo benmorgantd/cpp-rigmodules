@@ -146,6 +146,7 @@ Any string attribute that holds structured data stores JSON text, read and writt
 - **Why:** a broken template used to fail partway through, after the namespace existed and after nodes were queued, or worse, built a half-parented rig that only logged errors. Template authors also got one error per attempt.
 - **Rejected:** a separate `describe` function per module that only returns names, which would parse args twice and let names drift from `createModule`. A `std::variant` of every module's plan type, which would make `RigModule.h` know every module.
 - **Consequence:** every new module needs a plan step that declares its full interface. Validation lives in the C++ core, not Python as CLAUDE.md's planned structure says, because module interfaces come from the C++ registry. Python can call the core later.
+- **Amendment (2026-12-12):** a module's argument keys, kinds, defaults, ranges and ports are one table in `core/ModuleArgSchema` that the plan step reads, and `validateRigTemplate` runs the scene-free checks above on a template given as JSON, for the template editor (D100).
 
 ### D18. createRigFromTemplate takes its joints by name and owns the rig namespace
 **Status:** Decided (2026-11-05). Built and run in mayapy 2026: build, undo, redo, nested and root namespaces, and each failure case below.
