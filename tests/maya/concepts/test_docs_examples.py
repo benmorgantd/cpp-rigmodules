@@ -125,6 +125,31 @@ def templates_doc_orient_constraint():
     return json.loads(match.group(1))
 
 
+class TemplateSchemaDocExamples(RigTestCase):
+    """The docs/commands.md examples under getRigTemplateSchema and validateRigTemplate."""
+
+    def test_schema_example(self):
+        schema = json.loads(cmds.getRigTemplateSchema())
+        joints = [a for a in schema["modules"]["FkChain"]["args"] if a["key"] == "joints"][0]
+        self.assertTrue(joints["required"])
+        self.assertEqual(joints["kind"], "joints")
+        self.assertIn("minimum", joints)
+
+    def test_ports_example(self):
+        args = json.dumps({"joints": [["Left", "a"], ["Left", "b"]], "fkStyle": True})
+        ports = json.loads(cmds.getRigTemplateSchema(moduleType="Ribbon", moduleArgs=args))["ports"]
+        self.assertIn("endFollow", [p["name"] for p in ports])
+
+    def test_validate_example(self):
+        report = json.loads(cmds.validateRigTemplate(template=json.dumps(readme_quick_start_template())))
+        self.assertEqual(report["errors"], [])
+        self.assertIn("warnings", report)
+        broken = readme_quick_start_template()
+        broken["rigModules"][0]["moduleArgs"] = {"nope": 1}
+        errors = json.loads(cmds.validateRigTemplate(template=json.dumps(broken)))["errors"]
+        self.assertTrue(errors and {"where", "message"} <= set(errors[0]))
+
+
 class OrientConstraintExamples(RigTestCase):
     """docs/templates.md '### Constraint types' and the docs/commands.md Orient example, on the quick start rig.
     Either way the arm's pivot follows spine3 and its rotation stays at rest."""

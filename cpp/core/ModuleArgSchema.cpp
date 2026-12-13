@@ -212,7 +212,7 @@ namespace ModuleArgSchema
 				makeArg("controlName", ArgKind::Name, "The base of the IK, pole, settings and IK start control names. An arm wants arm."),
 				makeArg("poleOffset", ArgKind::Vector3, "World-space offset of the pole control from the mid joint."),
 				makeArg("settingsOffset", ArgKind::Vector3, "World-space offset of the settings control from the end joint."),
-				withRange(withDefault(makeArg("ikFkBlend", ArgKind::Float, "0 is FK, 1 is IK. An arm usually wants 0."), 1.0), 0.0, 1.0),
+				withRange(withDefault(makeArg(RigAttr::IkFkBlend, ArgKind::Float, "0 is FK, 1 is IK. An arm usually wants 0."), 1.0), 0.0, 1.0),
 				withDefault(makeArg("ikOrientToWorld", ArgKind::Bool, "Puts the IK handle on world axes."), false),
 				withNeeds(withDefault(makeArg("ikAlignToPole", ArgKind::Bool, "For feet."), false), { "ikOrientToWorld" }),
 				withChoices(withDefault(makeArg("poleParentDefault", ArgKind::Choice, "A leg usually wants ik."), "parent"), { "parent", "ik" }),
@@ -224,20 +224,20 @@ namespace ModuleArgSchema
 				withRangeWhen(withRange(withDefault(makeArg("controlCount", ArgKind::Int, "How many ik controls, the start and end included (1 to 6 interior controls when anchored)."), 3),
 					2, RibbonMath::MaxControls), "anchorJoints", 1, 6),
 				makeArg("controlName", ArgKind::Name, "The base of the control names, camelCase. Defaults to the first joint's usage."),
-				withForbidden(withRange(withDefault(makeArg("startAimBlend", ArgKind::Float, "1 aims the start down the ribbon on every build."), 0.0), 0.0, 1.0), { "anchorJoints" }),
-				withForbidden(withRange(withDefault(makeArg("endAimBlend", ArgKind::Float, ""), 0.0), 0.0, 1.0), { "anchorJoints" }),
+				withForbidden(withRange(withDefault(makeArg(RigAttr::StartAimBlend, ArgKind::Float, "1 aims the start down the ribbon on every build."), 0.0), 0.0, 1.0), { "anchorJoints" }),
+				withForbidden(withRange(withDefault(makeArg(RigAttr::EndAimBlend, ArgKind::Float, "1 aims the end up the ribbon on every build."), 0.0), 0.0, 1.0), { "anchorJoints" }),
 				withForbidden(withDefault(makeArg("fkStyle", ArgKind::Bool, "Adds an fk chain under the ik controls."), false), { "anchorJoints" }),
 				withForbidden(withNeeds(withRange(makeArg("fkControlCount", ArgKind::Int, "Defaults to controlCount."), 2, RibbonMath::MaxControls), { "fkStyle" }), { "anchorJoints" }),
 				withValidator(withNeeds(makeArg("twistRamp", ArgKind::Json, "[position, share] pairs: how much of the fk chain's roll each ik control takes."), { "fkStyle", "anchorJoints" }), validateTwistRamp),
 				withRange(makeArg("anchorJoints", ArgKind::Joints, "The anchored form: the start, mid and end frames another module's sockets carry."), 3, 3),
-				anchorRotation("startAnchorRotation", "swing", "What the curve takes from the start anchor."),
-				anchorRotation("endAnchorRotation", "twist", "What the curve takes from the end anchor."),
-				withNeeds(withRange(withDefault(makeArg("bendSoftness", ArgKind::Float, "0 is a sharp corner, 1 the smooth curve."), 1.0), 0.0, 1.0), { "anchorJoints" }),
+				anchorRotation(RigAttr::StartAnchorRotation, "swing", "What the curve takes from the start anchor."),
+				anchorRotation(RigAttr::EndAnchorRotation, "twist", "What the curve takes from the end anchor."),
+				withNeeds(withRange(withDefault(makeArg(RigAttr::BendSoftness, ArgKind::Float, "0 is a sharp corner, 1 the smooth curve."), 1.0), 0.0, 1.0), { "anchorJoints" }),
 			} });
 			table.push_back({ "ReverseFoot",
 			{
 				withRange(required(makeArg("joints", ArgKind::Joints, "The ankle, the toe (the ball joint) and the toe tip.")), 3, 3),
-				required(makeArg("ikFkDriver", ArgKind::Name, "The module whose ikFkBlend the foot follows, by module name alone.")),
+				required(makeArg(RigAttr::IkFkDriver, ArgKind::Name, "The module whose ikFkBlend the foot follows, by module name alone.")),
 			} });
 			declarePorts(table);
 			return table;

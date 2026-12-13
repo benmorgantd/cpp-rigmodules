@@ -101,7 +101,6 @@ namespace
 		}
 		return plugsMatch && socketsMatch;
 	}
-
 }
 
 // Read phase ---------------------------------------------------------

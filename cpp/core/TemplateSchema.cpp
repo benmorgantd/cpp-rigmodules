@@ -4,6 +4,9 @@
 #include "ModuleArgSchema.h"
 #include "NamingConvention.h"
 
+#include <array>
+#include <string>
+
 namespace TemplateSchema
 {
 	namespace

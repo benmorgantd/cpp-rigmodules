@@ -1235,6 +1235,7 @@ namespace RigTemplateValidation
 				return;
 			}
 		}
+		report.addError(where, std::string("internal error: no key set named '") + section + "'");
 	}
 
 	bool parseSelector(const nlohmann::json& entry, const std::string& where, JointSelector& outSelector, ValidationReport& report)

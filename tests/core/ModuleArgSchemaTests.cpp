@@ -3,6 +3,7 @@
 #include "CoreTests.h"
 
 #include "core/ModuleArgSchema.h"
+#include "core/RigTemplateValidation.h"
 
 #include <nlohmann/json.hpp>
 
@@ -122,4 +123,83 @@ CORE_TEST(theSchemaJsonListsEveryModuleWithItsArgs)
 		CHECK(schema[type]["args"].is_array() && !schema[type]["args"].empty());
 		CHECK(schema[type].contains("portsComplete"));
 	}
+}
+
+namespace
+{
+	ValidationReport checkArgs(const std::string& moduleType, const nlohmann::json& args)
+	{
+		ValidationReport report;
+		const ModuleArgSchema::ModuleSchema* schema = ModuleArgSchema::find(moduleType);
+		CHECK(schema != nullptr);
+		if (schema != nullptr)
+		{
+			ModuleArgSchema::check(args, *schema, "args", report);
+		}
+		return report;
+	}
+
+	bool mentions(const ValidationReport& report, const std::string& text)
+	{
+		for (const std::string& error : report.errors)
+		{
+			if (error.find(text) != std::string::npos)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+}
+
+CORE_TEST(aValidFkChainArgumentSetPasses)
+{
+	CHECK(!checkArgs("FkChain", { { "joints", joints(3) } }).hasErrors());
+}
+
+CORE_TEST(aMissingRequiredKeyIsReported)
+{
+	CHECK(checkArgs("FkChain", nlohmann::json::object()).hasErrors());
+}
+
+CORE_TEST(anUnknownKeyIsReported)
+{
+	CHECK(mentions(checkArgs("FkChain", { { "joints", joints(3) }, { "nope", 1 } }), "nope"));
+}
+
+CORE_TEST(aTwoBoneIkTakesExactlyThreeJoints)
+{
+	CHECK(!checkArgs("TwoBoneIk", { { "joints", joints(3) } }).hasErrors());
+	CHECK(checkArgs("TwoBoneIk", { { "joints", joints(4) } }).hasErrors());
+	CHECK(checkArgs("TwoBoneIk", { { "joints", joints(2) } }).hasErrors());
+}
+
+CORE_TEST(aValueOutsideItsRangeIsReported)
+{
+	CHECK(!checkArgs("TwoBoneIk", { { "joints", joints(3) }, { "ikFkBlend", 0.5 } }).hasErrors());
+	CHECK(checkArgs("TwoBoneIk", { { "joints", joints(3) }, { "ikFkBlend", 1.5 } }).hasErrors());
+}
+
+CORE_TEST(aChoiceOutsideItsListIsReported)
+{
+	CHECK(!checkArgs("TwoBoneIk", { { "joints", joints(3) }, { "poleParentDefault", "ik" } }).hasErrors());
+	CHECK(checkArgs("TwoBoneIk", { { "joints", joints(3) }, { "poleParentDefault", "sideways" } }).hasErrors());
+}
+
+CORE_TEST(aKeyThatNeedsAnotherIsReportedWithoutIt)
+{
+	CHECK(checkArgs("TwoBoneIk", { { "joints", joints(3) }, { "ikAlignToPole", true } }).hasErrors());
+	CHECK(!checkArgs("TwoBoneIk", { { "joints", joints(3) }, { "ikAlignToPole", true }, { "ikOrientToWorld", true } }).hasErrors());
+}
+
+CORE_TEST(aFreeRibbonRefusesTheAnchoredKeysAndTheReverse)
+{
+	CHECK(checkArgs("Ribbon", { { "joints", joints(4) }, { "bendSoftness", 0.5 } }).hasErrors());
+	CHECK(checkArgs("Ribbon", { { "joints", joints(6) }, { "anchorJoints", joints(3) }, { "fkStyle", true } }).hasErrors());
+	CHECK(!checkArgs("Ribbon", { { "joints", joints(6) }, { "anchorJoints", joints(3) }, { "bendSoftness", 0.5 } }).hasErrors());
+}
+
+CORE_TEST(anAnchoredRibbonNeedsAtLeastFiveBindJoints)
+{
+	CHECK(checkArgs("Ribbon", { { "joints", joints(4) }, { "anchorJoints", joints(3) } }).hasErrors());
 }
