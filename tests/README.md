@@ -98,7 +98,7 @@ tests/
       fixtures.py                reading skeletons, templates, case files; JSON pointer edits
     fixtures/
       skeletons/                 marked skeletons, built in the 'skel' namespace
-      templates/                 test templates (independent of RigTemplates/)
+      templates/                 test templates
       poses/<module>/            pose cases
       validation/                validation cases
       weights/                   hand-written skin weight files, loaded by commands/test_skin_weight_cmds.py

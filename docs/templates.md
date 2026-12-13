@@ -1,6 +1,6 @@
 # Rig templates
 
-A rig template is a JSON file that lists a rig's modules, how they attach to each other, and optional space-switch constraints. `createRigFromTemplate` reads it (see [commands.md](commands.md)). [`RigTemplates/LayoutRig.json`](../RigTemplates/LayoutRig.json) is a full example.
+A rig template is a JSON file that lists a rig's modules, how they attach to each other, and optional space-switch constraints. `createRigFromTemplate` reads it (see [commands.md](commands.md)). [`layout_rig.json`](../tests/maya/fixtures/templates/layout_rig.json) is a full example.
 
 Templates never name joints. Modules pick joints by their markup (`[side, usage]`), so one template builds on any skeleton marked the same way. Templates don't name an asset either: `createRigFromTemplate` takes it as `asset`, so one template builds many assets.
 

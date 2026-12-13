@@ -22,9 +22,6 @@
     <Filter Include="maya\shared">
       <UniqueIdentifier>{27D02808-0B64-539B-B972-575FD08D45EC}</UniqueIdentifier>
     </Filter>
-    <Filter Include="RigTemplates">
-      <UniqueIdentifier>{735B0032-6772-50E2-A746-4C7CFF621EF0}</UniqueIdentifier>
-    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="core\AssetId.cpp">
@@ -800,10 +797,5 @@
     <ClInclude Include="core\ParallelFor.h">
       <Filter>core</Filter>
     </ClInclude>
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="..\RigTemplates\LayoutRig.json">
-      <Filter>RigTemplates</Filter>
-    </None>
   </ItemGroup>
 </Project>

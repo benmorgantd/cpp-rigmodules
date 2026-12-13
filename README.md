@@ -92,7 +92,7 @@ cmds.createRigConstraint("hero_body:arm_00_L_CTRL", driver=["layout_00_M_MOD.end
 cmds.setRigConstraintWeights("hero_body:arm_00_L_CON", weight=[0.0, 1.0])
 ```
 
-Constraints can also be declared in the template. [`RigTemplates/LayoutRig.json`](RigTemplates/LayoutRig.json) is a larger example that does that and uses several modules.
+Constraints can also be declared in the template. [`tests/maya/fixtures/templates/layout_rig.json`](tests/maya/fixtures/templates/layout_rig.json) is a larger example that does that and uses several modules.
 
 ## Modules
 
@@ -181,7 +181,6 @@ All C++ is under `cpp/`, with the Visual Studio project. Inside it, source is sp
 | `python/rigmodules/` | The Python package that wraps the commands for pipeline tools |
 | `RigModules.mod` | Maya module file that puts `python/` on `PYTHONPATH` and `scripts/` on `MAYA_SCRIPT_PATH` |
 | `scripts/` | The rigRemap Attribute Editor template (`AErigRemapTemplate.mel`) |
-| `RigTemplates/` | Example templates |
 | `docs/` | User documentation |
 | `design/` | Decision log and original planning document |
 | `tests/` | mayapy test suite |

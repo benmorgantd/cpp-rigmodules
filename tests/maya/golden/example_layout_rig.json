@@ -1,6 +1,6 @@
 {
-  "description": "Public names of the reference template RigTemplates/LayoutRig.json",
-  "template": "RigTemplates/LayoutRig.json",
+  "description": "Public names of the reference template fixtures/templates/layout_rig.json",
+  "template": "layout_rig",
   "skeleton": "layout_rig",
   "interface": {
     "modules": {

@@ -110,9 +110,7 @@ class ValidateRigTemplate(RigTestCase):
         return self.check(template(modules))["errors"]
 
     def test_every_template_fixture_passes(self):
-        # RigTemplates/Human.json is left out: its leg_l module and leg_space_l constraint predate the naming convention, so
-        # createRigFromTemplate refuses it with the same errors. It needs renaming before it can be an example again.
-        paths = glob.glob(os.path.join(config.FIXTURES_DIR, "templates", "*.json")) + [os.path.join(config.REPO_DIR, "RigTemplates", "LayoutRig.json")]
+        paths = glob.glob(os.path.join(config.FIXTURES_DIR, "templates", "*.json"))
         self.assertGreater(len(paths), 40)
         for path in paths:
             with open(path, encoding="utf-8") as handle:

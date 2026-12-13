@@ -91,7 +91,7 @@ Work on a branch (D20 and D21, amended 2026-12-01).
 - **Never** start Maya or write a `maya.exe -command` string by hand: use `python/mayalaunch` (D48). Stop only the processes you started, by PID. Never kill `maya.exe` by name: the author's own Maya may be open.
 ## Repo map
 
-`cpp/` all C++ (`core/` Maya-free, `maya/` Maya API; layout in `cpp/CLAUDE.md`), `python/` (`rigmodules`, `mayalaunch`), `tests/`, `tools/` (shape generator, `perf/`), `docs/`, `design/`, `RigTemplates/`, `RigModules.mod`. Per file: search `docs/source-map.md`. Topic to page: `docs/README.md`. Layers and build phases: `docs/architecture.md`.
+`cpp/` all C++ (`core/` Maya-free, `maya/` Maya API; layout in `cpp/CLAUDE.md`), `python/` (`rigmodules`, `mayalaunch`), `tests/`, `tools/` (shape generator, `perf/`), `docs/`, `design/`, `RigModules.mod`. Per file: search `docs/source-map.md`. Topic to page: `docs/README.md`. Layers and build phases: `docs/architecture.md`.
 
 ## Known open items
 

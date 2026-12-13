@@ -63,9 +63,7 @@ def markers_path(name):
 # ---- templates -------------------------------------------------------------------------------
 
 def template_path(name):
-    """'RigTemplates/X.json' resolves against the repo. Anything else is fixtures/templates/<name>.json."""
-    if name.startswith("RigTemplates/"):
-        return os.path.join(config.REPO_DIR, name)
+    """fixtures/templates/<name>.json."""
     return os.path.join(config.FIXTURES_DIR, "templates", name + ".json")
 
 

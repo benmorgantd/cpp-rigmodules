@@ -430,7 +430,6 @@
     <ClInclude Include="maya\shared\Utilities.h" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\RigTemplates\LayoutRig.json" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
