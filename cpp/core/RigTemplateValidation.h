@@ -156,6 +156,9 @@ namespace RigTemplateValidation
 	const std::vector<KeySet>& keySets();
 	// checkKeyLists with the keys of the named section.
 	void checkKeySet(const nlohmann::json& jsonObject, const char* section, const std::string& where, ValidationReport& report);
+	// A regular expression for a remap channel's name (letters, digits and '_', starting with a letter), for a tool that checks a typed name
+	// before it asks the core (getRigTemplateSchema serves it). The check on a remap's channels accepts exactly these names.
+	std::string remapChannelNamePattern();
 
 	// A [side, usage] pair with a known side and a usage, as the skeleton and marker files write a joint or marker
 	// selector. False, with what is wrong reported at `where`, for anything else.

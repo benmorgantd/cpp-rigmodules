@@ -65,6 +65,10 @@ class GetRigTemplateSchema(RigTestCase):
         self.assertEqual(schema["parentPrefix"], "parent:")
         self.assertRegex("arm_00_L_MOD", schema["naming"]["pattern"])
         self.assertNotRegex("arm_0_L_MOD", schema["naming"]["pattern"])
+        channel = schema["naming"]["remapChannelPattern"]
+        self.assertRegex("blink_2", channel)
+        self.assertNotRegex("1abc", channel)
+        self.assertNotRegex("", channel)
 
     def test_key_sets_list_every_section(self):
         key_sets = self.schema()["keySets"]

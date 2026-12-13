@@ -1199,6 +1199,11 @@ namespace RigTemplateValidation
 		}
 	}
 
+	std::string remapChannelNamePattern()
+	{
+		return "^[A-Za-z][A-Za-z0-9_]*$";
+	}
+
 	const std::vector<KeySet>& keySets()
 	{
 		using namespace TemplateKey;

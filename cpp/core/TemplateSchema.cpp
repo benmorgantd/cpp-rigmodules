@@ -59,7 +59,8 @@ namespace TemplateSchema
 		schema["remapInterps"] = interps;
 
 		schema["sides"] = namesToJson(SideNames::All);
-		schema["naming"] = { { "form", NamingConvention::Form }, { "pattern", NamingConvention::namePattern() } };
+		schema["naming"] = { { "form", NamingConvention::Form }, { "pattern", NamingConvention::namePattern() },
+			{ "remapChannelPattern", RigTemplateValidation::remapChannelNamePattern() } };
 		schema["layoutModule"] = RigNaming::LayoutModule;
 		schema["parentPrefix"] = ParentRigId::Prefix;
 		return schema;
