@@ -1061,80 +1061,17 @@ RigModuleBuildResult RibbonModuleNode::createModule(
 bool RibbonModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ctx, ModulePlan& outPlan)
 {
 	RibbonArgs ribbonArgs;
-	if (!readModuleArgs(args, { "joints" }, ctx, ribbonArgs, { "controlCount", "controlName", RigAttr::StartAimBlend, RigAttr::EndAimBlend, "fkStyle", "fkControlCount", "twistRamp",
-		"anchorJoints", RigAttr::StartAnchorRotation, RigAttr::EndAnchorRotation, RigAttr::BendSoftness }))
+	if (!readModuleArgs(args, ctx, ribbonArgs))
 	{
 		return false;
 	}
 	if (args.contains("anchorJoints"))
 	{
-		return planAnchored(ribbonArgs, args, ctx, outPlan);
+		return planAnchored(ribbonArgs, ctx, outPlan);
 	}
 
 	const std::string argsPath = ctx.where + "." + TemplateKey::ModuleArgs;
 	bool valid = true;
-	for (const char* key : { RigAttr::StartAnchorRotation, RigAttr::EndAnchorRotation, RigAttr::BendSoftness })
-	{
-		if (args.contains(key))
-		{
-			ctx.report.addError(argsPath + "." + key, "is for an anchored ribbon, so it needs anchorJoints as well");
-			valid = false;
-		}
-	}
-	// The channels clamp to their range, so a value outside it would build a rest the channel can't hold.
-	for (const auto& [key, value] : { std::pair<const char*, double>{ RigAttr::StartAimBlend, ribbonArgs.startAimBlend },
-		{ RigAttr::EndAimBlend, ribbonArgs.endAimBlend } })
-	{
-		if (value < 0.0 || value > 1.0)
-		{
-			ctx.report.addError(argsPath + "." + key, "must be between 0 and 1, got " + std::to_string(value));
-			valid = false;
-		}
-	}
-	if (ribbonArgs.controlCount < 2 || ribbonArgs.controlCount > RibbonMath::MaxControls)
-	{
-		ctx.report.addError(argsPath + ".controlCount", "a ribbon has between 2 and " + std::to_string(RibbonMath::MaxControls)
-			+ " ik controls (a start, an end and the interior ones), got " + std::to_string(ribbonArgs.controlCount));
-		valid = false;
-	}
-	// fkControlCount is the fk chain's own size, so it means nothing without the chain. Unset (-1) it follows controlCount.
-	if (ribbonArgs.fkControlCount != -1 && !ribbonArgs.fkStyle)
-	{
-		ctx.report.addError(argsPath + ".fkControlCount", "sizes the fk chain, so it needs fkStyle set to true as well");
-		valid = false;
-	}
-	if (ribbonArgs.fkStyle && ribbonArgs.fkControlCount != -1 && (ribbonArgs.fkControlCount < 2 || ribbonArgs.fkControlCount > RibbonMath::MaxControls))
-	{
-		ctx.report.addError(argsPath + ".fkControlCount", "an fk chain has between 2 and " + std::to_string(RibbonMath::MaxControls)
-			+ " controls, got " + std::to_string(ribbonArgs.fkControlCount));
-		valid = false;
-	}
-	// twistRamp shares out the fk chain's roll, so it means nothing without the chain.
-	if (!ribbonArgs.twistRamp.empty())
-	{
-		std::string rampReason;
-		if (!ribbonArgs.fkStyle)
-		{
-			ctx.report.addError(argsPath + ".twistRamp", "shares out the fk chain's roll, so it needs fkStyle set to true, or anchorJoints, as well");
-			valid = false;
-		}
-		else if (!RibbonMath::validateTwistRamp(ribbonArgs.twistRamp, rampReason))
-		{
-			ctx.report.addError(argsPath + ".twistRamp", rampReason);
-			valid = false;
-		}
-	}
-	if (ribbonArgs.joints.size() < 2 || ribbonArgs.joints.size() > static_cast<std::size_t>(RibbonMath::MaxBindJoints))
-	{
-		ctx.report.addError(argsPath + ".joints", "a ribbon has between 2 and " + std::to_string(RibbonMath::MaxBindJoints)
-			+ " bind joints, got " + std::to_string(ribbonArgs.joints.size()));
-		valid = false;
-	}
-	if (!valid)
-	{
-		return false;
-	}
-
 	// Claim every joint even after a failure, so the report lists every bad selector at once. claimJoint rejects a joint
 	// used twice.
 	std::vector<RibbonSlotInput> joints;
@@ -1271,72 +1208,15 @@ bool RibbonModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ctx
 
 // The anchored form (design/limb-split.md section 3.2): the removed Limb's plan step for its ribbon, moved, with the three anchors read from
 // anchorJoints instead of a two-bone limb's joints.
-bool RibbonModuleNode::planAnchored(const RibbonArgs& ribbonArgs, const nlohmann::json& args, PlanContext& ctx, ModulePlan& outPlan)
+bool RibbonModuleNode::planAnchored(const RibbonArgs& ribbonArgs, PlanContext& ctx, ModulePlan& outPlan)
 {
 	const std::string argsPath = ctx.where + "." + TemplateKey::ModuleArgs;
 	bool valid = true;
-	for (const char* key : { "fkStyle", "fkControlCount", RigAttr::StartAimBlend, RigAttr::EndAimBlend })
-	{
-		if (args.contains(key))
-		{
-			ctx.report.addError(argsPath + "." + key, "is not used by an anchored ribbon: its anchors give the curve and its ends' frames");
-			valid = false;
-		}
-	}
-	if (ribbonArgs.anchorJoints.size() != RibbonSolve::AnchorCount)
-	{
-		ctx.report.addError(argsPath + ".anchorJoints", "an anchored ribbon has 3 anchor joints (start, mid and end), got " + std::to_string(ribbonArgs.anchorJoints.size()));
-		valid = false;
-	}
-	// The detail curve the bind joints ride is drawn through the ik controls, so with no control at the mid anchor it would cut the corner:
-	// the first interior control is the mid's, and there is always one.
-	const int maxInterior = RibbonMath::MaxControls - 2;
-	if (ribbonArgs.controlCount < 1 || ribbonArgs.controlCount > maxInterior)
-	{
-		ctx.report.addError(argsPath + ".controlCount", "an anchored ribbon has between 1 and " + std::to_string(maxInterior)
-			+ " interior ik controls (the first at the mid anchor; its ends are the anchors), got " + std::to_string(ribbonArgs.controlCount));
-		valid = false;
-	}
+	// The schema has already checked the argument values (the anchor count, the interior control count, the rotations, bendSoftness, twistRamp,
+	// the bind joint count) and refused the free form's keys.
 	RibbonAnchors anchors;
-	if (ribbonArgs.startAnchorRotation == "swing")
-	{
-		anchors.startRotation = AnchorRotation::Swing;
-	}
-	else if (ribbonArgs.startAnchorRotation != "full")
-	{
-		ctx.report.addError(argsPath + "." + RigAttr::StartAnchorRotation, "must be \"full\" or \"swing\", got \"" + ribbonArgs.startAnchorRotation + "\"");
-		valid = false;
-	}
-	if (ribbonArgs.endAnchorRotation == "twist")
-	{
-		anchors.endRotation = AnchorRotation::Twist;
-	}
-	else if (ribbonArgs.endAnchorRotation != "full")
-	{
-		ctx.report.addError(argsPath + "." + RigAttr::EndAnchorRotation, "must be \"full\" or \"twist\", got \"" + ribbonArgs.endAnchorRotation + "\"");
-		valid = false;
-	}
-	if (ribbonArgs.bendSoftness < 0.0 || ribbonArgs.bendSoftness > 1.0)
-	{
-		ctx.report.addError(argsPath + "." + RigAttr::BendSoftness, "must be between 0 and 1, got " + std::to_string(ribbonArgs.bendSoftness));
-		valid = false;
-	}
-	std::string rampReason;
-	if (!ribbonArgs.twistRamp.empty() && !RibbonMath::validateTwistRamp(ribbonArgs.twistRamp, rampReason))
-	{
-		ctx.report.addError(argsPath + ".twistRamp", rampReason);
-		valid = false;
-	}
-	if (ribbonArgs.joints.size() < 5 || ribbonArgs.joints.size() > static_cast<std::size_t>(RibbonMath::MaxBindJoints))
-	{
-		ctx.report.addError(argsPath + ".joints", "an anchored ribbon has between 5 and " + std::to_string(RibbonMath::MaxBindJoints)
-			+ " bind joints (one at each anchor and the ones between), got " + std::to_string(ribbonArgs.joints.size()));
-		valid = false;
-	}
-	if (!valid)
-	{
-		return false;
-	}
+	anchors.startRotation = ribbonArgs.startAnchorRotation == "swing" ? AnchorRotation::Swing : AnchorRotation::Full;
+	anchors.endRotation = ribbonArgs.endAnchorRotation == "twist" ? AnchorRotation::Twist : AnchorRotation::Full;
 
 	// The anchors are read, not claimed: the module that owns their sockets drives them (a TwoBoneIk's joints).
 	std::vector<RibbonMath::Mat4> anchorRest;

@@ -3,7 +3,7 @@
 Every command:
 
 - Takes the nodes it acts on **by name**. None of them reads the selection, except `setRigMeshId`, `pruneToMaxInfluences`, `smoothSkinWeights` and `bakeDeltaMushToSkinCluster` when nothing is named.
-- Is undoable, apart from the queries `getRigControls`, `getRigControlInfo`, `getRigControlChannels`, `getRigControlSpace`, `getRigMirrorControl`, `getRigKeys`, `getRigInfo`, `getRigMarkers`, `getRigPushOutCapsule`, `getRigGuides`, `getRigJointPlanarity`, `getRigPoseSolver`, `getRigPoseSolverCandidates` and `getRigRemap`, and `saveRigControlShapes`, `saveRigSkinWeights`, `saveRigSkeleton`, `saveRigMarkers`, `saveRigGuides` and `saveRigSolverPoses` (they write a file and change nothing in the scene).
+- Is undoable, apart from the queries `getRigControls`, `getRigControlInfo`, `getRigControlChannels`, `getRigControlSpace`, `getRigMirrorControl`, `getRigKeys`, `getRigInfo`, `getRigMarkers`, `getRigPushOutCapsule`, `getRigGuides`, `getRigJointPlanarity`, `getRigPoseSolver`, `getRigPoseSolverCandidates`, `getRigRemap`, `getRigTemplateSchema` and `validateRigTemplate`, and `saveRigControlShapes`, `saveRigSkinWeights`, `saveRigSkeleton`, `saveRigMarkers`, `saveRigGuides` and `saveRigSolverPoses` (they write a file and change nothing in the scene).
 - Reports errors through `displayError`. From Python, the error text arrives as a `RuntimeError`.
 
 Examples use Python `maya.cmds` (`from maya import cmds`). Flags are keyword arguments named by their long flag name. A flag that can be given several times takes a list.
@@ -151,6 +151,54 @@ The rig root records what built it, so tools can find out-of-date rigs in a scen
 | `publishVersion` | The id of the asset publish the rig came from, for example `20261108T142012Z_bmorgan` (UTC time and user). A build leaves it empty, and the publish step sets it |
 
 Undo removes the rig and moves the joints back, but leaves the (empty) rig namespace.
+
+## getRigTemplateSchema
+
+Returns, as JSON text, what a rig template may contain. A tool that edits templates reads it instead of keeping its own copy of the module list, so a module or argument added to RigModules needs no change in the tool. A query: it changes nothing in the scene and is not undoable.
+
+```python
+import json
+schema = json.loads(cmds.getRigTemplateSchema())
+schema["modules"]["FkChain"]["args"]      # [{"key": "joints", "kind": "joints", "required": True, "minimum": 1, ...}]
+
+# The child plugs and sockets a module has with these arguments (they follow the arguments)
+ports = json.loads(cmds.getRigTemplateSchema(moduleType="Ribbon", moduleArgs=json.dumps({"joints": [["Left", "a"], ["Left", "b"]], "fkStyle": True})))["ports"]
+```
+
+With no flag the result holds:
+
+| Key | Holds |
+|---|---|
+| `schemaVersion` | `1`. A tool that reads a newer one should say so |
+| `modules` | Each buildable module type: its `moduleVersion`, `portsComplete` (false when its sockets depend on the skeleton, so the list names only the ones always there) and its `args`. An arg has `key`, `kind` (`joint`, `joints`, `bool`, `int`, `float`, `choice`, `vector3`, `name`, `names`, `json`), `required`, and when they apply `default`, `minimum`, `maximum`, `choices`, `tip`, `needsAny`, `forbiddenWith` and `rangesWhenPresent` |
+| `keySets` | The keys each section of a template takes, as `required` and `optional` lists: `template`, `module`, `constraint`, `constraintDriver`, `collision`, `capsule`, `capsuleOffset`, `poseSolver`, `poseSolverDriver`, `remap` and `remapChannel` |
+| `controlShapes`, `constraintTypes`, `collisionTypes`, `sides`, `remapInterps` | The allowed values. The first constraint type is the default |
+| `poseSolver` | `modes`, `kernels` and `metrics`. The first of each is the default |
+| `naming` | `form`, `pattern` (a regular expression for a joint, control, module or constraint name) and `remapChannelPattern` |
+| `layoutModule`, `parentPrefix` | `layout_00_M_MOD` and `parent:` |
+
+| Flag | Meaning |
+|---|---|
+| `moduleType` | Returns `{"ports": [...]}` for this module type instead. An unknown type is an error |
+| `moduleArgs` | JSON text of the module's `moduleArgs`, an object. Needs `moduleType`. Without it the ports are those of a module with no arguments |
+
+A port is `{"name", "side", "role", "tag", "matrixOnly"}`. `side` is `plug` (a child plug) or `socket`. `role` is `chain`, `control`, `bind`, `ik`, `aim` or `matrix`, for colouring. `tag` is a word or two for what it is (`ik control`, `bind joint 3`). `matrixOnly` marks a child plug with no control, which can only name where its matrix comes from (`matrixParentStructure`). Plugs come first, then sockets, in the module's own order.
+
+## validateRigTemplate
+
+Runs the read-phase checks on a template's text and returns the problems as JSON text, so an editor can show them before any build. A query: it changes nothing in the scene.
+
+```python
+report = json.loads(cmds.validateRigTemplate(template=open(path).read()))
+report["errors"]    # [{"where": "rigModules[0] 'spine_00_M_MOD'.moduleArgs.joints", "message": "needs between 1 and ..."}]
+report["warnings"]
+```
+
+| Flag | Meaning |
+|---|---|
+| `template` | The template's text. Required |
+
+It checks the keys, the header, the names, each module's type, version, `moduleArgs` and its child plugs and sockets, and every `parentStructure` and `matrixParentStructure` entry against the declared ports. It does not resolve joints, and it does not run the constraint, collision or loop checks, so an empty `errors` list is not a promise that `createRigFromTemplate` succeeds.
 
 ## createRigConstraint
 

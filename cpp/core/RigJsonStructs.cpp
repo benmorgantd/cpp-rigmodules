@@ -4,6 +4,7 @@
 #include "StringUtils.h"
 
 #include <fstream>
+#include <sstream>
 
 // -----------------------------------------------------------------------------
 // Custom Deserializer for RigModuleData
@@ -43,10 +44,17 @@ bool loadRigTemplate(const std::string& filePath, RigRootData& rigData, Validati
         return false;
     }
 
+    std::stringstream buffer;
+    buffer << file.rdbuf();
+    return parseRigTemplate(buffer.str(), filePath, rigData, report);
+}
+
+bool parseRigTemplate(const std::string& text, const std::string& filePath, RigRootData& rigData, ValidationReport& report)
+{
     nlohmann::json jsonData;
     try
     {
-        file >> jsonData;
+        jsonData = nlohmann::json::parse(text);
     }
     catch (const std::exception& e)
     {

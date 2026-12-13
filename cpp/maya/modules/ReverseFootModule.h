@@ -115,9 +115,6 @@ public:
 	// The interface for a chain of pivots: the ik and ankle plugs, and the sockets ankle, toe, toeTip and one per pivot. Names, not rests.
 	static ModuleInterface makeInterface(const std::vector<FootSolve::Pivot>& chain);
 
-	// The socket a pivot's world is on: its role, and for the roles toe and toeTip (which name the bind joints' sockets) the role and Pivot.
-	static std::string pivotSocketName(FootSolve::Role role);
-
 private:
 	// What stage 2 reads, and the toe it solves (the blend of the IK and FK toes). computeToe writes it out and computeMatch matches it.
 	struct ToeSolve

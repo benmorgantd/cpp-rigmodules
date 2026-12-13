@@ -1106,6 +1106,12 @@ namespace RigTemplateValidation
 		return {};
 	}
 
+	std::string unknownModuleTypeMessage(const std::string& moduleType, const std::string& buildableTypes)
+	{
+		const std::string hint = removedModuleTypeHint(moduleType);
+		return !hint.empty() ? hint : "'" + moduleType + "' is not a module type templates can build (has: " + buildableTypes + ")";
+	}
+
 	std::string constraintPath(std::size_t index, const std::string& name)
 	{
 		return std::string(TemplateKey::Constraints) + "[" + std::to_string(index) + "] '" + name + "'";
@@ -1158,6 +1164,16 @@ namespace RigTemplateValidation
 		const std::string& where,
 		ValidationReport& report)
 	{
+		checkKeyLists(jsonObject, std::vector<const char*>(requiredKeys), std::vector<const char*>(optionalKeys), where, report);
+	}
+
+	void checkKeyLists(
+		const nlohmann::json& jsonObject,
+		const std::vector<const char*>& requiredKeys,
+		const std::vector<const char*>& optionalKeys,
+		const std::string& where,
+		ValidationReport& report)
+	{
 		if (!jsonObject.is_object())
 		{
 			report.addError(where, "must be a JSON object, got " + std::string(jsonObject.type_name()));
@@ -1179,6 +1195,44 @@ namespace RigTemplateValidation
 				std::vector<const char*> known(requiredKeys);
 				known.insert(known.end(), optionalKeys.begin(), optionalKeys.end());
 				report.addError(where, "unknown key '" + key + "' (known: " + namesOrNone(known) + ")");
+			}
+		}
+	}
+
+	std::string remapChannelNamePattern()
+	{
+		return "^[A-Za-z][A-Za-z0-9_]*$";
+	}
+
+	const std::vector<KeySet>& keySets()
+	{
+		using namespace TemplateKey;
+		static const std::vector<KeySet> sets =
+		{
+			{ "template", { RigVersion, RigTemplateName, RigAuthor, RigModules }, { FormatVersion, RigName, Constraints, Collisions, PoseSolvers, Remaps } },
+			{ "module", { ModuleType, Name }, { ShapeType, Side, ModuleVersion, ParentStructure, MatrixParentStructure, ModuleArgs, Mirror } },
+			{ "constraint", { Name, ConstraintDrivers }, { ConstraintTarget, ConstraintTargetControl, ConstraintType, Mirror } },
+			{ "constraintDriver", { Driver }, { DriverLabel, DriverWeight } },
+			{ "collision", { Name, ConstraintType, ConstraintTarget, CollisionCapsule }, { CollisionMargin, CollisionMaxPush, ConstraintWeight, Mirror } },
+			{ "capsule", { CapsuleFollow, CapsuleRadius }, { CapsuleHalfLength, CapsuleOffset } },
+			{ "capsuleOffset", {}, { OffsetTranslate, OffsetRotate } },
+			{ "poseSolver", { Name, ConstraintDrivers, SolverTargets },
+				{ SolverMode, SolverKernel, SolverRadius, SolverMetric, SolverTranslationScale, SolverPoseFile, Mirror } },
+			{ "poseSolverDriver", { SolverDriverSource }, { DriverWeight, SolverDriverSpace } },
+			{ "remap", { Name, RemapChannels }, {} },
+			{ "remapChannel", { Name }, { RemapSource, RemapConnectTo, RemapInMin, RemapInMax, RemapOutMin, RemapOutMax, RemapClamp, RemapInterp, RemapCurve } },
+		};
+		return sets;
+	}
+
+	void checkKeySet(const nlohmann::json& jsonObject, const char* section, const std::string& where, ValidationReport& report)
+	{
+		for (const KeySet& set : keySets())
+		{
+			if (set.section == section)
+			{
+				checkKeyLists(jsonObject, set.required, set.optional, where, report);
+				return;
 			}
 		}
 	}
@@ -1241,8 +1295,7 @@ namespace RigTemplateValidation
 			const nlohmann::json& collision = collisions[c];
 			const std::string name = collision.is_object() ? collision.value(Name, std::string()) : std::string();
 			const std::string where = collisionPath(c, name);
-			checkKeys(collision, { Name, ConstraintType, ConstraintTarget, CollisionCapsule },
-				{ CollisionMargin, CollisionMaxPush, ConstraintWeight, Mirror }, where, report);
+			checkKeySet(collision, "collision", where, report);
 			if (!collision.is_object() || !collision.contains(CollisionCapsule))
 			{
 				continue;
@@ -1250,7 +1303,7 @@ namespace RigTemplateValidation
 
 			const nlohmann::json& capsule = collision.at(CollisionCapsule);
 			const std::string capsulePath = where + "." + CollisionCapsule;
-			checkKeys(capsule, { CapsuleFollow, CapsuleRadius }, { CapsuleHalfLength, CapsuleOffset }, capsulePath, report);
+			checkKeySet(capsule, "capsule", capsulePath, report);
 			if (!capsule.is_object())
 			{
 				continue;
@@ -1264,7 +1317,7 @@ namespace RigTemplateValidation
 			{
 				const nlohmann::json& offset = capsule.at(CapsuleOffset);
 				const std::string offsetPath = capsulePath + "." + CapsuleOffset;
-				checkKeys(offset, {}, { OffsetTranslate, OffsetRotate }, offsetPath, report);
+				checkKeySet(offset, "capsuleOffset", offsetPath, report);
 				if (offset.is_object())
 				{
 					checkVector(offset, OffsetTranslate, offsetPath);
@@ -1296,8 +1349,7 @@ namespace RigTemplateValidation
 			const nlohmann::json& solver = solvers[s];
 			const std::string name = solver.is_object() ? solver.value(Name, std::string()) : std::string();
 			const std::string where = poseSolverPath(s, name);
-			checkKeys(solver, { Name, ConstraintDrivers, SolverTargets },
-				{ SolverMode, SolverKernel, SolverRadius, SolverMetric, SolverTranslationScale, SolverPoseFile, Mirror }, where, report);
+			checkKeySet(solver, "poseSolver", where, report);
 			if (!solver.is_object())
 			{
 				continue;
@@ -1350,7 +1402,7 @@ namespace RigTemplateValidation
 				{
 					const nlohmann::json& driver = drivers[d];
 					const std::string driverPath = where + "." + ConstraintDrivers + "[" + std::to_string(d) + "]";
-					checkKeys(driver, { SolverDriverSource }, { DriverWeight, SolverDriverSpace }, driverPath, report);
+					checkKeySet(driver, "poseSolverDriver", driverPath, report);
 					if (!driver.is_object())
 					{
 						continue;
@@ -1392,7 +1444,7 @@ namespace RigTemplateValidation
 			const nlohmann::json& remap = remaps[r];
 			const std::string name = remap.is_object() && remap.contains(Name) && remap.at(Name).is_string() ? remap.at(Name).get<std::string>() : std::string();
 			const std::string where = remapPath(r, name);
-			checkKeys(remap, { Name, RemapChannels }, {}, where, report);
+			checkKeySet(remap, "remap", where, report);
 			if (!remap.is_object() || !remap.contains(RemapChannels))
 			{
 				continue;
@@ -1409,7 +1461,7 @@ namespace RigTemplateValidation
 				const nlohmann::json& channel = channels[c];
 				const std::string channelName = channel.is_object() && channel.contains(Name) && channel.at(Name).is_string() ? channel.at(Name).get<std::string>() : std::string();
 				const std::string channelWhere = where + "." + RemapChannels + "[" + std::to_string(c) + "] '" + channelName + "'";
-				checkKeys(channel, { Name }, { RemapSource, RemapConnectTo, RemapInMin, RemapInMax, RemapOutMin, RemapOutMax, RemapClamp, RemapInterp, RemapCurve }, channelWhere, report);
+				checkKeySet(channel, "remapChannel", channelWhere, report);
 				if (!channel.is_object())
 				{
 					continue;
@@ -1452,10 +1504,7 @@ namespace RigTemplateValidation
 	{
 		using namespace TemplateKey;
 
-		checkKeys(templateJson,
-			{ RigVersion, RigTemplateName, RigAuthor, RigModules },
-			{ FormatVersion, RigName, Constraints, Collisions, PoseSolvers, Remaps },
-			"template", report);
+		checkKeySet(templateJson, "template", "template", report);
 		if (!templateJson.is_object())
 		{
 			return;
@@ -1481,10 +1530,7 @@ namespace RigTemplateValidation
 				{
 					const nlohmann::json& module = modules[i];
 					const std::string name = module.is_object() ? module.value(Name, std::string()) : std::string();
-					checkKeys(module,
-						{ ModuleType, Name },
-						{ ShapeType, Side, ModuleVersion, ParentStructure, MatrixParentStructure, ModuleArgs, Mirror },
-						modulePath(i, name), report);
+					checkKeySet(module, "module", modulePath(i, name), report);
 				}
 			}
 		}
@@ -1503,7 +1549,7 @@ namespace RigTemplateValidation
 				const nlohmann::json& constraint = constraints[c];
 				const std::string name = constraint.is_object() ? constraint.value(Name, std::string()) : std::string();
 				const std::string where = constraintPath(c, name);
-				checkKeys(constraint, { Name, ConstraintDrivers }, { ConstraintTarget, ConstraintTargetControl, ConstraintType, Mirror }, where, report);
+				checkKeySet(constraint, "constraint", where, report);
 				if (constraint.is_object() && constraint.contains(ConstraintTarget) == constraint.contains(ConstraintTargetControl))
 				{
 					report.addError(where, std::string("needs one of '") + ConstraintTarget + "' (a child plug) or '" + ConstraintTargetControl
@@ -1524,8 +1570,7 @@ namespace RigTemplateValidation
 
 				for (std::size_t d = 0; d < drivers.size(); ++d)
 				{
-					checkKeys(drivers[d], { Driver },{ DriverLabel, DriverWeight },
-						where + "." + ConstraintDrivers + "[" + std::to_string(d) + "]", report);
+					checkKeySet(drivers[d], "constraintDriver", where + "." + ConstraintDrivers + "[" + std::to_string(d) + "]", report);
 				}
 			}
 		}

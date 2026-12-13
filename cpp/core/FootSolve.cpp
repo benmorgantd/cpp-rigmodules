@@ -1,4 +1,5 @@
 #include "FootSolve.h"
+#include "Constants.h"
 #include "RibbonMath.h"
 
 #include <algorithm>
@@ -82,6 +83,12 @@ namespace FootSolve
 			}
 		}
 		return "";
+	}
+
+	std::string pivotSocketName(Role role)
+	{
+		const std::string name = roleName(role);
+		return role == Role::Toe || role == Role::ToeTip ? name + PlugAndSocketNames::PivotSuffix : name;
 	}
 
 	const std::array<Role, kRoleCount>& chainOrder()

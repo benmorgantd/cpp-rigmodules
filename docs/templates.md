@@ -1,6 +1,6 @@
 # Rig templates
 
-A rig template is a JSON file that lists a rig's modules, how they attach to each other, and optional space-switch constraints. `createRigFromTemplate` reads it (see [commands.md](commands.md)). [`RigTemplates/LayoutRig.json`](../RigTemplates/LayoutRig.json) is a full example.
+A rig template is a JSON file that lists a rig's modules, how they attach to each other, and optional space-switch constraints. `createRigFromTemplate` reads it (see [commands.md](commands.md)). [`layout_rig.json`](../tests/maya/fixtures/templates/layout_rig.json) is a full example.
 
 Templates never name joints. Modules pick joints by their markup (`[side, usage]`), so one template builds on any skeleton marked the same way. Templates don't name an asset either: `createRigFromTemplate` takes it as `asset`, so one template builds many assets.
 
@@ -295,6 +295,8 @@ Besides the rules in the tables above:
 - **Enum values are strict.** `side`, `shapeType` and selector sides must match exactly. There is no fallback.
 - **Names must be free.** Every module's and joint's name must be unused in the rig namespace.
 - **Module-specific checks** are listed in [modules.md](modules.md).
+
+`cmds.validateRigTemplate(template=text)` runs the checks that need no scene (keys, names, module types, `moduleArgs`, and the parent structure against each module's child plugs and sockets) and returns them as JSON, and `cmds.getRigTemplateSchema()` returns the keys, argument table and allowed values they use ([commands.md](commands.md)). A tool that edits templates reads those two instead of keeping a copy.
 
 Warnings do not stop the build:
 

@@ -40,6 +40,10 @@ namespace NamingConvention
 	// A lowercase letter, then letters and digits: "upperArm", "spineIK". No underscore.
 	bool isValidBase(const std::string& base);
 
+	// A regular expression for the form, for a tool that checks a typed name before it asks the core (getRigTemplateSchema serves it). It
+	// is looser than parse on one point: it takes any index of two or more digits, where parse also wants the canonical digit count.
+	std::string namePattern();
+
 	// The name as text, always in canonical form: parse(format(n)) gives n back.
 	std::string format(const Name& name);
 

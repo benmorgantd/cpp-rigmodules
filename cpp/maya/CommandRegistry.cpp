@@ -19,6 +19,7 @@
 #include "maya/commands/RigPoseCmds.h"
 #include "maya/commands/SkeletonCmds.h"
 #include "maya/commands/SkinWeightCmds.h"
+#include "maya/commands/TemplateSchemaCmds.h"
 #include "maya/commands/TwoBoneIkCmds.h"
 #include "maya/contexts/SkinBrushContext.h"
 
@@ -107,7 +108,9 @@ const std::vector<CommandDescriptor>& CommandRegistry::all()
 		{ GetRigGuidesCmd::aCommandString, GetRigGuidesCmd::creator, GetRigGuidesCmd::newSyntax },
 		{ CreateRigSkeletonFromGuidesCmd::aCommandString, CreateRigSkeletonFromGuidesCmd::creator, CreateRigSkeletonFromGuidesCmd::newSyntax },
 		{ CreateRigMarkersFromGuidesCmd::aCommandString, CreateRigMarkersFromGuidesCmd::creator, CreateRigMarkersFromGuidesCmd::newSyntax },
-		{ GetRigJointPlanarityCmd::aCommandString, GetRigJointPlanarityCmd::creator, GetRigJointPlanarityCmd::newSyntax }
+		{ GetRigJointPlanarityCmd::aCommandString, GetRigJointPlanarityCmd::creator, GetRigJointPlanarityCmd::newSyntax },
+		{ GetRigTemplateSchemaCmd::aCommandString, GetRigTemplateSchemaCmd::creator, GetRigTemplateSchemaCmd::newSyntax },
+		{ ValidateRigTemplateCmd::aCommandString, ValidateRigTemplateCmd::creator, ValidateRigTemplateCmd::newSyntax }
 	};
 	return descriptors;
 }

@@ -180,6 +180,8 @@
     <ClCompile Include="core\RigTemplateValidation.cpp" />
     <ClCompile Include="core\FootSolve.cpp" />
     <ClCompile Include="core\Hash64.cpp" />
+    <ClCompile Include="core\ModuleArgSchema.cpp" />
+    <ClCompile Include="core\TemplateSchema.cpp" />
     <ClCompile Include="core\RibbonMath.cpp" />
     <ClCompile Include="core\ControlPlacement.cpp" />
     <ClCompile Include="core\SwingTwist.cpp" />
@@ -221,6 +223,7 @@
     <ClCompile Include="maya\commands\PushOutCmds.cpp" />
     <ClCompile Include="maya\commands\SkeletonCmds.cpp" />
     <ClCompile Include="maya\commands\SkinWeightCmds.cpp" />
+    <ClCompile Include="maya\commands\TemplateSchemaCmds.cpp" />
     <ClCompile Include="maya\commands\TwoBoneIkCmds.cpp" />
     <ClCompile Include="maya\modules\AimModule.cpp" />
     <ClCompile Include="maya\modules\FkChainModule.cpp" />
@@ -253,6 +256,7 @@
     <ClCompile Include="maya\shared\RigPoseScene.cpp" />
     <ClCompile Include="maya\shared\RigDataFileScene.cpp" />
     <ClCompile Include="maya\shared\RigTraversal.cpp" />
+    <ClCompile Include="maya\shared\TemplateCheck.cpp" />
     <ClCompile Include="maya\shared\RibbonSolve.cpp" />
     <ClCompile Include="maya\shared\RigBuild.cpp" />
     <ClCompile Include="maya\shared\Side.cpp" />
@@ -329,6 +333,8 @@
     <ClInclude Include="core\RigTemplateValidation.h" />
     <ClInclude Include="core\FootSolve.h" />
     <ClInclude Include="core\Hash64.h" />
+    <ClInclude Include="core\ModuleArgSchema.h" />
+    <ClInclude Include="core\TemplateSchema.h" />
     <ClInclude Include="core\RibbonMath.h" />
     <ClInclude Include="core\ControlPlacement.h" />
     <ClInclude Include="core\SwingTwist.h" />
@@ -372,6 +378,7 @@
     <ClInclude Include="maya\commands\PushOutCmds.h" />
     <ClInclude Include="maya\commands\SkeletonCmds.h" />
     <ClInclude Include="maya\commands\SkinWeightCmds.h" />
+    <ClInclude Include="maya\commands\TemplateSchemaCmds.h" />
     <ClInclude Include="maya\commands\TwoBoneIkCmds.h" />
     <ClInclude Include="maya\modules\AimModule.h" />
     <ClInclude Include="maya\modules\FkChainModule.h" />
@@ -408,6 +415,7 @@
     <ClInclude Include="maya\shared\RigPoseScene.h" />
     <ClInclude Include="maya\shared\RigDataFileScene.h" />
     <ClInclude Include="maya\shared\RigTraversal.h" />
+    <ClInclude Include="maya\shared\TemplateCheck.h" />
     <ClInclude Include="maya\shared\Side.h" />
     <ClInclude Include="maya\shared\SelectionSetScene.h" />
     <ClInclude Include="maya\shared\MarkerScene.h" />
@@ -422,7 +430,6 @@
     <ClInclude Include="maya\shared\Utilities.h" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\RigTemplates\LayoutRig.json" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

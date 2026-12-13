@@ -257,7 +257,7 @@ RigModuleBuildResult FkHierarchyModuleNode::createModule(
 bool FkHierarchyModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ctx, ModulePlan& outPlan)
 {
 	FkHierarchyArgs hierarchyArgs;
-	if (!readModuleArgs(args, { FkHierarchyArgs::RootKey }, ctx, hierarchyArgs, { FkHierarchyArgs::TerminatorsKey }))
+	if (!readModuleArgs(args, ctx, hierarchyArgs))
 	{
 		return false;
 	}

@@ -165,7 +165,7 @@ RigModuleBuildResult SingleJointModuleNode::createModule(
 bool SingleJointModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ctx, ModulePlan& outPlan)
 {
 	SingleJointArgs singleJointArgs;
-	if (!readModuleArgs(args, { SingleJointArgs::JointKey }, ctx, singleJointArgs, { SingleJointArgs::LeadControlsKey }))
+	if (!readModuleArgs(args, ctx, singleJointArgs))
 	{
 		return false;
 	}

@@ -27,7 +27,7 @@
   ],
   "expectErrors": [
     {
-      "contains": "Aim module",
+      "contains": "takes exactly 3 entries, got 4",
       "path": "rigModules[0] 'arm_01_L_MOD'.moduleArgs.joints"
     }
   ]

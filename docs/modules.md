@@ -12,6 +12,8 @@ Any `Left` or `Right` module can be built on both sides from one template entry 
 
 Child plug, socket, control and attribute names are public: saved poses, animation and exports depend on them.
 
+Each module's `moduleArgs` and its child plugs and sockets are declared once, in a table in `core/ModuleArgSchema`, and a module reads its arguments from it. The ports follow the arguments (a chain has one `index_<n>` socket per joint, a Ribbon's plugs follow its form), and every plan checks the plugs and sockets the module built against the declared ones. `cmds.getRigTemplateSchema` returns the table, so a tool reads a module's arguments and ports from the plugin ([commands.md](commands.md#getrigtemplateschema)). The sections below describe each module's arguments and ports for people; the table is what the code enforces. FkHierarchy lists only the sockets that are always there, because its others depend on the skeleton.
+
 ## Driver catalog
 
 A [constraint](templates.md#constraints) follows a **driver**, written `module.name`. A module offers two kinds of name: its **sockets** (`end`, `index_1`: the hierarchy's outputs, which a child plug attaches to) and its **catalog entries**, one per control. Every module publishes the catalog as three parallel arrays, written in the same compute as its other outputs:

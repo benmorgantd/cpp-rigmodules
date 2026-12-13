@@ -107,6 +107,19 @@ const std::vector<ModuleDescriptor>& ModuleRegistry::all()
     return descriptors;
 }
 
+std::string ModuleRegistry::buildableTypes()
+{
+    std::string types;
+    for (const ModuleDescriptor& descriptor : all())
+    {
+        if (descriptor.plan)
+        {
+            types += types.empty() ? descriptor.moduleType : std::string(", ") + descriptor.moduleType;
+        }
+    }
+    return types;
+}
+
 const ModuleDescriptor* ModuleRegistry::find(const std::string& moduleType)
 {
     for (const ModuleDescriptor& descriptor : all())

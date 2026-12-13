@@ -22,9 +22,6 @@
     <Filter Include="maya\shared">
       <UniqueIdentifier>{27D02808-0B64-539B-B972-575FD08D45EC}</UniqueIdentifier>
     </Filter>
-    <Filter Include="RigTemplates">
-      <UniqueIdentifier>{735B0032-6772-50E2-A746-4C7CFF621EF0}</UniqueIdentifier>
-    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="core\AssetId.cpp">
@@ -106,6 +103,12 @@
       <Filter>core</Filter>
     </ClCompile>
     <ClCompile Include="core\RigTemplateValidation.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="core\ModuleArgSchema.cpp">
+      <Filter>core</Filter>
+    </ClCompile>
+    <ClCompile Include="core\TemplateSchema.cpp">
       <Filter>core</Filter>
     </ClCompile>
     <ClCompile Include="core\RibbonMath.cpp">
@@ -214,6 +217,9 @@
       <Filter>maya\commands</Filter>
     </ClCompile>
     <ClCompile Include="maya\commands\RigInverseCmds.cpp">
+      <Filter>maya\commands</Filter>
+    </ClCompile>
+    <ClCompile Include="maya\commands\TemplateSchemaCmds.cpp">
       <Filter>maya\commands</Filter>
     </ClCompile>
     <ClCompile Include="maya\commands\TwoBoneIkCmds.cpp">
@@ -346,6 +352,9 @@
       <Filter>maya\shared</Filter>
     </ClCompile>
     <ClCompile Include="maya\shared\RigTraversal.cpp">
+      <Filter>maya\shared</Filter>
+    </ClCompile>
+    <ClCompile Include="maya\shared\TemplateCheck.cpp">
       <Filter>maya\shared</Filter>
     </ClCompile>
     <ClCompile Include="maya\shared\NamingScene.cpp">
@@ -482,6 +491,12 @@
     <ClInclude Include="core\RigTemplateValidation.h">
       <Filter>core</Filter>
     </ClInclude>
+    <ClInclude Include="core\ModuleArgSchema.h">
+      <Filter>core</Filter>
+    </ClInclude>
+    <ClInclude Include="core\TemplateSchema.h">
+      <Filter>core</Filter>
+    </ClInclude>
     <ClInclude Include="core\RibbonMath.h">
       <Filter>core</Filter>
     </ClInclude>
@@ -591,6 +606,9 @@
       <Filter>maya\commands</Filter>
     </ClInclude>
     <ClInclude Include="maya\commands\RigInverseCmds.h">
+      <Filter>maya\commands</Filter>
+    </ClInclude>
+    <ClInclude Include="maya\commands\TemplateSchemaCmds.h">
       <Filter>maya\commands</Filter>
     </ClInclude>
     <ClInclude Include="maya\commands\TwoBoneIkCmds.h">
@@ -728,6 +746,9 @@
     <ClInclude Include="maya\shared\RigTraversal.h">
       <Filter>maya\shared</Filter>
     </ClInclude>
+    <ClInclude Include="maya\shared\TemplateCheck.h">
+      <Filter>maya\shared</Filter>
+    </ClInclude>
     <ClInclude Include="maya\shared\NamingScene.h">
       <Filter>maya\shared</Filter>
     </ClInclude>
@@ -776,10 +797,5 @@
     <ClInclude Include="core\ParallelFor.h">
       <Filter>core</Filter>
     </ClInclude>
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="..\RigTemplates\LayoutRig.json">
-      <Filter>RigTemplates</Filter>
-    </None>
   </ItemGroup>
 </Project>

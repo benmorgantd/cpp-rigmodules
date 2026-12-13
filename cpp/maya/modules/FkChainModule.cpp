@@ -195,14 +195,8 @@ ModuleInterface FkChainModuleNode::makeInterface(unsigned int count)
 bool FkChainModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ctx, ModulePlan& outPlan)
 {
 	FkModuleArgs fkArgs;
-	if (!readModuleArgs(args, { FkModuleArgs::JointsKey }, ctx, fkArgs))
+	if (!readModuleArgs(args, ctx, fkArgs))
 	{
-		return false;
-	}
-
-	if (fkArgs.joints.empty())
-	{
-		ctx.report.addError(ctx.where + "." + TemplateKey::ModuleArgs + "." + FkModuleArgs::JointsKey, "needs at least one joint");
 		return false;
 	}
 

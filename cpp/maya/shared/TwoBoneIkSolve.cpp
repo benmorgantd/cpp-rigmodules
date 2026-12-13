@@ -356,49 +356,22 @@ bool TwoBoneIkSolve::planSlots(const TwoBoneIkArgs& ikArgs, PlanContext& ctx, st
 {
 	const std::string argsPath = ctx.where + "." + TemplateKey::ModuleArgs;
 	bool valid = true;
-	// The channel clamps to 0..1, so a value outside it would build a rest the channel can't hold.
-	if (ikArgs.ikFkBlend < 0.0 || ikArgs.ikFkBlend > 1.0)
-	{
-		ctx.report.addError(argsPath + "." + RigAttr::IkFkBlend, "must be between 0 (FK) and 1 (IK), got " + std::to_string(ikArgs.ikFkBlend));
-		valid = false;
-	}
+	// The schema has already checked the arguments' own values: ikFkBlend's range, poleParentDefault's choices, that ikAlignToPole has
+	// ikOrientToWorld, the three joints and that an offset is empty or [x, y, z].
 	const bool poleInIk = ikArgs.poleParentDefault == PoleParentDefault::Ik;
-	if (!poleInIk && ikArgs.poleParentDefault != PoleParentDefault::Parent)
-	{
-		ctx.report.addError(argsPath + ".poleParentDefault", std::string("must be \"") + PoleParentDefault::Parent + "\" or \""
-			+ PoleParentDefault::Ik + "\", got \"" + ikArgs.poleParentDefault + "\"");
-		valid = false;
-	}
-	if (ikArgs.ikAlignToPole && !ikArgs.ikOrientToWorld)
-	{
-		ctx.report.addError(argsPath + ".ikAlignToPole", "turns a world-aligned handle toward the pole, so it needs ikOrientToWorld set to true as well");
-		valid = false;
-	}
-	if (ikArgs.joints.size() != TwoBoneIkSlot::LimbCount)
-	{
-		ctx.report.addError(argsPath + ".joints", "a two-bone IK limb has exactly three joints (root, mid, end), got "
-			+ std::to_string(ikArgs.joints.size()) + ". One IK bone is the Aim module. A longer IK chain needs a different module");
-		valid = false;
-	}
 
 	// An offset is empty (the default) or three numbers. The other side of a mirrored module is the reflection across the YZ plane
 	//, so a world offset's X is negated there.
-	const auto readOffset = [&](const std::vector<double>& values, const char* key) -> std::optional<VectorMath::Vec3>
+	const auto readOffset = [&](const std::vector<double>& values) -> std::optional<VectorMath::Vec3>
 	{
 		if (values.empty())
 		{
 			return std::nullopt;
 		}
-		if (values.size() != 3)
-		{
-			ctx.report.addError(argsPath + "." + key, "must be [x, y, z], got " + std::to_string(values.size()) + " numbers");
-			valid = false;
-			return std::nullopt;
-		}
 		return VectorMath::Vec3{ ctx.moduleData.isMirror() ? -values[0] : values[0], values[1], values[2] };
 	};
-	const std::optional<VectorMath::Vec3> poleOffset = readOffset(ikArgs.poleOffset, "poleOffset");
-	const std::optional<VectorMath::Vec3> settingsOffset = readOffset(ikArgs.settingsOffset, "settingsOffset");
+	const std::optional<VectorMath::Vec3> poleOffset = readOffset(ikArgs.poleOffset);
+	const std::optional<VectorMath::Vec3> settingsOffset = readOffset(ikArgs.settingsOffset);
 
 	// claimJoint rejects a joint picked twice. Claim every selector even after a failure, so the report lists every bad one at once.
 	for (std::size_t i = 0; i < ikArgs.joints.size(); ++i)

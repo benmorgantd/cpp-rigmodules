@@ -769,12 +769,6 @@ ModuleInverseResult ReverseFootModuleNode::inverse(const ModuleInverseContext& c
 	return result;
 }
 
-std::string ReverseFootModuleNode::pivotSocketName(FootSolve::Role role)
-{
-	const std::string name = FootSolve::roleName(role);
-	return role == FootSolve::Role::Toe || role == FootSolve::Role::ToeTip ? name + PlugAndSocketNames::PivotSuffix : name;
-}
-
 ModuleInterface ReverseFootModuleNode::makeInterface(const std::vector<FootSolve::Pivot>& chain)
 {
 	ModuleInterface moduleInterface;
@@ -789,7 +783,7 @@ ModuleInterface ReverseFootModuleNode::makeInterface(const std::vector<FootSolve
 	moduleInterface.sockets.push_back(PlugAndSocketNames::ToeTip);
 	for (const FootSolve::Pivot& pivot : chain)
 	{
-		moduleInterface.sockets.push_back(pivotSocketName(pivot.role));
+		moduleInterface.sockets.push_back(FootSolve::pivotSocketName(pivot.role));
 	}
 	moduleInterface.sockets.push_back(PlugAndSocketNames::ToeFk);
 	// The toe FK socket carries its control's transform. The rest are solved worlds with none.
@@ -858,7 +852,7 @@ RigModuleBuildResult ReverseFootModuleNode::createModule(
 	addSocket(PlugAndSocketNames::ToeTip, ReverseFootSlot::ToeTipSocket, plan.mToeJointRests[1]);
 	for (std::size_t i = 0; i < plan.chain.size(); ++i)
 	{
-		addSocket(pivotSocketName(plan.chain[i].role), ReverseFootSlot::FirstPivotSocket + static_cast<unsigned int>(i), MathUtils::translationMatrix(plan.chain[i].position));
+		addSocket(FootSolve::pivotSocketName(plan.chain[i].role), ReverseFootSlot::FirstPivotSocket + static_cast<unsigned int>(i), MathUtils::translationMatrix(plan.chain[i].position));
 	}
 	// The toe FK control carries its transform, so a child plug can name it as its DAG parent.
 	addSocket(PlugAndSocketNames::ToeFk, ReverseFootSlot::ToeFkSocket, plan.mToeJointRests[0], oToeFk);
@@ -963,18 +957,13 @@ MStatus ReverseFootModuleNode::hostChannels(const MObject& oModule, const MObjec
 bool ReverseFootModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ctx, ModulePlan& outPlan)
 {
 	ReverseFootArgs footArgs;
-	if (!readModuleArgs(args, { "joints", RigAttr::IkFkDriver }, ctx, footArgs))
+	if (!readModuleArgs(args, ctx, footArgs))
 	{
 		return false;
 	}
 
 	const std::string argsPath = ctx.where + "." + TemplateKey::ModuleArgs;
 	const std::string driverPath = argsPath + "." + RigAttr::IkFkDriver;
-	if (footArgs.joints.size() != 3)
-	{
-		ctx.report.addError(argsPath + ".joints", "needs three joints, the ankle, the toe and the toe tip, got " + std::to_string(footArgs.joints.size()));
-		return false;
-	}
 	bool valid = true;
 
 	// The five pivots are the markers named by role on the foot's own side ([Left, heel]), in the fixed chain order (author,

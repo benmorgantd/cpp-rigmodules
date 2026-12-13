@@ -19,7 +19,7 @@
   ],
   "expectErrors": [
     {
-      "contains": "needs three joints, the ankle, the toe and the toe tip, got 2"
+      "contains": "takes exactly 3 entries, got 2"
     }
   ],
   "markers": "reverse_foot"

@@ -131,8 +131,8 @@ A preset is a guide file holding a few guides (a finger, a hand, a spine, an arm
 cmds.loadRigGuides(file="finger", parent="hand_00_L_GDE.end")
 ```
 
-- **Where they live:** a new top-level folder in this repo for content, source data that is not code (author, 2026-12-04): `content/guides/` (author, 2026-12-04), beside `cpp/`, `python/` and `RigTemplates/`. A `file` given as a bare name is looked up there, and a path is read as a path. `RigModules.mod` puts the folder on an environment variable so the plugin finds it wherever the module is installed. The folder name is open (question 1).
-- **Template presets** go in the same area later (`content/templates/`), once templates change less often. `RigTemplates/` would move there then, not now.
+- **Where they live:** a new top-level folder in this repo for content, source data that is not code (author, 2026-12-04): `content/guides/` (author, 2026-12-04), beside `cpp/` and `python/` (`RigTemplates/` was removed 2026-12-13). A `file` given as a bare name is looked up there, and a path is read as a path. `RigModules.mod` puts the folder on an environment variable so the plugin finds it wherever the module is installed. The folder name is open (question 1).
+- **Template presets** go in the same area later (`content/templates/`), once templates change less often. The example templates are the test fixtures (`tests/maya/fixtures/templates/`) since `RigTemplates/` was removed.
 - `guides` picks which guides of a file to load, so any asset's file is a preset source too.
 - `name` renames the top guide loaded. `side` moves the whole load to that side and mirrors it.
 - The preset's top guide keeps its offset from its stored parent socket, now under the new socket. Its scale comes with it, and the set's global scale applies on top.

@@ -23,7 +23,7 @@
   ],
   "expectErrors": [
     {
-      "contains": "between 5 and 64 bind joints",
+      "contains": "takes between 5 and 64 entries",
       "path": "rigModules[1] 'armRibbon_01_L_MOD'.moduleArgs.joints"
     }
   ]
