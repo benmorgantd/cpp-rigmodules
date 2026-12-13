@@ -394,7 +394,8 @@ The pose solver editor could neither remove a solver nor change its drivers or t
 
 ### D100. A module's `moduleArgs` and ports are declared once, in a Maya-free schema, and the template editor reads it from a command instead of keeping a copy
 
-**Status:** Decided (author, 2026-12-12). Built in RigModules: the argument table, the ports and the two commands. The mayadev switch-over is not done.
+**Status:** Decided (author, 2026-12-12). Built in RigModules: the argument table, the ports and the two commands. Built in mayadev 2026-12-13 (`bmaya.core.rigtemplate.schema`; the stopgap tables are deleted, and the editor runs against the plugin).
+**Amendment (2026-12-13):** `getRigTemplateSchema` also serves the remap channel name rule (`naming.remapChannelPattern`), the one rule the editor still copied. The `RigTemplates/` example folder was removed (its `Human.json` failed the naming checks and `LayoutRig.json` duplicated the `layout_rig` fixture), so the tests' fixtures are the reference templates.
 
 The mayadev Rig Template Editor (D29, D30) needs to know each module type's arguments (key, kind, default, range, choices, tip), its child plugs and sockets (with what each is for), the control shapes, the constraint types and the pose solver enums. Its first phases copied these into Python tables (`core/rigtemplate/args.py`, `graph.py`) from `docs/modules.md`, as a stopgap. Today a module's argument keys are two initializer lists at the `readModuleArgs` call, its defaults are in a struct, and its ranges and choices are checked wherever its plan step happens to check them. A schema command written on top of that would be a third copy.
 

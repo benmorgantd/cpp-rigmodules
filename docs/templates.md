@@ -296,6 +296,8 @@ Besides the rules in the tables above:
 - **Names must be free.** Every module's and joint's name must be unused in the rig namespace.
 - **Module-specific checks** are listed in [modules.md](modules.md).
 
+`cmds.validateRigTemplate(template=text)` runs the checks that need no scene (keys, names, module types, `moduleArgs`, and the parent structure against each module's child plugs and sockets) and returns them as JSON, and `cmds.getRigTemplateSchema()` returns the keys, argument table and allowed values they use ([commands.md](commands.md)). A tool that edits templates reads those two instead of keeping a copy.
+
 Warnings do not stop the build:
 
 - A joint marked `export: true` that no module claims.
