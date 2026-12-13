@@ -86,7 +86,7 @@ namespace ModuleArgSchema
 
 		ArgDef anchorRotation(const char* key, const char* other, const char* tip)
 		{
-			return withNeeds(withChoices(withDefault(makeArg(key, ArgKind::Choice, tip), "full"), { "full", other }), { "anchorJoints" });
+			return withNeeds(withChoices(withDefault(makeArg(key, ArgKind::Choice, tip), RibbonArg::Full), { RibbonArg::Full, other }), { RibbonArg::AnchorJoints });
 		}
 
 		using Keys = std::vector<std::string>;
@@ -155,22 +155,22 @@ namespace ModuleArgSchema
 			ModuleSchema& ribbon = schemaOf("Ribbon");
 			ribbon.ports =
 			{
-				plug(Names::Start, "chain", "parent", false, {}, { "anchorJoints" }),
-				plug(Names::End, "chain", "end parent", false, {}, { "anchorJoints", "fkStyle" }),
-				plug(Names::EndFollow, "matrix", "end follow", true, { "fkStyle" }, { "anchorJoints" }),
-				plug(Names::IkStart, "matrix", "ik start parent", true, { "fkStyle" }, { "anchorJoints" }),
-				plug(Names::Start, "chain", "start anchor", true, { "anchorJoints" }),
-				plug(Names::Mid, "chain", "mid anchor", true, { "anchorJoints" }),
-				plug(Names::End, "chain", "end anchor", true, { "anchorJoints" }),
-				plug(Names::Settings, "ik", "settings parent", true, { "anchorJoints" }),
-				PortDef{ Names::Start, PortSide::Socket, "chain", "first", false, {}, { "anchorJoints" } },
-				PortDef{ Names::End, PortSide::Socket, "chain", "last", false, {}, { "anchorJoints" } },
+				plug(Names::Start, "chain", "parent", false, {}, { RibbonArg::AnchorJoints }),
+				plug(Names::End, "chain", "end parent", false, {}, { RibbonArg::AnchorJoints, RibbonArg::FkStyle }),
+				plug(Names::EndFollow, "matrix", "end follow", true, { RibbonArg::FkStyle }, { RibbonArg::AnchorJoints }),
+				plug(Names::IkStart, "matrix", "ik start parent", true, { RibbonArg::FkStyle }, { RibbonArg::AnchorJoints }),
+				plug(Names::Start, "chain", "start anchor", true, { RibbonArg::AnchorJoints }),
+				plug(Names::Mid, "chain", "mid anchor", true, { RibbonArg::AnchorJoints }),
+				plug(Names::End, "chain", "end anchor", true, { RibbonArg::AnchorJoints }),
+				plug(Names::Settings, "ik", "settings parent", true, { RibbonArg::AnchorJoints }),
+				PortDef{ Names::Start, PortSide::Socket, "chain", "first", false, {}, { RibbonArg::AnchorJoints } },
+				PortDef{ Names::End, PortSide::Socket, "chain", "last", false, {}, { RibbonArg::AnchorJoints } },
 			};
 			ribbon.families =
 			{
-				family(Names::Index, "control", "control", "controlCount", 0, 3),
+				family(Names::Index, "control", "control", RibbonArg::ControlCount, 0, 3),
 				family(Names::Bind, "bind", "bind joint", "joints"),
-				family(Names::Fk, "control", "fk control", "fkControlCount", 0, 3, { "fkStyle" }, {}, "controlCount"),
+				family(Names::Fk, "control", "fk control", RibbonArg::FkControlCount, 0, 3, { RibbonArg::FkStyle }, {}, RibbonArg::ControlCount),
 			};
 
 			ModuleSchema& foot = schemaOf("ReverseFoot");
@@ -215,24 +215,24 @@ namespace ModuleArgSchema
 				withRange(withDefault(makeArg(RigAttr::IkFkBlend, ArgKind::Float, "0 is FK, 1 is IK. An arm usually wants 0."), 1.0), 0.0, 1.0),
 				withDefault(makeArg("ikOrientToWorld", ArgKind::Bool, "Puts the IK handle on world axes."), false),
 				withNeeds(withDefault(makeArg("ikAlignToPole", ArgKind::Bool, "For feet."), false), { "ikOrientToWorld" }),
-				withChoices(withDefault(makeArg("poleParentDefault", ArgKind::Choice, "A leg usually wants ik."), "parent"), { "parent", "ik" }),
+				withChoices(withDefault(makeArg("poleParentDefault", ArgKind::Choice, "A leg usually wants ik."), PoleParentDefault::Parent), { PoleParentDefault::Parent, PoleParentDefault::Ik }),
 			} });
 			table.push_back({ "Ribbon",
 			{
 				withRangeWhen(withRange(required(makeArg("joints", ArgKind::Joints, "The bind joints, root to tip.")), 2, RibbonMath::MaxBindJoints),
-					"anchorJoints", 5, RibbonMath::MaxBindJoints),
-				withRangeWhen(withRange(withDefault(makeArg("controlCount", ArgKind::Int, "How many ik controls, the start and end included (1 to 6 interior controls when anchored)."), 3),
-					2, RibbonMath::MaxControls), "anchorJoints", 1, 6),
+					RibbonArg::AnchorJoints, 5, RibbonMath::MaxBindJoints),
+				withRangeWhen(withRange(withDefault(makeArg(RibbonArg::ControlCount, ArgKind::Int, "How many ik controls, the start and end included (1 to 6 interior controls when anchored)."), 3),
+					2, RibbonMath::MaxControls), RibbonArg::AnchorJoints, 1, 6),
 				makeArg("controlName", ArgKind::Name, "The base of the control names, camelCase. Defaults to the first joint's usage."),
-				withForbidden(withRange(withDefault(makeArg(RigAttr::StartAimBlend, ArgKind::Float, "1 aims the start down the ribbon on every build."), 0.0), 0.0, 1.0), { "anchorJoints" }),
-				withForbidden(withRange(withDefault(makeArg(RigAttr::EndAimBlend, ArgKind::Float, "1 aims the end up the ribbon on every build."), 0.0), 0.0, 1.0), { "anchorJoints" }),
-				withForbidden(withDefault(makeArg("fkStyle", ArgKind::Bool, "Adds an fk chain under the ik controls."), false), { "anchorJoints" }),
-				withForbidden(withNeeds(withRange(makeArg("fkControlCount", ArgKind::Int, "Defaults to controlCount."), 2, RibbonMath::MaxControls), { "fkStyle" }), { "anchorJoints" }),
-				withValidator(withNeeds(makeArg("twistRamp", ArgKind::Json, "[position, share] pairs: how much of the fk chain's roll each ik control takes."), { "fkStyle", "anchorJoints" }), validateTwistRamp),
-				withRange(makeArg("anchorJoints", ArgKind::Joints, "The anchored form: the start, mid and end frames another module's sockets carry."), 3, 3),
-				anchorRotation(RigAttr::StartAnchorRotation, "swing", "What the curve takes from the start anchor."),
-				anchorRotation(RigAttr::EndAnchorRotation, "twist", "What the curve takes from the end anchor."),
-				withNeeds(withRange(withDefault(makeArg(RigAttr::BendSoftness, ArgKind::Float, "0 is a sharp corner, 1 the smooth curve."), 1.0), 0.0, 1.0), { "anchorJoints" }),
+				withForbidden(withRange(withDefault(makeArg(RigAttr::StartAimBlend, ArgKind::Float, "1 aims the start down the ribbon on every build."), 0.0), 0.0, 1.0), { RibbonArg::AnchorJoints }),
+				withForbidden(withRange(withDefault(makeArg(RigAttr::EndAimBlend, ArgKind::Float, "1 aims the end up the ribbon on every build."), 0.0), 0.0, 1.0), { RibbonArg::AnchorJoints }),
+				withForbidden(withDefault(makeArg(RibbonArg::FkStyle, ArgKind::Bool, "Adds an fk chain under the ik controls."), false), { RibbonArg::AnchorJoints }),
+				withForbidden(withNeeds(withRange(makeArg(RibbonArg::FkControlCount, ArgKind::Int, "Defaults to controlCount."), 2, RibbonMath::MaxControls), { RibbonArg::FkStyle }), { RibbonArg::AnchorJoints }),
+				withValidator(withNeeds(makeArg("twistRamp", ArgKind::Json, "[position, share] pairs: how much of the fk chain's roll each ik control takes."), { RibbonArg::FkStyle, RibbonArg::AnchorJoints }), validateTwistRamp),
+				withRange(makeArg(RibbonArg::AnchorJoints, ArgKind::Joints, "The anchored form: the start, mid and end frames another module's sockets carry."), 3, 3),
+				anchorRotation(RigAttr::StartAnchorRotation, RibbonArg::Swing, "What the curve takes from the start anchor."),
+				anchorRotation(RigAttr::EndAnchorRotation, RibbonArg::Twist, "What the curve takes from the end anchor."),
+				withNeeds(withRange(withDefault(makeArg(RigAttr::BendSoftness, ArgKind::Float, "0 is a sharp corner, 1 the smooth curve."), 1.0), 0.0, 1.0), { RibbonArg::AnchorJoints }),
 			} });
 			table.push_back({ "ReverseFoot",
 			{

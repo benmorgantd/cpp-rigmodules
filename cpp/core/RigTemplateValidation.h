@@ -147,6 +147,21 @@ namespace RigTemplateValidation
 	// The keys one section of a template takes: "template", "module", "constraint", "constraintDriver", "collision", "capsule",
 	// "capsuleOffset", "poseSolver", "poseSolverDriver", "remap" and "remapChannel". One table, so the checks below and
 	// getRigTemplateSchema name the same keys, and a new key is one row.
+	// The section names. getRigTemplateSchema serves them as the keys of `keySets`, so they are public API.
+	namespace KeySection
+	{
+		inline constexpr const char* Template{ "template" };
+		inline constexpr const char* Module{ "module" };
+		inline constexpr const char* Constraint{ "constraint" };
+		inline constexpr const char* ConstraintDriver{ "constraintDriver" };
+		inline constexpr const char* Collision{ "collision" };
+		inline constexpr const char* Capsule{ "capsule" };
+		inline constexpr const char* CapsuleOffset{ "capsuleOffset" };
+		inline constexpr const char* PoseSolver{ "poseSolver" };
+		inline constexpr const char* PoseSolverDriver{ "poseSolverDriver" };
+		inline constexpr const char* Remap{ "remap" };
+		inline constexpr const char* RemapChannel{ "remapChannel" };
+	}
 	struct KeySet
 	{
 		std::string section;
