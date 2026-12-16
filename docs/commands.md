@@ -172,7 +172,7 @@ With no flag the result holds:
 | `schemaVersion` | `1`. A tool that reads a newer one should say so |
 | `modules` | Each buildable module type: its `moduleVersion`, `portsComplete` (false when its sockets depend on the skeleton, so the list names only the ones always there) and its `args`. An arg has `key`, `kind` (`joint`, `joints`, `bool`, `int`, `float`, `choice`, `vector3`, `name`, `names`, `json`), `required`, and when they apply `default`, `minimum`, `maximum`, `choices`, `tip`, `needsAny`, `forbiddenWith` and `rangesWhenPresent` |
 | `keySets` | The keys each section of a template takes, as `required` and `optional` lists: `template`, `module`, `constraint`, `constraintDriver`, `collision`, `capsule`, `capsuleOffset`, `poseSolver`, `poseSolverDriver`, `remap` and `remapChannel` |
-| `controlShapes`, `constraintTypes`, `collisionTypes`, `sides`, `remapInterps` | The allowed values. The first constraint type is the default |
+| `controlShapes`, `constraintTypes`, `collisionTypes`, `sides`, `remapInterps` | The allowed values. The first constraint type is the default, and so is the first of `remapInterps` (`linear`, which a template leaves out) |
 | `poseSolver` | `modes`, `kernels` and `metrics`. The first of each is the default |
 | `naming` | `form`, `pattern` (a regular expression for a joint, control, module or constraint name) and `remapChannelPattern` |
 | `layoutModule`, `parentPrefix` | `layout_00_M_MOD` and `parent:` |

@@ -621,6 +621,19 @@ namespace PoleSpaceLabels
 	inline constexpr short IkIndex{ 1 };
 }
 
+// Keys of the Ribbon's moduleArgs that decide its form, and the values of its anchor rotation keys. The schema, the plan step and the
+// docs read them here so a rename cannot leave one behind.
+namespace RibbonArg
+{
+	inline constexpr const char* AnchorJoints{ "anchorJoints" };
+	inline constexpr const char* FkStyle{ "fkStyle" };
+	inline constexpr const char* FkControlCount{ "fkControlCount" };
+	inline constexpr const char* ControlCount{ "controlCount" };
+	inline constexpr const char* Full{ "full" };
+	inline constexpr const char* Swing{ "swing" };
+	inline constexpr const char* Twist{ "twist" };
+}
+
 // Values of the TwoBoneIk moduleArgs key "poleParentDefault": the space the pole is built in, which is also its rest.
 // A template key, so a leg's pole can follow the foot while an arm's stays with its parent. Left out, it is Parent.
 namespace PoleParentDefault

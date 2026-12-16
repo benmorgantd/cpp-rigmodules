@@ -1065,7 +1065,7 @@ bool RibbonModuleNode::planFromJson(const nlohmann::json& args, PlanContext& ctx
 	{
 		return false;
 	}
-	if (args.contains("anchorJoints"))
+	if (args.contains(RibbonArg::AnchorJoints))
 	{
 		return planAnchored(ribbonArgs, ctx, outPlan);
 	}
@@ -1215,8 +1215,8 @@ bool RibbonModuleNode::planAnchored(const RibbonArgs& ribbonArgs, PlanContext& c
 	// The schema has already checked the argument values (the anchor count, the interior control count, the rotations, bendSoftness, twistRamp,
 	// the bind joint count) and refused the free form's keys.
 	RibbonAnchors anchors;
-	anchors.startRotation = ribbonArgs.startAnchorRotation == "swing" ? AnchorRotation::Swing : AnchorRotation::Full;
-	anchors.endRotation = ribbonArgs.endAnchorRotation == "twist" ? AnchorRotation::Twist : AnchorRotation::Full;
+	anchors.startRotation = ribbonArgs.startAnchorRotation == RibbonArg::Swing ? AnchorRotation::Swing : AnchorRotation::Full;
+	anchors.endRotation = ribbonArgs.endAnchorRotation == RibbonArg::Twist ? AnchorRotation::Twist : AnchorRotation::Full;
 
 	// The anchors are read, not claimed: the module that owns their sockets drives them (a TwoBoneIk's joints).
 	std::vector<RibbonMath::Mat4> anchorRest;

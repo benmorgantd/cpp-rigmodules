@@ -55,7 +55,7 @@ namespace TemplateSchema
 			{ "metrics", namesToJson(PoseSolverMetrics::All) } };
 
 		nlohmann::json interps = nlohmann::json::array();
-		for (const CurveEval::Interp interp : { CurveEval::Interp::Step, CurveEval::Interp::Linear, CurveEval::Interp::Smooth, CurveEval::Interp::Spline })
+		for (const CurveEval::Interp interp : { CurveEval::Interp::Linear, CurveEval::Interp::Step, CurveEval::Interp::Smooth, CurveEval::Interp::Spline })
 		{
 			interps.push_back(CurveEval::interpName(interp));
 		}

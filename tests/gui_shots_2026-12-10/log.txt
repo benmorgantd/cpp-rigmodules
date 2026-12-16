@@ -1,0 +1,57 @@
+plugin loaded; renderer: vp2Renderer
+front: active=True
+bmaya from: C:\Users\bmorgan\Documents\dev\maya\mayadev-pose-solvers-menu\py\scripts\bmaya\maya\constants.py ; TOOLS_PATH C:\Users\bmorgan\Documents\dev\maya\mayadev-pose-solvers-menu\toolsets
+registered bmaya.maya.startup
+registered bmaya.maya_ui.startup
+BMAYA-LOG Built Tool Menu bmaya tool menu
+BMAYA-LOG Built Tool Menu RigModules
+BMAYA-LOG rig:fkchainSolver_00_M_CON: mode matrix, drivers ['fkchain_01_M_MOD.start'], targets ['fkchain_02_L_MOD.start'], status ok, weights: up=0.444
+BMAYA-LOG Showing 2 pose solver node(s) in rig.
+wait_for go_finish: True
+ghosts after the manual menu clicks: ['rig:fkchainStartFixup_02_L_CON_ghost']
+draws after the manual menu clicks: ['rig:fkchainSolver_00_M_CON_poseDraw', 'rig:fkchainSolver_00_M_CON_poseDrawShape']
+BMAYA-LOG Added pose 'wave' on hero:armPose_00_L_CON.
+BMAYA-LOG Renamed pose 'wave' to 'raised' on hero:armPose_00_L_CON.
+BMAYA-LOG Removed pose 'raised' from hero:armPose_00_L_CON.
+BMAYA-LOG Added pose 'wave' on hero:armPose_00_L_CON.
+BMAYA-LOG Captured pose 'wave' on hero:armPose_00_L_CON.
+BMAYA-LOG Created 1 pose solver(s): hero:armPose_00_L_CON
+BMAYA-LOG Added pose 'wave' on hero:armPose_00_L_CON.
+BMAYA-LOG Captured pose 'wave' on hero:armPose_00_L_CON.
+BMAYA-LOG Mirrored pose 'wave' from hero:armPose_00_L_CON onto hero:armPose_00_R_CON.
+BMAYA-LOG hero:armPose_00_L_CON: mode matrix, drivers ['spine_00_M_MOD.end'], targets ['arm_00_L_MOD.start'], status ok, weights: no poses
+BMAYA-LOG Added pose 'wave' on hero:armPose_00_L_CON.
+BMAYA-LOG Saved the poses of hero:armPose_00_L_CON: C:/Users/bmorgan/AppData/Local/Temp/bmaya_rigmodules_menu_i66s9qay/arm.rigposes.json
+BMAYA-LOG Removed pose 'wave' from hero:armPose_00_L_CON.
+BMAYA-LOG Loaded the poses of hero:armPose_00_L_CON: C:/Users/bmorgan/AppData/Local/Temp/bmaya_rigmodules_menu_i66s9qay/arm.rigposes.json
+BMAYA-LOG Showing 2 pose solver node(s) in hero.
+BMAYA-LOG Removed 2 pose solver node(s) in hero.
+BMAYA-LOG Added pose 'wave' on hero:armPose_00_R_CON.
+PLUGIN-BACKED MENU TESTS: run=12 failures=1 errors=0 skipped=0
+test_add_rename_and_remove_a_pose_on_the_selected_solver (test_maya_rigmodules_menu.MenuScripts.test_add_rename_and_remove_a_pose_on_the_selected_solver) ... ok
+test_cancelled_pose_solver_dialogs_do_nothing (test_maya_rigmodules_menu.MenuScripts.test_cancelled_pose_solver_dialogs_do_nothing) ... ok
+test_capture_pose_reads_the_posed_drivers_into_an_existing_pose (test_maya_rigmodules_menu.MenuScripts.test_capture_pose_reads_the_posed_drivers_into_an_existing_pose) ... ok
+test_capture_pose_while_the_drivers_are_at_rest_is_the_commands_error (test_maya_rigmodules_menu.MenuScripts.test_capture_pose_while_the_drivers_are_at_rest_is_the_commands_error) ... ok
+test_create_pose_solvers_builds_them_from_a_template_file (test_maya_rigmodules_menu.MenuScripts.test_create_pose_solvers_builds_them_from_a_template_file) ... ok
+test_mirror_solver_pose_copies_the_pose_to_the_opposite_side_solver (test_maya_rigmodules_menu.MenuScripts.test_mirror_solver_pose_copies_the_pose_to_the_opposite_side_solver) ... ok
+test_print_pose_solver_reports_the_solver_through_the_log (test_maya_rigmodules_menu.MenuScripts.test_print_pose_solver_reports_the_solver_through_the_log) ... FAIL
+test_print_remap_needs_a_remap_in_the_scene (test_maya_rigmodules_menu.MenuScripts.test_print_remap_needs_a_remap_in_the_scene) ... ok
+test_save_and_load_solver_poses_through_the_file_dialog (test_maya_rigmodules_menu.MenuScripts.test_save_and_load_solver_poses_through_the_file_dialog) ... ok
+test_show_and_hide_pose_solvers_make_and_remove_the_ghosts (test_maya_rigmodules_menu.MenuScripts.test_show_and_hide_pose_solvers_make_and_remove_the_ghosts) ... ok
+test_the_pose_solver_tools_need_a_solver_in_the_scene (test_maya_rigmodules_menu.MenuScripts.test_the_pose_solver_tools_need_a_solver_in_the_scene) ... ok
+test_without_a_selection_the_tools_ask_which_of_the_rigs_solvers (test_maya_rigmodules_menu.MenuScripts.test_without_a_selection_the_tools_ask_which_of_the_rigs_solvers) ... ok
+
+======================================================================
+FAIL: test_print_pose_solver_reports_the_solver_through_the_log (test_maya_rigmodules_menu.MenuScripts.test_print_pose_solver_reports_the_solver_through_the_log)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\bmorgan\Documents\dev\maya\mayadev-pose-solvers-menu\tests\rigging\rigmodules_menu\test_maya_rigmodules_menu.py", line 820, in test_print_pose_solver_reports_the_solver_through_the_log
+    self.assertIn("armPose_00_L_CON", out.getvalue())
+AssertionError: 'armPose_00_L_CON' not found in ''
+
+----------------------------------------------------------------------
+Ran 12 tests in 1.445s
+
+FAILED (failures=1)
+
+quitting

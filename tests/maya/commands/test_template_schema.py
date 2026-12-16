@@ -59,7 +59,7 @@ class GetRigTemplateSchema(RigTestCase):
         self.assertEqual(schema["poseSolver"]["modes"], ["matrix", "float"])
         self.assertIn("gaussian", schema["poseSolver"]["kernels"])
         self.assertIn("rotation", schema["poseSolver"]["metrics"])
-        self.assertEqual(schema["remapInterps"], ["step", "linear", "smooth", "spline"])
+        self.assertEqual(schema["remapInterps"], ["linear", "step", "smooth", "spline"])
         self.assertEqual(schema["sides"], ["Center", "Left", "Right"])
         self.assertEqual(schema["layoutModule"], "layout_00_M_MOD")
         self.assertEqual(schema["parentPrefix"], "parent:")

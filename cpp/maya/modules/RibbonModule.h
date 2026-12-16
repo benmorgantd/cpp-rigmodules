@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/Constants.h"
 #include "core/RibbonMath.h"
 #include "maya/nodes/RigControlNode.h"
 #include "maya/shared/RibbonSolve.h"
@@ -59,8 +60,8 @@ struct RibbonArgs
 	int fkControlCount{ -1 };
 	RibbonMath::TwistRamp twistRamp;
 	std::vector<JointSelector> anchorJoints;
-	std::string startAnchorRotation{ "full" };
-	std::string endAnchorRotation{ "full" };
+	std::string startAnchorRotation{ RibbonArg::Full };
+	std::string endAnchorRotation{ RibbonArg::Full };
 	double bendSoftness{ 1.0 };
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(RibbonArgs, joints, controlCount, controlName, startAimBlend, endAimBlend, fkStyle, fkControlCount, twistRamp,
