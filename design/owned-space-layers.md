@@ -78,6 +78,8 @@ Read from `rigtemplateeditor.py`, `templateinspector.py` and `core/rigtemplate/g
 
 For the owned layer the editor should show the pole as one control with the note "module-owned space: Parent, Ik. Your drivers apply on top".
 
+**Built 2026-12-17 (editor steps 3 and 4).** `getRigTemplateSchema -moduleType` also returns `controls` (side, usage, kind, plug, driver), `controlsComplete` and `drivers`, from `ModuleArgSchema::controlsFor` in `core/`, held to each module's plan by `checkControls` the way `checkInterface` holds the ports. A control's markup is scene-free, so `controls` is exact. A catalog name is not always: a control that drives a joint is named from the joint's name in the skeleton, so its `driver` is the name its usage gives (`driverFromJoint`), right when the joint follows the naming convention. An FkHierarchy lists only its root (`controlsComplete` false), and the editor lets the rigger type the rest. The editor has one control chooser (kind plug, slot or owned) and a driver list of catalog names. No decision changed.
+
 ## 10. Pose solvers (the author's #6): yes, it is the same limit
 
 - A `rigFixup` is one per **target child plug**, a stage in the per-plug chain (constraint, fixup, push out). `RigTemplateValidation.cpp` checks each solver target as `module.childPlug` with a control and an owning-module refusal ("does not take a fixup: its module owns its space"), the same shape as a constraint's plug path. An FkChain has one child plug (`start`), so only its first control can be corrected. A push out (a collision) has the same limit (lines 743 to 767).

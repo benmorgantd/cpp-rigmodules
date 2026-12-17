@@ -144,7 +144,8 @@ std::vector<ModulePlan> RigModuleNodeBase::planModules(
 			{
 				plugNames.push_back(plug.name);
 			}
-			if (ModuleArgSchema::checkInterface(moduleData.moduleType, moduleArgs, plugNames, plan.moduleInterface.sockets, where, report))
+			if (ModuleArgSchema::checkInterface(moduleData.moduleType, moduleArgs, plugNames, plan.moduleInterface.sockets, where, report)
+				&& ModuleArgSchema::checkControls(moduleData.moduleType, moduleArgs, plan.moduleInterface, where, report))
 			{
 				plans.push_back(std::move(plan));
 			}

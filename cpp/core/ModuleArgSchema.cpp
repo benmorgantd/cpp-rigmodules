@@ -2,7 +2,9 @@
 
 #include "Constants.h"
 #include "FootSolve.h"
+#include "NamingConvention.h"
 #include "RibbonMath.h"
+#include "StringUtils.h"
 
 #include <algorithm>
 #include <cmath>
@@ -647,6 +649,315 @@ namespace ModuleArgSchema
 		compare(PortSide::Plug, plugNames, "child plugs");
 		compare(PortSide::Socket, socketNames, "sockets");
 		return matches;
+	}
+
+	namespace
+	{
+		struct Selector
+		{
+			std::string side;
+			std::string usage;
+		};
+
+		// A [side, usage] selector, or false for anything else (the schema check reports it).
+		bool readSelector(const nlohmann::json& value, Selector& outSelector)
+		{
+			if (!value.is_array() || value.size() != 2 || !value[0].is_string() || !value[1].is_string())
+			{
+				return false;
+			}
+			outSelector = { value[0].get<std::string>(), value[1].get<std::string>() };
+			return true;
+		}
+
+		bool readSelectors(const nlohmann::json& args, const char* key, std::vector<Selector>& outSelectors)
+		{
+			const auto found = args.find(key);
+			if (found == args.end() || !found->is_array())
+			{
+				return false;
+			}
+			for (const nlohmann::json& item : *found)
+			{
+				Selector selector;
+				if (!readSelector(item, selector))
+				{
+					return false;
+				}
+				outSelectors.push_back(selector);
+			}
+			return true;
+		}
+
+		bool readOneSelector(const nlohmann::json& args, const char* key, Selector& outSelector)
+		{
+			const auto found = args.find(key);
+			return found != args.end() && readSelector(*found, outSelector);
+		}
+
+		// The control's catalog name from its usage and side: what the module's own naming gives when the name is not taken from a joint.
+		Control makeControl(const std::string& side, const std::string& usage, ControlKind kind, const std::string& plug = std::string(), bool fromJoint = false)
+		{
+			Control control{ side, usage, kind, plug, std::string(), fromJoint };
+			NamingConvention::controlDriverName(usage, side, control.driver);
+			return control;
+		}
+
+		// The base of a derived control's name: controlName, else the first joint's usage without its trailing _NN.
+		std::string derivedBase(const nlohmann::json& args, const Selector& first)
+		{
+			const auto found = args.find("controlName");
+			return found != args.end() && found->is_string() && !found->get<std::string>().empty()
+				? found->get<std::string>() : StringUtils::stripNumberSuffix(first.usage);
+		}
+
+		void fkChainControls(const nlohmann::json& args, std::vector<Control>& controls)
+		{
+			std::vector<Selector> joints;
+			if (!readSelectors(args, "joints", joints))
+			{
+				return;
+			}
+			for (std::size_t i = 0; i < joints.size(); ++i)
+			{
+				controls.push_back(makeControl(joints[i].side, joints[i].usage, i == 0 ? ControlKind::Plug : ControlKind::Slot, i == 0 ? PlugAndSocketNames::Start : "", true));
+			}
+		}
+
+		void singleJointControls(const nlohmann::json& args, std::vector<Control>& controls)
+		{
+			Selector joint;
+			if (!readOneSelector(args, "joint", joint))
+			{
+				return;
+			}
+			std::vector<std::string> leads;
+			const auto found = args.find("leadControls");
+			if (found != args.end() && found->is_array())
+			{
+				for (const nlohmann::json& lead : *found)
+				{
+					if (lead.is_string())
+					{
+						leads.push_back(lead.get<std::string>());
+					}
+				}
+			}
+			for (std::size_t i = 0; i < leads.size(); ++i)
+			{
+				controls.push_back(makeControl(joint.side, leads[i], i == 0 ? ControlKind::Plug : ControlKind::Slot, i == 0 ? PlugAndSocketNames::Start : ""));
+			}
+			controls.push_back(makeControl(joint.side, joint.usage, leads.empty() ? ControlKind::Plug : ControlKind::Slot, leads.empty() ? PlugAndSocketNames::Start : "", true));
+		}
+
+		void twoBoneIkControls(const nlohmann::json& args, std::vector<Control>& controls)
+		{
+			std::vector<Selector> joints;
+			if (!readSelectors(args, "joints", joints) || joints.size() != 3)
+			{
+				return;
+			}
+			controls.push_back(makeControl(joints[0].side, joints[0].usage, ControlKind::Plug, PlugAndSocketNames::Start, true));
+			controls.push_back(makeControl(joints[1].side, joints[1].usage, ControlKind::Slot, "", true));
+			controls.push_back(makeControl(joints[2].side, joints[2].usage, ControlKind::Slot, "", true));
+			const std::string base = derivedBase(args, joints[0]);
+			controls.push_back(makeControl(joints[0].side, base + "IK", ControlKind::Plug, PlugAndSocketNames::Ik));
+			controls.push_back(makeControl(joints[0].side, base + "Pole", ControlKind::Owned, PlugAndSocketNames::Pole));
+			controls.push_back(makeControl(joints[0].side, base + "Settings", ControlKind::Owned, PlugAndSocketNames::Settings));
+			controls.push_back(makeControl(joints[0].side, base + "IkStart", ControlKind::Plug, PlugAndSocketNames::IkStart));
+		}
+
+		void ribbonControls(const nlohmann::json& args, std::vector<Control>& controls)
+		{
+			std::vector<Selector> joints;
+			if (!readSelectors(args, "joints", joints) || joints.empty())
+			{
+				return;
+			}
+			const bool anchored = args.contains(RibbonArg::AnchorJoints);
+			const auto intArg = [&args](const char* key, int fallback)
+			{
+				const auto found = args.find(key);
+				return found != args.end() && found->is_number_integer() ? found->get<int>() : fallback;
+			};
+			const int controlCount = intArg(RibbonArg::ControlCount, 3);
+			const bool fkStyle = !anchored && isPresent(args, RibbonArg::FkStyle);
+			const int fkCount = fkStyle ? intArg(RibbonArg::FkControlCount, controlCount) : 0;
+			const std::string base = derivedBase(args, joints.front());
+			const std::string& firstSide = joints.front().side;
+
+			// The ik controls: an anchored ribbon's are numbered from 1 (the start anchor is 0). Only the ends of a ribbon with no fk chain are on
+			// a child plug of their own (start and end), and the fk chain's first control rides the start plug.
+			for (int j = 0; j < controlCount; ++j)
+			{
+				const bool onStart = !anchored && fkCount == 0 && j == 0;
+				const bool onEnd = !anchored && fkCount == 0 && j == controlCount - 1;
+				const char* plug = onStart ? PlugAndSocketNames::Start : (onEnd ? PlugAndSocketNames::End : "");
+				controls.push_back(makeControl(firstSide, StringUtils::numberedName(base + "IK", anchored ? j + 1 : j),
+					*plug != '\0' ? ControlKind::Plug : ControlKind::Derived, plug));
+			}
+			for (std::size_t i = 0; i < joints.size(); ++i)
+			{
+				controls.push_back(makeControl(joints[i].side, StringUtils::numberedName(base + "Tweak", static_cast<int>(i)), ControlKind::Derived, "", true));
+			}
+			for (int k = 0; k < fkCount; ++k)
+			{
+				controls.push_back(makeControl(firstSide, StringUtils::numberedName(base + "FK", k), k == 0 ? ControlKind::Plug : ControlKind::Slot,
+					k == 0 ? PlugAndSocketNames::Start : ""));
+			}
+		}
+
+		void aimControls(const nlohmann::json& args, std::vector<Control>& controls)
+		{
+			Selector target;
+			Selector up;
+			if (!readOneSelector(args, "target", target) || !readOneSelector(args, "up", up))
+			{
+				return;
+			}
+			controls.push_back(makeControl(target.side, target.usage, ControlKind::Plug, "target", true));
+			controls.push_back(makeControl(up.side, up.usage, ControlKind::Plug, "up", true));
+		}
+
+		void reverseFootControls(const nlohmann::json& args, std::vector<Control>& controls)
+		{
+			std::vector<Selector> joints;
+			if (!readSelectors(args, "joints", joints) || joints.size() != 3)
+			{
+				return;
+			}
+			// The toe FK control is named from the toe's usage and FK, before a trailing _NN. Its side is the module's, which the toe joint's follows.
+			const std::string toeBase = StringUtils::stripNumberSuffix(joints[1].usage);
+			controls.push_back(makeControl(joints[1].side, toeBase + "FK" + joints[1].usage.substr(toeBase.size()), ControlKind::Derived));
+		}
+	}
+
+	std::vector<Control> controlsFor(const std::string& moduleType, const nlohmann::json& args)
+	{
+		std::vector<Control> controls;
+		if (!args.is_object())
+		{
+			return controls;
+		}
+		if (moduleType == "FkChain")
+		{
+			fkChainControls(args, controls);
+		}
+		else if (moduleType == "FkHierarchy")
+		{
+			Selector root;
+			if (readOneSelector(args, "root", root))
+			{
+				controls.push_back(makeControl(root.side, root.usage, ControlKind::Plug, PlugAndSocketNames::Start, true));
+			}
+		}
+		else if (moduleType == "SingleJoint")
+		{
+			singleJointControls(args, controls);
+		}
+		else if (moduleType == "Aim")
+		{
+			aimControls(args, controls);
+		}
+		else if (moduleType == "TwoBoneIk")
+		{
+			twoBoneIkControls(args, controls);
+		}
+		else if (moduleType == "Ribbon")
+		{
+			ribbonControls(args, controls);
+		}
+		else if (moduleType == "ReverseFoot")
+		{
+			reverseFootControls(args, controls);
+		}
+		return controls;
+	}
+
+	bool checkControls(const std::string& moduleType, const nlohmann::json& args, const ModuleInterface& moduleInterface, const std::string& where,
+		ValidationReport& report)
+	{
+		const ModuleSchema* pSchema = find(moduleType);
+		if (pSchema == nullptr)
+		{
+			return true;
+		}
+		const std::vector<Control> declared = controlsFor(moduleType, args);
+		const auto text = [](const std::string& side, const std::string& usage)
+		{
+			return side + ", " + usage;
+		};
+		std::vector<std::string> expected;
+		std::vector<std::string> built;
+		for (const Control& control : declared)
+		{
+			expected.push_back(text(control.side, control.usage));
+		}
+		for (const ControlMarkup& markup : moduleInterface.controls)
+		{
+			built.push_back(text(markup.side, markup.usage));
+		}
+		// An FkHierarchy lists only its root: the built list holds the rest.
+		if (!pSchema->portsComplete)
+		{
+			built.resize(std::min(built.size(), expected.size()));
+		}
+		bool matches = expected == built;
+		if (matches)
+		{
+			std::vector<std::size_t> owned;
+			for (std::size_t i = 0; i < declared.size(); ++i)
+			{
+				if (declared[i].kind == ControlKind::Owned)
+				{
+					owned.push_back(i);
+				}
+			}
+			matches = owned == moduleInterface.ownedControls;
+		}
+		if (!matches)
+		{
+			report.addError(where, "internal error: the " + moduleType + " schema's controls differ from the module's");
+		}
+		return matches;
+	}
+
+	std::vector<std::string> driversFor(const std::string& moduleType, const nlohmann::json& args)
+	{
+		std::vector<std::string> names;
+		for (const Control& control : controlsFor(moduleType, args))
+		{
+			if (!control.driver.empty() && std::find(names.begin(), names.end(), control.driver) == names.end())
+			{
+				names.push_back(control.driver);
+			}
+		}
+		for (const Port& port : portsFor(moduleType, args))
+		{
+			if (port.side == PortSide::Socket && std::find(names.begin(), names.end(), port.name) == names.end())
+			{
+				names.push_back(port.name);
+			}
+		}
+		return names;
+	}
+
+	nlohmann::json controlsToJson(const std::string& moduleType, const nlohmann::json& args)
+	{
+		static const char* const kindNames[] = { "plug", "slot", "owned", "derived" };
+		nlohmann::json list = nlohmann::json::array();
+		for (const Control& control : controlsFor(moduleType, args))
+		{
+			nlohmann::json entry = { { "side", control.side }, { "usage", control.usage }, { "kind", kindNames[static_cast<int>(control.kind)] },
+				{ "driver", control.driver }, { "driverFromJoint", control.driverFromJoint } };
+			if (!control.plug.empty())
+			{
+				entry["plug"] = control.plug;
+			}
+			list.push_back(entry);
+		}
+		const ModuleSchema* pSchema = find(moduleType);
+		return { { "controls", list }, { "controlsComplete", pSchema == nullptr || pSchema->portsComplete }, { "drivers", driversFor(moduleType, args) } };
 	}
 
 	nlohmann::json portsToJson(const std::string& moduleType, const nlohmann::json& args)

@@ -163,7 +163,15 @@ schema["modules"]["FkChain"]["args"]      # [{"key": "joints", "kind": "joints",
 
 # The child plugs and sockets a module has with these arguments (they follow the arguments)
 ports = json.loads(cmds.getRigTemplateSchema(moduleType="Ribbon", moduleArgs=json.dumps({"joints": [["Left", "a"], ["Left", "b"]], "fkStyle": True})))["ports"]
+
+# The controls and driver names of a module with these arguments
+arm = {"controlName": "arm", "joints": [["Left", "upperArm"], ["Left", "lowerArm"], ["Left", "hand"]]}
+result = json.loads(cmds.getRigTemplateSchema(moduleType="TwoBoneIk", moduleArgs=json.dumps(arm)))
+result["controls"][4]   # {"side": "Left", "usage": "armPole", "kind": "owned", "plug": "pole", "driver": "armPole_00_L", "driverFromJoint": False}
+result["drivers"]       # ["upperArm_00_L", ..., "armPole_00_L", ..., "start", "end", "index_0", ...]
 ```
+
+With `moduleType`, the result holds `ports`, `controls`, `controlsComplete` and `drivers`. A control has `side` and `usage` (its control markup), `kind`, `plug` (for a `plug` or `owned` control), `driver` (its name in the module's driver catalog, so `module.driver` is a constraint driver) and `driverFromJoint`. The `kind` says how a constraint reaches it: `plug` (a child plug of its own: the constraint's `target`), `slot` (no child plug: its `targetControl`), `owned` (a plug whose space the module owns: its `targetControl`, layered on that space) or `derived` (a driver only, such as a Ribbon's ik controls and tweakers). `driverFromJoint` is true for a control that drives a joint: the build names it from the joint's name in the skeleton, which the template alone cannot say, so `driver` is the name its usage gives and is right when the joint follows the naming convention. `controlsComplete` is false when the module has controls the list leaves out (an FkHierarchy has one per joint under its root, so only its root is listed). `drivers` is every control's `driver`, then every socket.
 
 With no flag the result holds:
 

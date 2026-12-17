@@ -110,6 +110,107 @@ CORE_TEST(aTwoBoneIkPoleAndSettingsPlugsAreOwnedWithTheirReason)
 	}
 }
 
+namespace
+{
+	const ModuleArgSchema::Control* controlNamed(const std::vector<ModuleArgSchema::Control>& controls, const std::string& usage)
+	{
+		for (const ModuleArgSchema::Control& control : controls)
+		{
+			if (control.usage == usage)
+			{
+				return &control;
+			}
+		}
+		return nullptr;
+	}
+}
+
+CORE_TEST(aTwoBoneIkHasItsFkControlsThenTheDerivedOnesWithTheirKinds)
+{
+	const nlohmann::json args = { { "joints", nlohmann::json::array({ nlohmann::json::array({ "Left", "upperArm" }),
+		nlohmann::json::array({ "Left", "lowerArm" }), nlohmann::json::array({ "Left", "hand" }) }) }, { "controlName", "arm" } };
+	const auto controls = ModuleArgSchema::controlsFor("TwoBoneIk", args);
+	CHECK(controls.size() == 7);
+	const ModuleArgSchema::Control* pPole = controlNamed(controls, "armPole");
+	CHECK(pPole != nullptr);
+	if (pPole != nullptr)
+	{
+		CHECK(pPole->kind == ModuleArgSchema::ControlKind::Owned);
+		CHECK(pPole->plug == "pole");
+		CHECK(pPole->side == "Left");
+		CHECK(pPole->driver == "armPole_00_L");
+		CHECK(!pPole->driverFromJoint);
+	}
+	const ModuleArgSchema::Control* pSettings = controlNamed(controls, "armSettings");
+	CHECK(pSettings != nullptr && pSettings->kind == ModuleArgSchema::ControlKind::Owned);
+	const ModuleArgSchema::Control* pLower = controlNamed(controls, "lowerArm");
+	CHECK(pLower != nullptr && pLower->kind == ModuleArgSchema::ControlKind::Slot && pLower->driverFromJoint);
+	const ModuleArgSchema::Control* pUpper = controlNamed(controls, "upperArm");
+	CHECK(pUpper != nullptr && pUpper->kind == ModuleArgSchema::ControlKind::Plug && pUpper->plug == "start");
+}
+
+CORE_TEST(aTwoBoneIkBasesItsControlsOnTheFirstJointsUsageWithoutControlName)
+{
+	const nlohmann::json args = { { "joints", nlohmann::json::array({ nlohmann::json::array({ "Right", "leg_00" }),
+		nlohmann::json::array({ "Right", "knee" }), nlohmann::json::array({ "Right", "foot" }) }) } };
+	CHECK(controlNamed(ModuleArgSchema::controlsFor("TwoBoneIk", args), "legPole") != nullptr);
+}
+
+CORE_TEST(anFkChainsFirstControlIsOnItsStartPlugAndTheRestAreSlots)
+{
+	const auto controls = ModuleArgSchema::controlsFor("FkChain", { { "joints", joints(3) } });
+	CHECK(controls.size() == 3);
+	CHECK(controls[0].kind == ModuleArgSchema::ControlKind::Plug && controls[0].plug == "start");
+	CHECK(controls[1].kind == ModuleArgSchema::ControlKind::Slot && controls[2].kind == ModuleArgSchema::ControlKind::Slot);
+}
+
+CORE_TEST(aRibbonsControlsFollowItsFormAndAnAnchoredOneHasNoPlugControls)
+{
+	const auto plain = ModuleArgSchema::controlsFor("Ribbon", { { "joints", joints(5) }, { "controlName", "spine" } });
+	CHECK(plain.size() == 3 + 5);
+	const ModuleArgSchema::Control* pFirst = controlNamed(plain, "spineIK_00");
+	CHECK(pFirst != nullptr && pFirst->kind == ModuleArgSchema::ControlKind::Plug && pFirst->plug == "start");
+	const ModuleArgSchema::Control* pLast = controlNamed(plain, "spineIK_02");
+	CHECK(pLast != nullptr && pLast->kind == ModuleArgSchema::ControlKind::Plug && pLast->plug == "end");
+	const ModuleArgSchema::Control* pTweak = controlNamed(plain, "spineTweak_03");
+	CHECK(pTweak != nullptr && pTweak->kind == ModuleArgSchema::ControlKind::Derived && pTweak->driverFromJoint);
+
+	const auto fk = ModuleArgSchema::controlsFor("Ribbon", { { "joints", joints(5) }, { "controlName", "spine" }, { "fkStyle", true }, { "fkControlCount", 2 } });
+	CHECK(fk.size() == 3 + 5 + 2);
+	const ModuleArgSchema::Control* pFkFirst = controlNamed(fk, "spineFK_00");
+	CHECK(pFkFirst != nullptr && pFkFirst->kind == ModuleArgSchema::ControlKind::Plug);
+	const ModuleArgSchema::Control* pFkSecond = controlNamed(fk, "spineFK_01");
+	CHECK(pFkSecond != nullptr && pFkSecond->kind == ModuleArgSchema::ControlKind::Slot);
+	CHECK(controlNamed(fk, "spineIK_00")->kind == ModuleArgSchema::ControlKind::Derived);
+
+	const auto anchored = ModuleArgSchema::controlsFor("Ribbon", { { "joints", joints(6) }, { "controlName", "arm" }, { "anchorJoints", joints(3) }, { "controlCount", 2 } });
+	CHECK(controlNamed(anchored, "armIK_01") != nullptr && controlNamed(anchored, "armIK_00") == nullptr);
+	for (const ModuleArgSchema::Control& control : anchored)
+	{
+		CHECK(control.kind == ModuleArgSchema::ControlKind::Derived);
+	}
+}
+
+CORE_TEST(aReverseFootsToeFkControlIsNamedFromTheToesUsage)
+{
+	const auto controls = ModuleArgSchema::controlsFor("ReverseFoot", { { "joints", joints(3) } });
+	CHECK(controls.size() == 1);
+	CHECK(controls[0].usage == "joint1FK");
+	CHECK(controls[0].kind == ModuleArgSchema::ControlKind::Derived && !controls[0].driverFromJoint);
+}
+
+CORE_TEST(theDriversAreTheControlsCatalogNamesThenTheSockets)
+{
+	const nlohmann::json args = { { "joints", joints(2) } };
+	const auto drivers = ModuleArgSchema::driversFor("FkChain", args);
+	CHECK(has(drivers, "joint0_00_L") && has(drivers, "joint1_00_L") && has(drivers, "index_0") && has(drivers, "start") && has(drivers, "end"));
+	CHECK(drivers[0] == "joint0_00_L");
+	const nlohmann::json json = ModuleArgSchema::controlsToJson("FkChain", args);
+	CHECK(json["controls"].size() == 2 && json["controlsComplete"] == true && json["drivers"].size() == drivers.size());
+	CHECK(ModuleArgSchema::controlsToJson("FkHierarchy", nlohmann::json::object())["controlsComplete"] == false);
+	CHECK(ModuleArgSchema::controlsFor("Nope", args).empty());
+}
+
 CORE_TEST(anUnknownModuleHasNoPorts)
 {
 	CHECK(ModuleArgSchema::portsFor("Nope", nlohmann::json::object()).empty());

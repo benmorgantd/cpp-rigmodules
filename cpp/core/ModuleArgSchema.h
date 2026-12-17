@@ -144,8 +144,46 @@ namespace ModuleArgSchema
 	bool checkInterface(const std::string& moduleType, const nlohmann::json& args, const std::vector<std::string>& plugNames,
 		const std::vector<std::string>& socketNames, const std::string& where, ValidationReport& report);
 
+	// How a control can be reached by a template's constraint.
+	enum class ControlKind
+	{
+		Plug,      // on a child plug of its own: a constraint's target is that plug
+		Slot,      // no child plug, and takes drivers on the module itself: a constraint's targetControl
+		Owned,     // on a child plug whose space the module owns: a constraint's targetControl layers on that space
+		Derived,   // a driver only: a constraint can follow it, not move it
+	};
+
+	// One control a module has when built with some args. side and usage are its markup (ModuleInterface::controls). driver is its name in the
+	// module's driver catalog ("armIK_00_L"), built from the usage: exact when driverFromJoint is false. A control that drives a joint is named
+	// from that joint's name in the skeleton, which a template alone cannot say, so its driver is the name the joint's usage gives when the
+	// skeleton follows the naming convention.
+	struct Control
+	{
+		std::string side;
+		std::string usage;
+		ControlKind kind = ControlKind::Derived;
+		std::string plug;                  // the child plug of a Plug or Owned control
+		std::string driver;
+		bool driverFromJoint = false;
+	};
+
+	// The controls a module of this type has when built with `args`, in the order of ModuleInterface::controls, or empty for a type with no
+	// schema or args that don't name them yet. An FkHierarchy has one per joint under its root, so only its root is listed (portsComplete).
+	std::vector<Control> controlsFor(const std::string& moduleType, const nlohmann::json& args);
+
+	// Reports an internal error when the controls a module's plan step built are not the ones controlsFor gives for the same args (side and
+	// usage, and which are owned), so the editor's list cannot drift from the module.
+	bool checkControls(const std::string& moduleType, const nlohmann::json& args, const ModuleInterface& moduleInterface, const std::string& where,
+		ValidationReport& report);
+
+	// The driver names a constraint of this module may follow: every control's `driver`, then every socket. A control's name is a guess when
+	// its driverFromJoint is set.
+	std::vector<std::string> driversFor(const std::string& moduleType, const nlohmann::json& args);
+
 	// The whole table as JSON, for getRigTemplateSchema: {"FkChain": {"args": [...], "portsComplete": true}, ...}. The ports depend on the
 	// args, so they are served per module by portsToJson.
 	nlohmann::json toJson();
 	nlohmann::json portsToJson(const std::string& moduleType, const nlohmann::json& args);
+	// {"controls": [{side, usage, kind, plug?, driver, driverFromJoint}], "controlsComplete": bool, "drivers": [name]} for getRigTemplateSchema.
+	nlohmann::json controlsToJson(const std::string& moduleType, const nlohmann::json& args);
 }

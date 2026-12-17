@@ -103,6 +103,26 @@ class GetRigTemplateSchema(RigTestCase):
         self.assertNotIn("owned", ports["ik"])
         self.assertTrue(all("owned" not in port for port in self.ports("FkChain", {})))
 
+    def module_result(self, module_type, args):
+        return json.loads(cmds.getRigTemplateSchema(moduleType=module_type, moduleArgs=json.dumps(args)))
+
+    def test_controls_and_drivers_follow_the_args(self):
+        arm = {"joints": [joint("upperArm"), joint("lowerArm"), joint("hand")], "controlName": "arm"}
+        result = self.module_result("TwoBoneIk", arm)
+        self.assertTrue(result["controlsComplete"])
+        by_usage = {control["usage"]: control for control in result["controls"]}
+        self.assertEqual(by_usage["armPole"]["kind"], "owned")
+        self.assertEqual(by_usage["armPole"]["plug"], "pole")
+        self.assertEqual(by_usage["armIK"]["kind"], "plug")
+        self.assertEqual(by_usage["lowerArm"]["kind"], "slot")
+        self.assertIn("armPole_00_M", result["drivers"])
+        self.assertIn("index_0", result["drivers"])
+
+    def test_an_fk_hierarchy_says_its_controls_are_not_complete(self):
+        result = self.module_result("FkHierarchy", {"root": joint("spine")})
+        self.assertFalse(result["controlsComplete"])
+        self.assertEqual([control["usage"] for control in result["controls"]], ["spine"])
+
     def test_unknown_module_type(self):
         self.assertMayaError(lambda: cmds.getRigTemplateSchema(moduleType="Limb"), "not a module type templates can build")
 

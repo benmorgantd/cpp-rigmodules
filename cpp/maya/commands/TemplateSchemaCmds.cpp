@@ -96,7 +96,7 @@ MStatus GetRigTemplateSchemaCmd::doIt(const MArgList& args)
 		}
 	}
 
-	nlohmann::json result;
+	nlohmann::json result = ModuleArgSchema::controlsToJson(moduleType, moduleArgs);
 	result["ports"] = ModuleArgSchema::portsToJson(moduleType, moduleArgs);
 	setResult(MString(JsonUtils::writeJsonString(result).c_str()));
 	return MStatus::kSuccess;
