@@ -61,15 +61,10 @@ namespace
 
 bool ControlSpaceScene::getControlSpace(const MObject& oControl, ControlSpace& outSpace)
 {
-	if (RigConstraintNode::getControlSpace(oControl, outSpace) || SlotOverrideScene::getControlSpace(oControl, outSpace))
-	{
-		return true;
-	}
-
 	MObject oModule;
 	if (!findModuleOwnedSpace(oControl, oModule))
 	{
-		return false;
+		return RigConstraintNode::getControlSpace(oControl, outSpace) || SlotOverrideScene::getControlSpace(oControl, outSpace);
 	}
 
 	const MPlug pSpace = MFnDependencyNode(oControl).findPlug(RigAttr::ControlSpace, false);
@@ -84,10 +79,15 @@ MStatus ControlSpaceScene::setControlSpace(const MObject& oControl, unsigned int
 {
 	const MString controlName = MFnDependencyNode(oControl).name();
 
+	// A module-owned space wins: a control that has one and also takes the user's drivers (the pole) switches its own space here, and its
+	// drivers' weights are set with setRigConstraintWeights.
+	MObject oModule;
+	const bool hasOwnedSpace = findModuleOwnedSpace(oControl, oModule);
+
 	ControlSpace space;
 	MObject oConstraint;
-	const bool onChildPlug = RigConstraintNode::getControlSpace(oControl, space, &oConstraint);
-	if (onChildPlug || SlotOverrideScene::getControlSpace(oControl, space))
+	const bool onChildPlug = !hasOwnedSpace && RigConstraintNode::getControlSpace(oControl, space, &oConstraint);
+	if (onChildPlug || (!hasOwnedSpace && SlotOverrideScene::getControlSpace(oControl, space)))
 	{
 		// Switching to one space is that driver at 1 and the others at 0.
 		if (newSpace >= space.labels.size())
@@ -100,8 +100,7 @@ MStatus ControlSpaceScene::setControlSpace(const MObject& oControl, unsigned int
 		return onChildPlug ? RigConstraintNode::matchToWeights(oConstraint, weights, dagMod) : SlotOverrideScene::matchToWeights(oControl, weights, dagMod);
 	}
 
-	MObject oModule;
-	if (!findModuleOwnedSpace(oControl, oModule))
+	if (!hasOwnedSpace)
 	{
 		MGlobal::displayError(controlName + " has no space switch.");
 		return MStatus::kFailure;

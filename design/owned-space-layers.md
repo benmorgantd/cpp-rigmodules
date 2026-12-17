@@ -1,6 +1,6 @@
 # A user space on a control whose module owns its space (proposal, extends D90, D91, D52)
 
-**Status:** proposed 2026-12-16, nothing built, not signed off. Everything about the code is from reading `RigTemplateValidation.cpp`, `TwoBoneIkSolve.cpp`, `TwoBoneIkModule.cpp`, `SlotOverrideSolve.h` and the decision entries, not from running a scene. Section 9 (the Rig Template Editor) rests on one scratch probe of mayadev's `build_graph`, nothing kept. Section 10 answers the author's question about pose solvers.
+**Status:** phase 1 (the pole takes user drivers) built and committed 2026-12-16 on `unify-control-pipeline`, signed off with the rule that the pole refuses own-module drivers. The pole control has no rotate channels, so a driver that turns its frame turns the pole in the world, and only its position is held when drivers are made or switched. Phases 2 (settings) and 3 (`layers`, panel) are proposed, not built, not signed off. The rest of this page is the original proposal. Everything about the code is from reading `RigTemplateValidation.cpp`, `TwoBoneIkSolve.cpp`, `TwoBoneIkModule.cpp`, `SlotOverrideSolve.h` and the decision entries, not from running a scene. Section 9 (the Rig Template Editor) rests on one scratch probe of mayadev's `build_graph`, nothing kept. Section 10 answers the author's question about pose solvers.
 
 ## 1. Animator-facing problem
 

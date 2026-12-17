@@ -1,5 +1,6 @@
 #include "maya/shared/SlotOverrideScene.h"
 #include "core/Constants.h"
+#include "maya/ModuleRegistry.h"
 #include "maya/nodes/RigControlNode.h"
 #include "maya/shared/RigModule.h"
 #include "maya/shared/RigPoseScene.h"
@@ -56,6 +57,13 @@ namespace
 		return MPlug(oModule, oArray).elementByLogicalIndex(static_cast<unsigned int>(index));
 	}
 
+	// Whether the module lists the slot as a control on a child plug whose space it owns, which takes drivers on top of that space.
+	bool isOwnedSlot(const MObject& oModule, unsigned int slot)
+	{
+		const ModuleDescriptor* pDescriptor = ModuleRegistry::find(RigTraversal::getModuleType(oModule));
+		return pDescriptor && std::find(pDescriptor->ownedControls.begin(), pDescriptor->ownedControls.end(), static_cast<std::size_t>(slot)) != pDescriptor->ownedControls.end();
+	}
+
 	// The first slot of a module whose controls can follow each other, and the first that can take a slot override after it. 0 for a module
 	// whose every control with no child plug can. A Ribbon's ik controls and tweakers follow its curve, which its fk chain makes, so only its
 	// fk controls chain: the first of them rides the module's start plug, and with no fk chain nothing does (the count is past every slot).
@@ -80,6 +88,11 @@ namespace
 		if (driver.oModule != oModule)
 		{
 			return false;
+		}
+		if (isOwnedSlot(oModule, slot))
+		{
+			MGlobal::displayError(MString("A control that has its module's own space follows no control of its own module, not ") + driver.label.c_str() + ".");
+			return true;
 		}
 		if (driver.fromCatalog && driver.socketIndex < slot && driver.socketIndex >= slotChainFirst(oModule))
 		{
@@ -154,7 +167,13 @@ bool SlotOverrideScene::findSlotTarget(const MObject& oControl, MObject& oOutMod
 		return false;
 	}
 	SlotAttrs attrs;
-	if (!lookupAttrs(pModuleSource.node(), attrs) || RigModuleNodeBase::hasChildPlug(pModuleSource.node(), pModuleSource.logicalIndex()))
+	if (!lookupAttrs(pModuleSource.node(), attrs))
+	{
+		return false;
+	}
+	// A control on a child plug is a plug constraint's, unless its module owns that plug's space and lists the control as one that
+	// takes drivers on top of it.
+	if (RigModuleNodeBase::hasChildPlug(pModuleSource.node(), pModuleSource.logicalIndex()) && !isOwnedSlot(pModuleSource.node(), pModuleSource.logicalIndex()))
 	{
 		return false;
 	}
@@ -235,7 +254,8 @@ MStatus SlotOverrideScene::create(const SlotOverrideBuildArgs& args, MDagModifie
 	SlotAttrs attrs;
 	lookupAttrs(oModule, attrs);
 	MFnDependencyNode fnControl(args.oControl);
-	if (!slotElements(oModule, attrs, slot).empty() || fnControl.hasAttribute(RigAttr::ControlSpace))
+	// An owned control's `space` enum is its module's own space, which the drivers sit on top of.
+	if (!slotElements(oModule, attrs, slot).empty() || (fnControl.hasAttribute(RigAttr::ControlSpace) && !isOwnedSlot(oModule, slot)))
 	{
 		MGlobal::displayError(MString("Control already has drivers or a space attribute: ") + fnControl.name());
 		return MStatus::kFailure;

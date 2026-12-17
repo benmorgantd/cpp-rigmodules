@@ -469,7 +469,8 @@ namespace
 					report.addError(path, "the control is on '" + moduleName + ".start': use target '" + moduleName + ".start'");
 					return false;
 				}
-				if (std::find(moduleInterface.plugControls.begin(), moduleInterface.plugControls.end(), i) != moduleInterface.plugControls.end())
+				const bool isOwned = std::find(moduleInterface.ownedControls.begin(), moduleInterface.ownedControls.end(), i) != moduleInterface.ownedControls.end();
+				if (!isOwned && std::find(moduleInterface.plugControls.begin(), moduleInterface.plugControls.end(), i) != moduleInterface.plugControls.end())
 				{
 					report.addError(path, "the control is on a child plug of '" + moduleName + "': use target '" + moduleName + ".<childPlug>'");
 					return false;
@@ -554,7 +555,7 @@ namespace
 				}
 				else if (!pPlugInfo->allowsConstraint)
 				{
-					report.addError(targetPath, "child plug '" + constraint.target + "' does not take a constraint: its module owns its space");
+					report.addError(targetPath, "child plug '" + constraint.target + "' does not take a constraint: its module owns its space. Use targetControl with the control's side and usage, which layers your drivers on that space");
 				}
 				else if (!constrainedPlugs.emplace(constraint.target, constraint.name).second)
 				{
@@ -636,6 +637,10 @@ namespace
 						if (!isSlot)
 						{
 							report.addError(socketPath, "a module cannot drive its own child plug, it makes a DG cycle");
+						}
+						else if (std::find(pTargetInterface->ownedControls.begin(), pTargetInterface->ownedControls.end(), targetSlot) != pTargetInterface->ownedControls.end())
+						{
+							report.addError(socketPath, "the control has its module's own space (the pole's Ik space follows the handle), so it takes no control of its own module as a driver");
 						}
 						else if (driverSlot < 0)
 						{

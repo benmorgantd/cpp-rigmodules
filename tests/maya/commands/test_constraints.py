@@ -1143,6 +1143,93 @@ class TwoBoneIkSlotOverride(SolveTestCase):
 
 
 ARM_IK = rig_name("armIK_00_L_CTRL")
+ARM_POLE = rig_name("armPole_00_L_CTRL")
+
+
+class TwoBoneIkPoleDrivers(SolveTestCase):
+    """The pole's `space` (Parent, Ik) is its module's own. Drivers from the user sit on top of it as a slot override: with every weight 0
+    the pole is as it was, and the owned `space` stays its own switch. In twoboneik_mirror the right arm does not depend on the left
+    one, so its upper control is a legal driver of the left arm's pole. A module that hangs from the arm (a Ribbon on its sockets) would
+    be a dependency cycle."""
+
+    def setUp(self):
+        super().setUp()
+        self.build_standard("twoboneik_mirror", "twoboneik_mirror")
+        self.driver = rig_name("upperArm_00_R_CTRL")
+        self.driver_id = "arm_00_R_MOD.upperArm_00_R"
+        self.driver_rest = world_matrix(self.driver)
+        self.pole_rest = world_matrix(ARM_POLE)
+
+    def move_driver(self, angle=30):
+        cmds.setAttr(self.driver + ".rotateZ", angle)
+        self.assertFalse(world_matrix(self.driver).isEquivalent(self.driver_rest, 1e-4), "the driver did not move")
+
+    def assertHeld(self, before, after, message):
+        """The pole keeps its position. Its control has no rotate channels, so a driver that turns its frame turns the pole too."""
+        for axis, (was, now) in zip("xyz", zip(list(before)[12:15], list(after)[12:15])):
+            self.assertAlmostEqual(was, now, places=4, msg="%s (%s)" % (message, axis))
+
+    def follows(self):
+        """The pole is its rest carried by the driver's motion since rest."""
+        return self.pole_rest * self.driver_rest.inverse() * world_matrix(self.driver)
+
+    def test_the_pole_follows_a_driver(self):
+        cmds.createRigConstraint(ARM_POLE, driver=[self.driver_id])
+        self.move_driver()
+        self.assertTrue(world_matrix(ARM_POLE).isEquivalent(self.follows(), 1e-4), "the pole does not follow the driver")
+
+    def test_a_weight_of_zero_leaves_the_pole_with_its_own_space(self):
+        cmds.createRigConstraint(ARM_POLE, driver=["layout_00_M_MOD.end", self.driver_id], label=["World", "Fore"], weight=[1.0, 0.0])
+        self.move_driver()
+        self.assertTrue(world_matrix(ARM_POLE).isEquivalent(self.pole_rest, 1e-4), "a driver at weight 0 moved the pole")
+        before = world_matrix(ARM_POLE)
+        cmds.setRigConstraintWeights(ARM_POLE, weight=[0.0, 1.0])
+        self.assertHeld(before, world_matrix(ARM_POLE), "switching the weights moved the pole")
+        self.move_driver(60)
+        self.assertFalse(world_matrix(ARM_POLE).isEquivalent(before, 1e-4), "the pole does not follow the driver at weight 1")
+
+    def test_the_pole_keeps_its_world_matrix_when_the_drivers_are_made(self):
+        cmds.setAttr(ARM_POLE + ".translateX", 0.3)
+        self.move_driver()
+        before = world_matrix(ARM_POLE)
+        cmds.createRigConstraint(ARM_POLE, driver=[self.driver_id])
+        self.assertHeld(before, world_matrix(ARM_POLE), "moved when the driver was made")
+
+    def test_the_owned_space_still_switches_and_keeps_the_world_matrix(self):
+        cmds.createRigConstraint(ARM_POLE, driver=[self.driver_id])
+        self.move_driver()
+        cmds.setAttr(ARM_POLE + ".translateX", 0.3)
+        before = world_matrix(ARM_POLE)
+        cmds.setRigControlSpace(ARM_POLE, space=1)
+        self.assertEqual(cmds.getAttr(ARM_POLE + ".space"), 1)
+        self.assertTrue(world_matrix(ARM_POLE).isEquivalent(before, 1e-4), "Ik space moved the pole")
+        cmds.setRigControlSpace(ARM_POLE, space=0)
+        self.assertEqual(cmds.getAttr(ARM_POLE + ".space"), 0)
+        self.assertTrue(world_matrix(ARM_POLE).isEquivalent(before, 1e-4), "Parent space moved the pole")
+
+    def test_the_control_space_stays_the_owned_one(self):
+        cmds.createRigConstraint(ARM_POLE, driver=["layout_00_M_MOD.end", self.driver_id], label=["World", "Fore"], weight=[1.0, 0.0])
+        found = json.loads(cmds.getRigControlSpace(ARM_POLE))
+        self.assertEqual(found["labels"], ["Parent", "Ik"])
+        self.assertEqual(found["module"].rpartition(":")[2], "arm_00_L_MOD")
+
+    def test_undo_removes_the_drivers_and_keeps_the_owned_space(self):
+        cmds.undoInfo(state=True, infinity=True)
+        cmds.setAttr(ARM_POLE + ".translateX", 0.3)
+        before = world_matrix(ARM_POLE)
+        cmds.createRigConstraint(ARM_POLE, driver=["layout_00_M_MOD.end", self.driver_id], label=["World", "Fore"], weight=[0.0, 1.0])
+        cmds.undo()
+        self.assertEqual([a for a in cmds.listAttr(ARM_POLE, userDefined=True) or [] if a.startswith("space_")], [])
+        self.assertEqual(cmds.attributeQuery("space", node=ARM_POLE, listEnum=True)[0], "Parent:Ik")
+        self.assertTrue(world_matrix(ARM_POLE).isEquivalent(before, 1e-4), "undo moved the pole")
+
+    def test_a_control_of_the_poles_own_module_is_refused(self):
+        self.assertMayaError(lambda: cmds.createRigConstraint(ARM_POLE, driver=["arm_00_L_MOD.upperArm_00_L"]), "own module")
+
+    def test_the_joints_come_back_with_a_driven_pole(self):
+        cmds.createRigConstraint(ARM_POLE, driver=[self.driver_id])
+        rest, posed_joints, controls = self.round_trip({"upperArm_00_R_CTRL.rotateZ": 30})
+        self.assertJointsAt(posed_joints)
 
 
 class ModuleControlsAsDrivers(RigTestCase):

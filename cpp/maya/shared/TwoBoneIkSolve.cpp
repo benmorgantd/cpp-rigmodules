@@ -113,6 +113,14 @@ void TwoBoneIkSolve::computeLimbFrames(const TwoBoneIkResult& solve, const MVect
 	outFrames[TwoBoneIkSlot::End] = orthonormalFrame(mIkWorld, solve.end);
 }
 
+MMatrix TwoBoneIkSolve::poleDelta(const TwoBoneIkEval& eval, const MMatrix& mIkWorld)
+{
+	const MMatrix mOwned = eval.poleFollowsIk
+		? MathUtils::computeDeltaFromRest(eval.mRest[TwoBoneIkSlot::Ik], mIkWorld)
+		: eval.mPoleParentDelta;
+	return SlotOverrideSolve::apply(eval.slotDrivers, TwoBoneIkSlot::Pole, eval.mRest[TwoBoneIkSlot::Pole], mOwned);
+}
+
 void TwoBoneIkSolve::evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& outResult)
 {
 	// 1. FK chain. Always solved, even at blend 1: the controls' offsets stay current. The IK root is its own control below.
@@ -149,9 +157,7 @@ void TwoBoneIkSolve::evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& o
 
 	// 2. The IK handle, then the pole, which reads the handle's solved world in Ik space (slot order matters, section 4.4).
 	const ControlSolveStep ikStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::Ik], eval.mRest[TwoBoneIkSlot::Ik], eval.mIkDelta);
-	const MMatrix mPoleDelta = eval.poleFollowsIk
-		? MathUtils::computeDeltaFromRest(eval.mRest[TwoBoneIkSlot::Ik], ikStep.mWorld)
-		: eval.mPoleParentDelta;
+	const MMatrix mPoleDelta = poleDelta(eval, ikStep.mWorld);
 	const ControlSolveStep poleStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::Pole], eval.mRest[TwoBoneIkSlot::Pole], mPoleDelta);
 	const ControlSolveStep settingsStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::Settings], eval.mRest[TwoBoneIkSlot::Settings], eval.mSettingsDelta);
 
@@ -334,6 +340,8 @@ ModuleInterface TwoBoneIkSolve::makeInterface()
 	moduleInterface.blendSource = RigAttr::IkFkBlend;
 	moduleInterface.takesSlotDrivers = true;   // the FK lower and end controls have no child plug
 	moduleInterface.plugControls = { TwoBoneIkSlot::Ik, TwoBoneIkSlot::Pole, TwoBoneIkSlot::Settings, TwoBoneIkSlot::IkStart };
+	// The pole keeps its Parent and Ik space and takes the user's drivers on top of it.
+	moduleInterface.ownedControls = { TwoBoneIkSlot::Pole };
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Start, true, true, "" });
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Ik, true, true, "" });
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Pole, true, false, "" });

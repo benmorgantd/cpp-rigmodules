@@ -448,7 +448,7 @@ namespace Part
 
 		// The handle, then the pole in the space it is in, as TwoBoneIkSolve::evaluate does (slot order matters, D52 section 4.4).
 		const ControlSolveStep ikStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::Ik], eval.mRest[TwoBoneIkSlot::Ik], eval.mIkDelta);
-		const MMatrix mPoleDelta = eval.poleFollowsIk ? MathUtils::computeDeltaFromRest(eval.mRest[TwoBoneIkSlot::Ik], ikStep.mWorld) : eval.mPoleParentDelta;
+		const MMatrix mPoleDelta = TwoBoneIkSolve::poleDelta(eval, ikStep.mWorld);
 		const ControlSolveStep poleStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::Pole], eval.mRest[TwoBoneIkSlot::Pole], mPoleDelta);
 		const ControlSolveStep settingsStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::Settings], eval.mRest[TwoBoneIkSlot::Settings], eval.mSettingsDelta);
 
@@ -683,9 +683,10 @@ MStatus TwoBoneIkNode::initialize()
 	Part::declareAffects();
 	Part::declareMatchAffects();
 
-	// Drivers on the FK lower and end controls move the limb's joints and sockets and what the match outputs restore. The handle's sockets
-	// are left out: they read no FK control, and a foot that hangs from them must not depend on a driver.
-	CHECK_MSTATUS_AND_RETURN_IT(initializeSlotOverride({ aControlOPM, aJointOPM, aOutputSocketMatrix, aFkMatchLocal, aIkMatchLocal, aMatchWarnings }));
+	// Drivers on the FK lower and end controls move the limb's joints and sockets and what the match outputs restore. A driver on the pole
+	// moves the handle's sockets too (the pole's is one of them), so a foot that hangs from the handle cannot drive the pole: that is the
+	// module loop the template check reports.
+	CHECK_MSTATUS_AND_RETURN_IT(initializeSlotOverride({ aControlOPM, aJointOPM, aOutputSocketMatrix, aHandleSocketMatrix, aFkMatchLocal, aIkMatchLocal, aMatchWarnings }));
 
 	return MStatus::kSuccess;
 }
@@ -877,7 +878,7 @@ ModuleInverseResult TwoBoneIkNode::inverse(const ModuleInverseContext& context, 
 
 	// The pole: in Ik space it moves with the matched handle (the one being written), not the handle's current world.
 	// Its rotation channels are locked, so only the local translation that puts it at the solved position is set.
-	const MMatrix mPoleDelta = eval.poleFollowsIk ? MathUtils::computeDeltaFromRest(restWorlds[TwoBoneIkSlot::Ik], mHandleWorld) : eval.mPoleParentDelta;
+	const MMatrix mPoleDelta = TwoBoneIkSolve::poleDelta(eval, mHandleWorld);
 	const MPoint pPoleLocal = MPoint(ik.pole) * (restWorlds[TwoBoneIkSlot::Pole] * mPoleDelta).inverse();
 	eval.mLocal[TwoBoneIkSlot::Pole] = makeFrame(MVector(1.0, 0.0, 0.0), MVector(0.0, 1.0, 0.0), MVector(0.0, 0.0, 1.0), MVector(pPoleLocal.x, pPoleLocal.y, pPoleLocal.z));
 	result.controlLocal[TwoBoneIkSlot::Pole] = eval.mLocal[TwoBoneIkSlot::Pole];

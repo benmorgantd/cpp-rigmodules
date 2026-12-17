@@ -213,6 +213,11 @@ namespace TwoBoneIkSolve
 	// The FK chain is always solved (the controls' offsets stay current), the IK above blend 0.
 	void evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& outResult);
 
+	// The parent motion the pole's control gets: its module's own space (the child plug's parent for Parent, the handle's motion since
+	// rest for Ik, read from mIkWorld) with the user's drivers for the pole slot applied on top. With none, or every weight 0, it is
+	// the module's own space unchanged. One home for evaluate, the handle sockets and the inverse, so they cannot drift.
+	MMatrix poleDelta(const TwoBoneIkEval& eval, const MMatrix& mIkWorld);
+
 	// Everything the rest pose fixes: bone lengths, the plane angle that makes IK at rest reproduce the rest bend, and the offsets that
 	// give each IK joint its own rest orientation (bind pose safe). The rests are valid (planSlots checked the geometry). The inverse
 	// calls this again from the controls' stored rests.
