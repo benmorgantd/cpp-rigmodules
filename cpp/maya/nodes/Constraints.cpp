@@ -400,10 +400,6 @@ MPlug RigConstraintNode::getDriverMatrixPlug(const ConstraintDriverInfo& driver)
 	return RigModuleNodeBase::getSocketMatrixPlug(driver.oModule, driver.socketIndex);
 }
 
-namespace
-{
-}
-
 // ------------------------------------------------------------------
 // What depends on what
 // ------------------------------------------------------------------

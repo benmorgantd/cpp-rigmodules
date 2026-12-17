@@ -19,6 +19,17 @@
 
 #include <vector>
 
+namespace
+{
+    // The TwoBoneIk's interface, built once: the descriptor copies the two lists the scene side needs, so the module's own plan step
+    // is the only place that says which controls are slot controls.
+    const ModuleInterface& twoBoneIkInterface()
+    {
+        static const ModuleInterface moduleInterface = TwoBoneIkSolve::makeInterface();
+        return moduleInterface;
+    }
+}
+
 const std::vector<ModuleDescriptor>& ModuleRegistry::all()
 {
     // Function-local static: built on first call (during initializePlugin),
@@ -61,7 +72,7 @@ const std::vector<ModuleDescriptor>& ModuleRegistry::all()
             "twoBoneIkModule", "TwoBoneIk", TwoBoneIkNode::id,
             TwoBoneIkNode::creator, TwoBoneIkNode::initialize,
             TwoBoneIkNode::argUpdateTable(), TwoBoneIkNode::planFromJson, TwoBoneIkNode::inverse, true, TwoBoneIkNode::inverseChannels(),
-            nullptr, TwoBoneIkSolve::makeInterface().slotPlugControls, TwoBoneIkSolve::makeInterface().ownDriverLimits
+            nullptr, twoBoneIkInterface().slotPlugControls, twoBoneIkInterface().ownDriverLimits
         },
         {
             "ribbonModule", "Ribbon", RibbonModuleNode::id,

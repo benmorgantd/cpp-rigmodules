@@ -67,6 +67,9 @@ struct OwnDriverLimit
 	bool allows(int driverSlot) const;   // false for -1, a socket
 };
 
+// The limit on `slot` in `limits`, or null when the control has none.
+const OwnDriverLimit* findOwnDriverLimit(const std::vector<OwnDriverLimit>& limits, std::size_t slot);
+
 // The child plug and socket names a module will create, known before anything is built.
 struct ModuleInterface
 {

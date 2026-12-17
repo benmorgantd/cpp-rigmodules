@@ -72,13 +72,18 @@ bool OwnDriverLimit::allows(int driverSlot) const
 	return driverSlot >= 0 && std::find(allowedSlots.begin(), allowedSlots.end(), static_cast<std::size_t>(driverSlot)) != allowedSlots.end();
 }
 
-const OwnDriverLimit* ModuleInterface::findOwnDriverLimit(std::size_t slot) const
+const OwnDriverLimit* findOwnDriverLimit(const std::vector<OwnDriverLimit>& limits, std::size_t slot)
 {
-	const auto it = std::find_if(ownDriverLimits.begin(), ownDriverLimits.end(), [slot](const OwnDriverLimit& limit)
+	const auto it = std::find_if(limits.begin(), limits.end(), [slot](const OwnDriverLimit& limit)
 		{
 			return limit.slot == slot;
 		});
-	return it == ownDriverLimits.end() ? nullptr : &*it;
+	return it == limits.end() ? nullptr : &*it;
+}
+
+const OwnDriverLimit* ModuleInterface::findOwnDriverLimit(std::size_t slot) const
+{
+	return ::findOwnDriverLimit(ownDriverLimits, slot);
 }
 
 namespace

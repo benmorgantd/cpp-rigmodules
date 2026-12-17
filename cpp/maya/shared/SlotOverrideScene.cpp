@@ -72,11 +72,7 @@ namespace
 		{
 			return nullptr;
 		}
-		const auto it = std::find_if(pDescriptor->ownDriverLimits.begin(), pDescriptor->ownDriverLimits.end(), [slot](const OwnDriverLimit& limit)
-			{
-				return limit.slot == slot;
-			});
-		return it == pDescriptor->ownDriverLimits.end() ? nullptr : &*it;
+		return findOwnDriverLimit(pDescriptor->ownDriverLimits, slot);
 	}
 
 	// The first slot of a module whose controls can follow each other, and the first that can take a slot override after it. 0 for a module
