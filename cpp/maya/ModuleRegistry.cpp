@@ -15,6 +15,7 @@
 #include "maya/nodes/Remap.h"
 #include "maya/nodes/RigRoot.h"
 #include "maya/shared/RigModule.h"
+#include "maya/shared/TwoBoneIkSolve.h"
 
 #include <vector>
 

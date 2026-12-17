@@ -202,7 +202,7 @@ It checks the keys, the header, the names, each module's type, version, `moduleA
 
 ## createRigConstraint
 
-Adds a weighted space switch to a rig control after the build. Templates can declare the same thing in `constraints` ([templates.md](templates.md#constraints)).
+Adds a weighted space switch to a rig control after the build. Templates can declare the same thing in `constraints` ([templates.md](templates.md#constraints)). The TwoBoneIk's pole and settings control take it too: their drivers sit on top of the module's own space ([modules.md](modules.md#twoboneik)), and [`getRigControlSpace`](#getrigcontrolspace) reports both layers.
 
 ```python
 cmds.createRigConstraint("hero_body:arm_00_L_CTRL", driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"], weight=[0.0, 1.0])

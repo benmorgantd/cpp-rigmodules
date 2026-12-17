@@ -91,7 +91,7 @@ namespace
 		}
 		if (isOwnedSlot(oModule, slot))
 		{
-			MGlobal::displayError(MString("A control that has its module's own space follows no control of its own module, not ") + driver.label.c_str() + ".");
+			MGlobal::displayError(MString("This control follows no control of its own module (its module places it, so a driver from the same module would loop), not ") + driver.label.c_str() + ".");
 			return true;
 		}
 		if (driver.fromCatalog && driver.socketIndex < slot && driver.socketIndex >= slotChainFirst(oModule))

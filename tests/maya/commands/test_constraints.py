@@ -1468,6 +1468,14 @@ class ModuleControlsAsDrivers(RigTestCase):
         self.assertNotIn(driver, [c.id for c in rigmodules.query.get_constraint_candidates(ARM_IK)])
         self.assertMayaError(lambda: cmds.createRigConstraint(ARM_IK, driver=[driver]), "dependency cycle")
 
+    def test_neither_the_pole_nor_the_settings_control_may_follow_the_ribbon_that_hangs_from_the_arm(self):
+        control = self.first_control_of("upper_01_M_MOD")
+        driver = self.driver_id("upper_01_M_MOD", control)
+        for target in (ARM_POLE, ARM_SETTINGS):
+            with self.subTest(target=target):
+                self.assertNotIn(driver, [c.id for c in rigmodules.query.get_constraint_candidates(target)])
+                self.assertMayaError(lambda: cmds.createRigConstraint(target, driver=[driver]), "dependency cycle")
+
 
 CHILD_CTRL = rig_name("c_00_L_CTRL")
 CHILD_JNT = rig_name("c_00_M_JNT")
@@ -1608,6 +1616,34 @@ class TemplateSlotOverride(ConstraintTypeCase):
         constrained = [c["constraint"].rpartition(":")[2] for c in
                        json.loads(cmds.getRigConstraints(rigmodules.query.get_rig_info(left).rig_root))["constraints"]]
         self.assertEqual(sorted(constrained), ["upperArm_00_L_CTRL", "upperArm_00_R_CTRL"])
+
+
+class OwnedControlTemplateConstraints(RigTestCase):
+    """A template's targetControl on the TwoBoneIk pole and settings control, and what the validator refuses on them."""
+
+    def build_with(self, constraints):
+        template = fixtures.load_template("twoboneik_mirror")
+        template["constraints"] = constraints
+        cmds.file(new=True, force=True)
+        self.build(template, self.make_skeleton("twoboneik_mirror"))
+
+    def constrained(self):
+        found = json.loads(cmds.getRigConstraints(rigmodules.query.get_rig_info(rig_name("armPole_00_L_CTRL")).rig_root))["constraints"]
+        return sorted(c["constraint"].rpartition(":")[2] for c in found)
+
+    def test_a_mirror_constraint_on_the_pole_and_settings_is_on_both_sides(self):
+        self.build_with([
+            {"name": "poleSpace_00_L_CON", "targetControl": ["Left", "armPole"], "mirror": True, "drivers": [{"driver": "layout_00_M_MOD.end", "label": "World"}]},
+            {"name": "settingsSpace_00_L_CON", "targetControl": ["Left", "armSettings"], "mirror": True, "drivers": [{"driver": "layout_00_M_MOD.end", "label": "World"}]}])
+        self.assertEqual(self.constrained(), ["armPole_00_L_CTRL", "armPole_00_R_CTRL", "armSettings_00_L_CTRL", "armSettings_00_R_CTRL"])
+
+    def test_a_plug_target_on_the_pole_points_to_target_control(self):
+        constraints = [{"name": "poleSpace_00_L_CON", "target": "arm_00_L_MOD.pole", "drivers": [{"driver": "layout_00_M_MOD.end"}]}]
+        self.assertMayaError(lambda: self.build_with(constraints), "targetControl")
+
+    def test_a_driver_from_the_poles_own_module_is_refused_in_a_template(self):
+        constraints = [{"name": "poleSpace_00_L_CON", "targetControl": ["Left", "armPole"], "drivers": [{"driver": "arm_00_L_MOD.end"}]}]
+        self.assertMayaError(lambda: self.build_with(constraints), "own module")
 
 
 class Point(ConstraintTypeCase):

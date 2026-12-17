@@ -30,10 +30,7 @@ using ControlChannelList = std::vector<std::pair<std::string, std::vector<Contro
 // One JSON object keyed by control name. Keys in ControlChannelKey, mirror names in ChannelMirror.
 std::string serializeControlChannels(const ControlChannelList& controls);
 
-// A control's space switch: the rigConstraint node that holds its drivers (a constraint space) or the
-// module that reads the enum itself (a module-owned space, design/two-bone-ik.md section 4.4), one of the two and the other empty; the
-// labels in order. A constraint's drivers each have a weight (`weights`, one per label, `current` -1); a module-owned space has the
-// value its `space` enum is on now (`current`) and no weights.
+// One layer of a control's space: a module-owned `space` enum (labels and `current`) or the user's drivers (labels and `weights`).
 struct ControlSpaceLayer
 {
 	std::string kind;   // ControlSpaceLayerKind
@@ -42,6 +39,10 @@ struct ControlSpaceLayer
 	int current = -1;              // owned layer only
 };
 
+// A control's space switch: the rigConstraint node that holds its drivers (a constraint space) or the
+// module that reads the enum itself (a module-owned space, design/two-bone-ik.md section 4.4), one of the two and the other empty; the
+// labels in order. A constraint's drivers each have a weight (`weights`, one per label, `current` -1); a module-owned space has the
+// value its `space` enum is on now (`current`) and no weights.
 struct ControlSpace
 {
 	std::string constraint;
