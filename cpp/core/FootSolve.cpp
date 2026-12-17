@@ -127,12 +127,12 @@ namespace FootSolve
 		return frame;
 	}
 
-	Peel splitPeel(double footRoll, double breakAngle)
+	Peel splitPeel(double footRoll, double breakAngle, double ballUnwind)
 	{
 		const double breakAt = std::max(breakAngle, 0.0);
 		Peel peel;
 		peel.heel = std::max(-footRoll, 0.0);
-		peel.ball = std::clamp(footRoll, 0.0, breakAt);
+		peel.ball = std::clamp(footRoll, 0.0, breakAt) - ballUnwind;
 		peel.toeTip = std::max(footRoll - breakAt, 0.0);
 		return peel;
 	}
@@ -174,7 +174,7 @@ namespace FootSolve
 
 	Mat4 foldChain(std::span<const Pivot> chain, std::size_t count, const Frame& frame, const Channels& channels)
 	{
-		const Peel peel = splitPeel(channels.footRoll, channels.breakAngle);
+		const Peel peel = splitPeel(channels.footRoll, channels.breakAngle, channels.ballUnwind);
 		const int bankIndex = bankPivotIndex(chain, frame, channels.bank);
 		Mat4 motion;
 		// Ankle' = Rot_0(Rot_1(... Rot_n(ankle))): the last pivot moves a point first, so each earlier pivot goes on the left.
@@ -360,6 +360,38 @@ namespace FootSolve
 		return 0.5 * (low + high);
 	}
 
+	// The ball peel (degrees, below 0 for a foot that bends the other way) at which the ankle, the ball and the toe tip are in one line, as
+	// seen from the side. Turning the ankle about the ball by it lays the ankle opposite the toe tip. 0 when the chain has no toe or toe tip
+	// pivot, which leaves the foot as stiff as it was at rest.
+	static double straightBallPeel(std::span<const Pivot> chain, const Frame& frame, const Vec3& ankleRestPosition)
+	{
+		const int toe = findPivot(chain, Role::Toe);
+		const int tip = findPivot(chain, Role::ToeTip);
+		if (toe < 0 || tip < 0)
+		{
+			return 0.0;
+		}
+		const Vec3 ball = chain[static_cast<std::size_t>(toe)].position;
+		// Only the side view counts, so the lateral part of each leg of the foot is dropped.
+		const auto sideDirection = [&](const Vec3& to)
+		{
+			Vec3 along = VectorMath::sub(to, ball);
+			const double lateral = VectorMath::dot(along, frame.lateral);
+			along = { along.x - frame.lateral.x * lateral, along.y - frame.lateral.y * lateral, along.z - frame.lateral.z * lateral };
+			return VectorMath::normalized(along, frame.forward);
+		};
+		const Vec3 towardAnkle = sideDirection(ankleRestPosition);
+		const Vec3 awayFromTip = VectorMath::scale(sideDirection(chain[static_cast<std::size_t>(tip)].position), -1.0);
+		const double between = VectorMath::toDegrees(std::acos(std::clamp(VectorMath::dot(towardAnkle, awayFromTip), -1.0, 1.0)));
+		// Which way round is read off the rotation itself, so the sign never depends on a convention.
+		const auto alignment = [&](double angle)
+		{
+			const Vec3 turned = VectorMath::normalized(VectorMath::sub(transformPoint(rotationAbout(ball, frame.lateral, angle), ankleRestPosition), ball), frame.forward);
+			return VectorMath::dot(turned, awayFromTip);
+		};
+		return alignment(between) >= alignment(-between) ? between : -between;
+	}
+
 	AutoRoll autoRoll(std::span<const Pivot> chain, const Frame& frame, const Channels& channels, const Vec3& ankleRestPosition, const Mat4& handleDelta, const Vec3& hip, double reach)
 	{
 		constexpr double kBallOnlyBreak{ 1.0e6 };   // a break no roll reaches: the whole roll turns about the ball
@@ -405,14 +437,32 @@ namespace FootSolve
 			base.breakAngle = base.footRoll;
 			result.breakAngle = base.breakAngle;
 		}
-		// Then the toe tip takes over, the ball lifting about it, up to the roll where the ankle is closest.
+		// Then the toe tip takes over, the ball lifting about it, up to the roll where the ankle is closest. As it does, the ball's peel
+		// eases off until the foot is straight: ankle, ball and tip in one line. The unwind is a smoothstep of the extra roll over the
+		// span the ball has to unwind, so it starts and ends with no slope and the foot never pops. Rotating the straight foot about
+		// the tip then ends where the hip, ankle and tip are in one line, the foot hanging down the leg.
+		const double ballPeel = std::clamp(base.footRoll, 0.0, std::max(base.breakAngle, 0.0));
+		const double span = ballPeel - straightBallPeel(chain, frame, ankleRestPosition);
+		const auto unwindAt = [&](double extra)
+		{
+			if (span <= VectorMath::kTiny)
+			{
+				return 0.0;
+			}
+			const double t = std::clamp(extra / span, 0.0, 1.0);
+			return span * t * t * (3.0 - 2.0 * t);
+		};
 		const auto distanceAt = [&](double extra)
 		{
 			Channels turned = base;
 			turned.footRoll += extra;
+			turned.ballUnwind = unwindAt(extra);
 			return distanceOf(turned);
 		};
-		result.extraRoll = used + searchRoll(distanceAt, reach, std::max(kMaxAutoRoll - used, 0.0));
+		// The cap is on the foot's pitch, the roll less what the ball unwound, so the unwound span is room on top of it.
+		const double tipRoll = searchRoll(distanceAt, reach, std::max(kMaxAutoRoll - used, 0.0) + std::max(span, 0.0));
+		result.extraRoll = used + tipRoll;
+		result.ballUnwind = unwindAt(tipRoll);
 		return result;
 	}
 }

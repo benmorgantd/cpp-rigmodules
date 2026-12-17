@@ -482,7 +482,8 @@ CORE_TEST(footAutoRollStopsAtTheClosestApproachWhenReachIsOutOfRange)
 	Channels turned;
 	turned.footRoll = extra;
 	turned.breakAngle = turn.breakAngle;
-	CHECK(extra > 0.0 && extra <= FootSolve::kMaxAutoRoll);
+	turned.ballUnwind = turn.ballUnwind;
+	CHECK(extra > 0.0 && extra - turn.ballUnwind <= FootSolve::kMaxAutoRoll);
 	CHECK(VectorMath::length(VectorMath::sub(ankleAt(turned), hip)) < 12.0);
 }
 
@@ -519,14 +520,15 @@ CORE_TEST(footAutoRollChangesSmoothlyAsTheHandleMovesForward)
 	// handle then moves the roll by under 2.5 degrees, and by under 0.5 almost everywhere. The steps grow smoothly to about 2 (at z = 4.9)
 	// where the reach is only just met, because the distance is flat near its closest approach and the smallest angle that reaches changes
 	// quickly there, then fall away. The test holds the roll to that smooth shape: a roll found only to the search's 2 degree step
-	// would move in jumps.
+	// would move in jumps. With the foot relaxing as it rolls the distance is flatter still there, and the largest step is 3.9 (measured at
+	// z = 6.9: 38.9, 41.3, 45.2, 45.0, 44.8 over the steps either side): the roll is continuous through it, only steep.
 	double previous = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), hip, 11.0).extraRoll;
 	for (int i = 1; i <= 300; ++i)
 	{
 		Mat4 handle;
 		handle.m[3][2] = 0.1 * i;
 		const double roll = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, handle, hip, 11.0).extraRoll;
-		CHECK(std::abs(roll - previous) < 2.5);
+		CHECK(std::abs(roll - previous) < 4.5);
 		previous = roll;
 	}
 }
@@ -536,8 +538,74 @@ CORE_TEST(footAutoRollNeverExceedsTheCap)
 	// A hip nowhere near reachable: the roll stops at the angle that gets closest, never past the cap.
 	const std::vector<Pivot> chain = leftFoot();
 	const Frame frame = FootSolve::footFrame(chain);
-	const double extra = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), { 0.0, 200.0, -6.0 }, 1.0).extraRoll;
-	CHECK(extra >= 0.0 && extra <= FootSolve::kMaxAutoRoll);
+	const FootSolve::AutoRoll turn = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), { 0.0, 200.0, -6.0 }, 1.0);
+	CHECK(turn.extraRoll >= 0.0);
+	CHECK(turn.extraRoll - turn.ballUnwind <= FootSolve::kMaxAutoRoll + 1.0e-9);
+}
+
+CORE_TEST(footPeelUnwindTakesTheBallBackAndLeavesTheToeTip)
+{
+	FootSolve::Peel peel = FootSolve::splitPeel(50.0, 30.0, 10.0);
+	CHECK_CLOSE(peel.ball, 20.0, 0.0);
+	CHECK_CLOSE(peel.toeTip, 20.0, 0.0);
+	// The ball goes below 0: it bends the other way.
+	peel = FootSolve::splitPeel(30.0, 30.0, 40.0);
+	CHECK_CLOSE(peel.ball, -10.0, 0.0);
+	CHECK_CLOSE(peel.toeTip, 0.0, 0.0);
+}
+
+CORE_TEST(footUnwoundBallLaysTheFootStraightAlongTheToe)
+{
+	// The ankle is 16 behind and 8 above the ball and the toe tip 8 in front of it, so the ankle lies in line with the toe once the ball has
+	// turned back by atan(8/16) = 26.565 degrees: a ball peel of -26.565 is a break of 40 unwound by 66.565.
+	const std::vector<Pivot> chain = leftFoot();
+	const double length = std::sqrt(16.0 * 16.0 + 8.0 * 8.0) + 8.0;
+	Channels straight;
+	straight.footRoll = 40.0;
+	straight.breakAngle = 40.0;
+	straight.ballUnwind = 40.0 + VectorMath::toDegrees(std::atan2(8.0, 16.0));
+	checkPoint(ankleAt(straight), 0.0, 0.0, 18.0 - length);
+	// The tip pivot then turns the whole straight foot about the tip, 30 degrees here.
+	straight.footRoll = 70.0;
+	checkPoint(ankleAt(straight), 0.0, length * std::sin(VectorMath::toRadians(30.0)), 18.0 - length * std::cos(VectorMath::toRadians(30.0)));
+}
+
+CORE_TEST(footAutoRollRelaxesTheFootSmoothlyAndHangsItDownTheLeg)
+{
+	const std::vector<Pivot> chain = leftFoot();
+	const Frame frame = FootSolve::footFrame(chain);
+	const Vec3 tip{ 0.0, 0.0, 18.0 };
+	// The ball's unwind must grow without a jump as the hip rises, from nothing (the ball alone is enough) to all of it. Where the reach
+	// is only just lost the distance is flat, so the pose moves steeply with the hip: the largest step is 11 degrees for 0.5 of hip height
+	// (measured, at a hip height of 23.5), easing to 5 on the next. The bound holds it to that shape, not to a jump.
+	double previous = 0.0;
+	for (int i = 0; i <= 400; ++i)
+	{
+		const Vec3 hip{ 0.0, 20.0 + 0.5 * i, -6.0 };
+		const FootSolve::AutoRoll turn = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), hip, 8.0);
+		CHECK(turn.ballUnwind >= -1.0e-9);
+		CHECK(std::abs(turn.ballUnwind - previous) < 15.0);
+		previous = turn.ballUnwind;
+	}
+	// A hip far above the foot: the foot ends straight and in one line with the hip, the toe tip planted on the way.
+	const Vec3 hip{ 0.0, 200.0, -6.0 };
+	const FootSolve::AutoRoll turn = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), hip, 1.0);
+	CHECK(turn.ballUnwind > 66.0);
+	Channels hung;
+	hung.footRoll = turn.extraRoll;
+	hung.breakAngle = turn.breakAngle;
+	hung.ballUnwind = turn.ballUnwind;
+	const Vec3 ankle = ankleAt(hung);
+	const std::size_t toe = static_cast<std::size_t>(FootSolve::findPivot(chain, Role::Toe));
+	const Vec3 ball = FootSolve::transformPoint(FootSolve::foldChain(chain, toe, frame, hung), chain[toe].position);
+	const auto sideAngle = [](const Vec3& from, const Vec3& to)
+	{
+		return VectorMath::toDegrees(std::atan2(to.y - from.y, -(to.z - from.z)));
+	};
+	// The ball is within half a degree of the line: the closest approach comes just before the smoothstep has unwound the last of the
+	// bend (measured 0.14), and the ease has no slope there, so the foot is straight to a fraction of a degree.
+	CHECK_CLOSE(sideAngle(tip, ball), sideAngle(tip, ankle), 0.5);
+	CHECK_CLOSE(sideAngle(tip, ankle), sideAngle(tip, hip), 0.1);
 }
 
 CORE_TEST(footFindPivot)
