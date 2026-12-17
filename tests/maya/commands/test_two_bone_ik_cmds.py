@@ -387,7 +387,8 @@ class TwoBoneIkPoleSpace(SwitchTestCase):
 
     def test_the_pole_reports_the_module_its_labels_and_the_current_space(self):
         found = json.loads(self.space())
-        self.assertEqual(found, {"constraint": "", "module": rig_name(MODULE).lstrip(":"), "labels": ["Parent", "Ik"], "weights": [], "current": 0})
+        self.assertEqual(found, {"constraint": "", "module": rig_name(MODULE).lstrip(":"), "labels": ["Parent", "Ik"], "weights": [], "current": 0,
+                                 "layers": [{"kind": "owned", "labels": ["Parent", "Ik"], "current": 0}]})
         cmds.setAttr(rig_name(POLE + ".space"), 1)
         self.assertEqual(json.loads(self.space())["current"], 1)
 
@@ -602,7 +603,8 @@ class TwoBoneIkSwitchSpaces(SwitchTestCase):
     def test_the_handles_constraint_space_reports_the_constraint(self):
         found = json.loads(cmds.getRigControlSpace(rig_name(HANDLE)))
         self.assertEqual(found, {"constraint": rig_name("armIkSpace_00_L_CON").lstrip(":"), "module": "", "labels": ["Chest", "Hips"],
-                         "weights": [1.0, 0.0], "current": -1})
+                         "weights": [1.0, 0.0], "current": -1,
+                         "layers": [{"kind": "drivers", "labels": ["Chest", "Hips"], "weights": [1.0, 0.0]}]})
 
     def test_the_handle_switches_by_control_and_keeps_its_world(self):
         self.set_plugs({LAYOUT_CONTROL + ".translateZ": 3})

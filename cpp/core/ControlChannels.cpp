@@ -42,6 +42,24 @@ std::string serializeControlSpace(const ControlSpace& space)
 	result[ControlSpaceKey::Labels] = space.labels;
 	result[ControlSpaceKey::Weights] = space.weights;
 	result[ControlSpaceKey::Current] = space.current;
+
+	nlohmann::json layers = nlohmann::json::array();
+	for (const ControlSpaceLayer& layer : space.layers)
+	{
+		nlohmann::json entry;
+		entry[ControlSpaceKey::Kind] = layer.kind;
+		entry[ControlSpaceKey::Labels] = layer.labels;
+		if (layer.kind == ControlSpaceLayerKind::Owned)
+		{
+			entry[ControlSpaceKey::Current] = layer.current;
+		}
+		else
+		{
+			entry[ControlSpaceKey::Weights] = layer.weights;
+		}
+		layers.push_back(entry);
+	}
+	result[ControlSpaceKey::Layers] = layers;
 	return result.dump();
 }
 

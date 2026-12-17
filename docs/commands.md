@@ -477,13 +477,17 @@ Reports a control's space switch: who owns it, the space labels and the space th
 import json
 text = cmds.getRigControlSpace("hero_body:arm_00_L_CTRL")
 json.loads(text)
-# {"constraint": "hero_body:arm_00_L_CON", "module": "", "labels": ["World", "Chest"], "weights": [0.0, 1.0], "current": -1}
+# {"constraint": "hero_body:arm_00_L_CON", "module": "", "labels": ["World", "Chest"], "weights": [0.0, 1.0], "current": -1,
+#  "layers": [{"kind": "drivers", "labels": ["World", "Chest"], "weights": [0.0, 1.0]}]}
 text = cmds.getRigControlSpace("hero_body:armPole_00_L_CTRL")
 json.loads(text)
-# {"constraint": "", "module": "hero_body:arm_00_L_MOD", "labels": ["Parent", "Ik"], "weights": [], "current": 0}
+# {"constraint": "", "module": "hero_body:arm_00_L_MOD", "labels": ["Parent", "Ik"], "weights": [], "current": 0,
+#  "layers": [{"kind": "owned", "labels": ["Parent", "Ik"], "current": 0}]}
 ```
 
-Object: exactly one rig control. Returns a JSON string, or an empty string for a control that has no space switch. A control built with a single driver has none: the weights are a switch only for two or more drivers. From Python, [`rigmodules.query.find_control_space`](python.md#rigmodulesquery) wraps it.
+Object: exactly one rig control. Returns a JSON string, or an empty string for a control that has no space switch. A control built with a single driver has none: the weights are a switch only for two or more drivers. A control with a module-owned space that also has user drivers (the pole) reports even one driver, as its second layer. From Python, [`rigmodules.query.find_control_space`](python.md#rigmodulesquery) wraps it.
+
+A control can have two layers of space (the pole: its module's own `Parent` and `Ik`, with the user's drivers on top). `layers` lists them, owned first. The other keys keep their meaning and describe the first layer, so a reader that does not know `layers` still sees the owned space of a pole.
 
 | Key | Meaning |
 |---|---|
@@ -492,6 +496,7 @@ Object: exactly one rig control. Returns a JSON string, or an empty string for a
 | `labels` | The space labels in order. For a constraint, the drivers' labels in driver order. For a module-owned space, the order of its `space` enum. |
 | `weights` | A constraint space: each driver's weight, in the order of `labels`. Empty for a module-owned space. |
 | `current` | A module-owned space: the index into `labels` that the control is in now. A constraint space: -1, since the weights say where the control is. |
+| `layers` | A list of `{kind, labels, ...}`, owned layer first. `kind` `"owned"` (a module's `space` enum) has `labels` and `current`, and only a control whose module owns its space (the pole) has one. `kind` `"drivers"` (the user's drivers) has `labels` and `weights` in the same order, and a control that has drivers has one, the settings control's only layer. Switch the owned layer with `setRigControlSpace`, and set the drivers' weights with `setRigConstraintWeights` on the control's name: neither changes the other's values. |
 
 - Not undoable: it changes nothing.
 

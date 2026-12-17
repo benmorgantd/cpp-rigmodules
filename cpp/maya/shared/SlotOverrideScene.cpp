@@ -580,7 +580,7 @@ MStatus SlotOverrideScene::removeLastDriver(const MObject& oControl, MDagModifie
 // ------------------------------------------------------------------
 // Reading
 // ------------------------------------------------------------------
-bool SlotOverrideScene::getControlSpace(const MObject& oControl, ControlSpace& outSpace)
+bool SlotOverrideScene::getControlSpace(const MObject& oControl, ControlSpace& outSpace, std::size_t minDrivers)
 {
 	MObject oModule;
 	unsigned int slot = 0;
@@ -590,9 +590,9 @@ bool SlotOverrideScene::getControlSpace(const MObject& oControl, ControlSpace& o
 		return false;
 	}
 	std::vector<MPlug> elements = slotElements(oModule, attrs, slot);
-	if (elements.size() < 2)
+	if (elements.empty() || elements.size() < minDrivers)
 	{
-		return false;   // one driver is the rig-builder's weight, not a switch
+		return false;
 	}
 
 	outSpace.constraint = MFnDependencyNode(oControl).name().asChar();

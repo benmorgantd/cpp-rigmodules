@@ -62,16 +62,44 @@ namespace
 bool ControlSpaceScene::getControlSpace(const MObject& oControl, ControlSpace& outSpace)
 {
 	MObject oModule;
+	outSpace.layers.clear();
 	if (!findModuleOwnedSpace(oControl, oModule))
 	{
-		return RigConstraintNode::getControlSpace(oControl, outSpace) || SlotOverrideScene::getControlSpace(oControl, outSpace);
+		if (!RigConstraintNode::getControlSpace(oControl, outSpace) && !SlotOverrideScene::getControlSpace(oControl, outSpace))
+		{
+			return false;
+		}
+		ControlSpaceLayer drivers;
+		drivers.kind = ControlSpaceLayerKind::Drivers;
+		drivers.labels = outSpace.labels;
+		drivers.weights = outSpace.weights;
+		outSpace.layers.push_back(drivers);
+		return true;
 	}
 
 	const MPlug pSpace = MFnDependencyNode(oControl).findPlug(RigAttr::ControlSpace, false);
 	outSpace.constraint.clear();
 	outSpace.module = MFnDependencyNode(oModule).name().asChar();
 	outSpace.labels = readEnumLabels(pSpace);
+	outSpace.weights.clear();
 	outSpace.current = pSpace.asShort();
+
+	ControlSpaceLayer owned;
+	owned.kind = ControlSpaceLayerKind::Owned;
+	owned.labels = outSpace.labels;
+	owned.current = outSpace.current;
+	outSpace.layers.push_back(owned);
+
+	// The user's drivers on top of the owned space: one driver is a layer here, since the control has the owned space to switch anyway.
+	ControlSpace userSpace;
+	if (SlotOverrideScene::getControlSpace(oControl, userSpace, 1))
+	{
+		ControlSpaceLayer drivers;
+		drivers.kind = ControlSpaceLayerKind::Drivers;
+		drivers.labels = userSpace.labels;
+		drivers.weights = userSpace.weights;
+		outSpace.layers.push_back(drivers);
+	}
 	return true;
 }
 

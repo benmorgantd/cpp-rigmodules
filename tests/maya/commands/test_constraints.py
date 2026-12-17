@@ -532,7 +532,18 @@ class GetRigControlSpace(ConstraintTestCase):
     def test_reports_the_constraint_the_labels_and_the_weights(self):
         con = self.create(label=["World", "Arm"], weight=[0.0, 1.0])
         found = json.loads(cmds.getRigControlSpace(CONTROL))
-        self.assertEqual(found, {"constraint": con.lstrip(":"), "module": "", "labels": ["World", "Arm"], "weights": [0.0, 1.0], "current": -1})
+        self.assertEqual(found, {"constraint": con.lstrip(":"), "module": "", "labels": ["World", "Arm"], "weights": [0.0, 1.0], "current": -1,
+                                 "layers": [{"kind": "drivers", "labels": ["World", "Arm"], "weights": [0.0, 1.0]}]})
+
+    def test_the_layers_follow_the_weights(self):
+        con = self.create(label=["World", "Arm"])
+        cmds.setRigConstraintWeights(con, weight=[0.25, 0.5])
+        self.assertEqual(json.loads(cmds.getRigControlSpace(CONTROL))["layers"], [{"kind": "drivers", "labels": ["World", "Arm"], "weights": [0.25, 0.5]}])
+
+    def test_the_find_control_space_wrapper_reads_the_layers(self):
+        self.create(label=["World", "Arm"], weight=[0.0, 1.0])
+        found = rigmodules.query.find_control_space(CONTROL)
+        self.assertEqual(found.layers, (rigmodules.query.SpaceLayer(kind="drivers", labels=("World", "Arm"), weights=(0.0, 1.0)),))
 
     def test_labels_default_to_the_driver_ids(self):
         self.create()
@@ -583,7 +594,8 @@ class GetRigControlSpace(ConstraintTestCase):
     def test_the_python_query(self):
         con = self.create(label=["World", "Arm"], weight=[0.0, 1.0])
         space = rigmodules.query.find_control_space(CONTROL)
-        self.assertEqual(space, rigmodules.query.ControlSpace(constraint=con.lstrip(":"), labels=("World", "Arm"), current=-1, weights=(0.0, 1.0)))
+        self.assertEqual(space, rigmodules.query.ControlSpace(constraint=con.lstrip(":"), labels=("World", "Arm"), current=-1, weights=(0.0, 1.0),
+                                                              layers=(rigmodules.query.SpaceLayer(kind="drivers", labels=("World", "Arm"), weights=(0.0, 1.0)),)))
         self.assertIsNone(rigmodules.query.find_control_space(OTHER_CONTROL))
         with self.assertRaises(RuntimeError):
             rigmodules.query.find_control_space(rig_name("fkchain_01_M_MOD"))
@@ -917,6 +929,7 @@ class SlotOverride(ConstraintTestCase):
         self.assertEqual(self.space()["labels"], ["World", "Chain"])
         self.assertEqual(self.space()["weights"], [0.2, 0.5])
         self.assertEqual(self.space()["constraint"].rpartition(":")[2], MID.rpartition(":")[2])
+        self.assertEqual(self.space()["layers"], [{"kind": "drivers", "labels": ["World", "Chain"], "weights": [0.2, 0.5]}])
 
     def test_one_driver_keeps_its_weight_on_the_module(self):
         cmds.createRigConstraint(MID, driver=self.ONE)
@@ -1213,6 +1226,42 @@ class TwoBoneIkPoleDrivers(SolveTestCase):
         self.assertEqual(found["labels"], ["Parent", "Ik"])
         self.assertEqual(found["module"].rpartition(":")[2], "arm_00_L_MOD")
 
+    def test_the_layers_are_the_owned_space_then_the_drivers(self):
+        cmds.createRigConstraint(ARM_POLE, driver=["layout_00_M_MOD.end", self.driver_id], label=["World", "Fore"], weight=[1.0, 0.0])
+        found = json.loads(cmds.getRigControlSpace(ARM_POLE))
+        self.assertEqual(found["layers"], [
+            {"kind": "owned", "labels": ["Parent", "Ik"], "current": 0},
+            {"kind": "drivers", "labels": ["World", "Fore"], "weights": [1.0, 0.0]}])
+        self.assertEqual(found["weights"], [], "the keys outside layers describe the owned layer")
+        self.assertEqual(found["current"], 0)
+
+    def test_one_driver_is_a_layer_on_the_pole(self):
+        cmds.createRigConstraint(ARM_POLE, driver=[self.driver_id])
+        layers = json.loads(cmds.getRigControlSpace(ARM_POLE))["layers"]
+        self.assertEqual([layer["kind"] for layer in layers], ["owned", "drivers"])
+        self.assertEqual(layers[1]["weights"], [1.0])
+
+    def test_a_pole_without_drivers_has_only_the_owned_layer(self):
+        found = json.loads(cmds.getRigControlSpace(ARM_POLE))
+        self.assertEqual(found["layers"], [{"kind": "owned", "labels": ["Parent", "Ik"], "current": 0}])
+
+    def test_the_owned_switch_keeps_the_user_weights_and_the_layers_follow(self):
+        cmds.createRigConstraint(ARM_POLE, driver=["layout_00_M_MOD.end", self.driver_id], label=["World", "Fore"], weight=[0.0, 1.0])
+        self.move_driver()
+        before = world_matrix(ARM_POLE)
+        cmds.setRigControlSpace(ARM_POLE, space=1)
+        self.assertTrue(world_matrix(ARM_POLE).isEquivalent(before, 1e-4), "Ik space moved the pole with drivers active")
+        layers = json.loads(cmds.getRigControlSpace(ARM_POLE))["layers"]
+        self.assertEqual(layers[0]["current"], 1)
+        self.assertEqual(layers[1]["weights"], [0.0, 1.0], "the owned switch changed the user weights")
+
+    def test_setRigConstraintWeights_takes_the_control_name_for_the_user_layer(self):
+        cmds.createRigConstraint(ARM_POLE, driver=["layout_00_M_MOD.end", self.driver_id], label=["World", "Fore"], weight=[1.0, 0.0])
+        cmds.setRigConstraintWeights(ARM_POLE, weight=[0.25, 0.75])
+        layers = json.loads(cmds.getRigControlSpace(ARM_POLE))["layers"]
+        self.assertEqual(layers[1]["weights"], [0.25, 0.75])
+        self.assertEqual(layers[0]["current"], 0, "the user weights changed the owned space")
+
     def test_undo_removes_the_drivers_and_keeps_the_owned_space(self):
         cmds.undoInfo(state=True, infinity=True)
         cmds.setAttr(ARM_POLE + ".translateX", 0.3)
@@ -1287,6 +1336,7 @@ class TwoBoneIkSettingsDrivers(SolveTestCase):
         cmds.createRigConstraint(ARM_SETTINGS, driver=["layout_00_M_MOD.end", self.driver_id], label=["World", "Fore"], weight=[1.0, 0.0])
         found = json.loads(cmds.getRigControlSpace(ARM_SETTINGS))
         self.assertEqual(found["labels"], ["World", "Fore"])
+        self.assertEqual(found["layers"], [{"kind": "drivers", "labels": ["World", "Fore"], "weights": [1.0, 0.0]}], "no owned layer")
 
     def test_undo_removes_the_drivers(self):
         cmds.undoInfo(state=True, infinity=True)

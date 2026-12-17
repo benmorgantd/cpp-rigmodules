@@ -104,7 +104,8 @@ class ReadmeQuickStart(RigTestCase):
         cmds.createRigConstraint(ARM_CTRL, driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"], weight=[0.0, 1.0])
         self.assertEqual(json.loads(cmds.getRigControlSpace(ARM_CTRL)),
                          {"constraint": "hero_body:arm_00_L_CON", "module": "", "labels": ["World", "Chest"],
-                          "weights": [0.0, 1.0], "current": -1})
+                          "weights": [0.0, 1.0], "current": -1,
+                          "layers": [{"kind": "drivers", "labels": ["World", "Chest"], "weights": [0.0, 1.0]}]})
         self.assertEqual(cmds.getRigControlSpace(SPINE3_CTRL), "")
 
     def test_set_rig_control_space_example(self):

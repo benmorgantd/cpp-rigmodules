@@ -62,6 +62,17 @@ class RigControl:
 
 
 @dataclasses.dataclass(frozen=True)
+class SpaceLayer:
+    """One layer of a control's space, from getRigControlSpace's `layers`. kind "owned": a module-owned `space` enum, with
+    `current` the index in labels. kind "drivers": the user's drivers, with `weights` in the order of labels."""
+
+    kind: str
+    labels: tuple[str, ...]
+    current: int = -1
+    weights: tuple[float, ...] = ()
+
+
+@dataclasses.dataclass(frozen=True)
 class ControlSpace:
     """A control's space switch. Built from getRigControlSpace's JSON result. A constraint space has a
     `constraint` and an empty `module`. A module-owned space (the TwoBoneIk pole's) has a `module` and an empty
@@ -72,6 +83,7 @@ class ControlSpace:
     current: int           # a module-owned space: the index in labels the control is in now. A constraint space: -1
     module: str = ""       # the module node of a module-owned space, "" for a constraint space
     weights: tuple[float, ...] = ()  # a constraint space: each driver's weight, in the order of labels. Empty for a module-owned one
+    layers: tuple[SpaceLayer, ...] = ()  # the owned layer first, then the user's drivers when the control has them. The fields above describe the first layer
 
 
 @dataclasses.dataclass(frozen=True)
@@ -176,6 +188,15 @@ def find_control_space(control: str) -> ControlSpace | None:
         current=data["current"],
         module=data["module"],
         weights=tuple(data["weights"]),
+        layers=tuple(
+            SpaceLayer(
+                kind=layer["kind"],
+                labels=tuple(layer["labels"]),
+                current=layer.get("current", -1),
+                weights=tuple(layer.get("weights", ())),
+            )
+            for layer in data["layers"]
+        ),
     )
 
 

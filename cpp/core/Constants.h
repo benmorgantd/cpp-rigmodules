@@ -682,6 +682,16 @@ namespace ControlSpaceKey
 	inline constexpr const char* Labels{ "labels" };
 	inline constexpr const char* Current{ "current" };   // a module-owned space's enum value, -1 for a constraint
 	inline constexpr const char* Weights{ "weights" };   // a constraint's driver weights, in the order of labels. Empty for a module-owned space
+	inline constexpr const char* Layers{ "layers" };     // the control's spaces by layer: [{kind, labels, current | weights}]. The keys above describe the first layer
+	inline constexpr const char* Kind{ "kind" };         // a layer's kind, in ControlSpaceLayerKind
+}
+
+// A layer of a control's space. A control whose module owns its space (the TwoBoneIk pole) has an "owned" layer (a `space` enum:
+// labels and `current`) and, when the user drives it, a "drivers" layer on top (labels and `weights`). Public API.
+namespace ControlSpaceLayerKind
+{
+	inline constexpr const char* Owned{ "owned" };
+	inline constexpr const char* Drivers{ "drivers" };
 }
 
 // Keys of getRigConstraints' JSON result: {"constraints": [{constraint, control, type, drivers: [{label, source, weight}]}]}.
