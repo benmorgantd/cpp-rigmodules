@@ -638,9 +638,11 @@ namespace
 						{
 							report.addError(socketPath, "a module cannot drive its own child plug, it makes a DG cycle");
 						}
-						else if (std::find(pTargetInterface->ownedControls.begin(), pTargetInterface->ownedControls.end(), targetSlot) != pTargetInterface->ownedControls.end())
+						else if (const auto ownedIt = std::find(pTargetInterface->ownedControls.begin(), pTargetInterface->ownedControls.end(), targetSlot); ownedIt != pTargetInterface->ownedControls.end())
 						{
-							report.addError(socketPath, "the control has its module's own space (the pole's Ik space follows the handle), so it takes no control of its own module as a driver");
+							const std::size_t ownedIndex = static_cast<std::size_t>(ownedIt - pTargetInterface->ownedControls.begin());
+							const std::string reason = ownedIndex < pTargetInterface->ownedReasons.size() ? pTargetInterface->ownedReasons[ownedIndex] : "its module owns its space";
+							report.addError(socketPath, "the control takes no control or socket of its own module as a driver (" + reason + ")");
 						}
 						else if (driverSlot < 0)
 						{

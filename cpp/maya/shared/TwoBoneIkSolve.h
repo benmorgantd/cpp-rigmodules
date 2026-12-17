@@ -218,6 +218,10 @@ namespace TwoBoneIkSolve
 	// the module's own space unchanged. One home for evaluate, the handle sockets and the inverse, so they cannot drift.
 	MMatrix poleDelta(const TwoBoneIkEval& eval, const MMatrix& mIkWorld);
 
+	// The parent motion the settings control gets: the settings plug's parent with the user's drivers for the settings slot applied on
+	// top. The drivers follow nothing in the module, so nothing here reads the solve's result. With none it is the plug's parent.
+	MMatrix settingsDelta(const TwoBoneIkEval& eval);
+
 	// Everything the rest pose fixes: bone lengths, the plane angle that makes IK at rest reproduce the rest bend, and the offsets that
 	// give each IK joint its own rest orientation (bind pose safe). The rests are valid (planSlots checked the geometry). The inverse
 	// calls this again from the controls' stored rests.

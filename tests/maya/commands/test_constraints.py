@@ -1232,6 +1232,78 @@ class TwoBoneIkPoleDrivers(SolveTestCase):
         self.assertJointsAt(posed_joints)
 
 
+ARM_SETTINGS = rig_name("armSettings_00_L_CTRL")
+
+
+class TwoBoneIkSettingsDrivers(SolveTestCase):
+    """The settings control takes the user's drivers as a slot override, as the pole does. It feeds no joint and follows nothing in its
+    limb module (the end joint is the solve's result, which depends on the ik target). Its transforms are locked, so nothing is held when
+    the weights change: it moves with its drivers."""
+
+    def setUp(self):
+        super().setUp()
+        self.build_standard("twoboneik_mirror", "twoboneik_mirror")
+        self.driver = rig_name("upperArm_00_R_CTRL")
+        self.driver_id = "arm_00_R_MOD.upperArm_00_R"
+        self.driver_rest = world_matrix(self.driver)
+        self.settings_rest = world_matrix(ARM_SETTINGS)
+
+    def move_driver(self, angle=30):
+        cmds.setAttr(self.driver + ".rotateZ", angle)
+        self.assertFalse(world_matrix(self.driver).isEquivalent(self.driver_rest, 1e-4), "the driver did not move")
+
+    def follows(self):
+        """The settings control is its rest carried by the driver's motion since rest."""
+        return self.settings_rest * self.driver_rest.inverse() * world_matrix(self.driver)
+
+    def test_the_settings_control_follows_a_driver(self):
+        cmds.createRigConstraint(ARM_SETTINGS, driver=[self.driver_id])
+        self.move_driver()
+        self.assertTrue(world_matrix(ARM_SETTINGS).isEquivalent(self.follows(), 1e-4), "the settings control does not follow the driver")
+
+    def test_a_weight_of_zero_leaves_the_settings_control_where_it_was(self):
+        cmds.createRigConstraint(ARM_SETTINGS, driver=["layout_00_M_MOD.end", self.driver_id], label=["World", "Fore"], weight=[1.0, 0.0])
+        self.move_driver()
+        self.assertTrue(world_matrix(ARM_SETTINGS).isEquivalent(self.settings_rest, 1e-4), "a driver at weight 0 moved the settings control")
+        cmds.setRigConstraintWeights(ARM_SETTINGS, weight=[0.0, 1.0])
+        self.assertTrue(world_matrix(ARM_SETTINGS).isEquivalent(self.follows(), 1e-4), "weight 1 does not follow the driver")
+
+    def test_a_half_weight_is_between_the_natural_parent_and_the_driver(self):
+        cmds.createRigConstraint(ARM_SETTINGS, driver=[self.driver_id], weight=[0.5])
+        self.move_driver(40)
+        now = list(world_matrix(ARM_SETTINGS))[12:15]
+        rest = list(self.settings_rest)[12:15]
+        full = list(self.follows())[12:15]
+        for axis in range(3):
+            self.assertAlmostEqual(now[axis], (rest[axis] + full[axis]) / 2.0, places=3)
+
+    def test_the_socket_follows_the_control(self):
+        cmds.createRigConstraint(ARM_SETTINGS, driver=[self.driver_id])
+        self.move_driver()
+        socket = om.MMatrix(cmds.getAttr(rig_name("arm_00_L_MOD") + ".handleSocketMatrix[5]"))
+        self.assertTrue(socket.isEquivalent(world_matrix(ARM_SETTINGS), 1e-4), "the settings socket does not follow the control")
+
+    def test_the_control_has_no_owned_space(self):
+        cmds.createRigConstraint(ARM_SETTINGS, driver=["layout_00_M_MOD.end", self.driver_id], label=["World", "Fore"], weight=[1.0, 0.0])
+        found = json.loads(cmds.getRigControlSpace(ARM_SETTINGS))
+        self.assertEqual(found["labels"], ["World", "Fore"])
+
+    def test_undo_removes_the_drivers(self):
+        cmds.undoInfo(state=True, infinity=True)
+        cmds.createRigConstraint(ARM_SETTINGS, driver=[self.driver_id])
+        cmds.undo()
+        self.assertEqual([a for a in cmds.listAttr(ARM_SETTINGS, userDefined=True) or [] if a.startswith("space_")], [])
+        self.assertTrue(world_matrix(ARM_SETTINGS).isEquivalent(self.settings_rest, 1e-4))
+
+    def test_a_control_of_its_own_module_is_refused(self):
+        self.assertMayaError(lambda: cmds.createRigConstraint(ARM_SETTINGS, driver=["arm_00_L_MOD.upperArm_00_L"]), "own module")
+
+    def test_the_joints_come_back_with_a_driven_settings_control(self):
+        cmds.createRigConstraint(ARM_SETTINGS, driver=[self.driver_id])
+        rest, posed_joints, controls = self.round_trip({"upperArm_00_R_CTRL.rotateZ": 30})
+        self.assertJointsAt(posed_joints)
+
+
 class ModuleControlsAsDrivers(RigTestCase):
     """A TwoBoneIk's and a Ribbon's controls are drivers of other modules' controls (`module.name`, the name without the type suffix).
     In ribbon_arm_swing the upper Ribbon hangs from the arm's sockets, so the arm cannot take a driver from it, and the fore Ribbon

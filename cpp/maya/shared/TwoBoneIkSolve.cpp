@@ -121,6 +121,11 @@ MMatrix TwoBoneIkSolve::poleDelta(const TwoBoneIkEval& eval, const MMatrix& mIkW
 	return SlotOverrideSolve::apply(eval.slotDrivers, TwoBoneIkSlot::Pole, eval.mRest[TwoBoneIkSlot::Pole], mOwned);
 }
 
+MMatrix TwoBoneIkSolve::settingsDelta(const TwoBoneIkEval& eval)
+{
+	return SlotOverrideSolve::apply(eval.slotDrivers, TwoBoneIkSlot::Settings, eval.mRest[TwoBoneIkSlot::Settings], eval.mSettingsDelta);
+}
+
 void TwoBoneIkSolve::evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& outResult)
 {
 	// 1. FK chain. Always solved, even at blend 1: the controls' offsets stay current. The IK root is its own control below.
@@ -159,7 +164,7 @@ void TwoBoneIkSolve::evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& o
 	const ControlSolveStep ikStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::Ik], eval.mRest[TwoBoneIkSlot::Ik], eval.mIkDelta);
 	const MMatrix mPoleDelta = poleDelta(eval, ikStep.mWorld);
 	const ControlSolveStep poleStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::Pole], eval.mRest[TwoBoneIkSlot::Pole], mPoleDelta);
-	const ControlSolveStep settingsStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::Settings], eval.mRest[TwoBoneIkSlot::Settings], eval.mSettingsDelta);
+	const ControlSolveStep settingsStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::Settings], eval.mRest[TwoBoneIkSlot::Settings], settingsDelta(eval));
 
 	outResult.mControlOPM[TwoBoneIkSlot::Ik] = ikStep.mOPM;
 	outResult.mControlOPM[TwoBoneIkSlot::Pole] = poleStep.mOPM;
@@ -340,8 +345,10 @@ ModuleInterface TwoBoneIkSolve::makeInterface()
 	moduleInterface.blendSource = RigAttr::IkFkBlend;
 	moduleInterface.takesSlotDrivers = true;   // the FK lower and end controls have no child plug
 	moduleInterface.plugControls = { TwoBoneIkSlot::Ik, TwoBoneIkSlot::Pole, TwoBoneIkSlot::Settings, TwoBoneIkSlot::IkStart };
-	// The pole keeps its Parent and Ik space and takes the user's drivers on top of it.
-	moduleInterface.ownedControls = { TwoBoneIkSlot::Pole };
+	// The pole keeps its Parent and Ik space and takes the user's drivers on top of it. The settings control feeds no joint, and it
+	// follows nothing in its limb: the end joint is the solve's result, which depends on the ik target.
+	moduleInterface.ownedControls = { TwoBoneIkSlot::Pole, TwoBoneIkSlot::Settings };
+	moduleInterface.ownedReasons = { "the pole's Ik space already follows the handle", "the settings control follows nothing in its limb module: follow a control of another module" };
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Start, true, true, "" });
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Ik, true, true, "" });
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Pole, true, false, "" });

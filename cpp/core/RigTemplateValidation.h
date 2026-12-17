@@ -80,6 +80,8 @@ struct ModuleInterface
 	// The indices into `controls` of controls on a child plug whose module owns the plug's space (TwoBoneIk's pole). They refuse a
 	// plug constraint, which would replace the module's space, and take a slot override on top of it. Not in plugControls' error.
 	std::vector<std::size_t> ownedControls;
+	// Why an owned control takes no driver from its own module, one text per entry of ownedControls, said in the template error.
+	std::vector<std::string> ownedReasons;
 	// The module's attribute that carries its ik/fk blend, which another module can follow (TwoBoneIk: "ikFkBlend"), or empty for a
 	// module with none. The default is no blend to follow.
 	std::string blendSource;

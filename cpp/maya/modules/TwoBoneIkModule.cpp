@@ -450,7 +450,7 @@ namespace Part
 		const ControlSolveStep ikStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::Ik], eval.mRest[TwoBoneIkSlot::Ik], eval.mIkDelta);
 		const MMatrix mPoleDelta = TwoBoneIkSolve::poleDelta(eval, ikStep.mWorld);
 		const ControlSolveStep poleStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::Pole], eval.mRest[TwoBoneIkSlot::Pole], mPoleDelta);
-		const ControlSolveStep settingsStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::Settings], eval.mRest[TwoBoneIkSlot::Settings], eval.mSettingsDelta);
+		const ControlSolveStep settingsStep = RigModuleNodeBase::solveControlStep(eval.mLocal[TwoBoneIkSlot::Settings], eval.mRest[TwoBoneIkSlot::Settings], TwoBoneIkSolve::settingsDelta(eval));
 
 		MArrayDataHandle hSocket = data.outputArrayValue(TwoBoneIkNode::aHandleSocketMatrix, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
