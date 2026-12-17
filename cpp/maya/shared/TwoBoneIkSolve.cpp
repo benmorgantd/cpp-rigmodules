@@ -1,6 +1,7 @@
 #include "maya/shared/TwoBoneIkSolve.h"
 #include "core/Constants.h"
 #include "core/ControlPlacement.h"
+#include "core/ModuleArgSchema.h"
 #include "core/NamingConvention.h"
 #include "core/StringUtils.h"
 #include "maya/shared/RigModule.h"
@@ -348,7 +349,7 @@ ModuleInterface TwoBoneIkSolve::makeInterface()
 	// The pole keeps its Parent and Ik space and takes the user's drivers on top of it. The settings control feeds no joint, and it
 	// follows nothing in its limb: the end joint is the solve's result, which depends on the ik target.
 	moduleInterface.ownedControls = { TwoBoneIkSlot::Pole, TwoBoneIkSlot::Settings };
-	moduleInterface.ownedReasons = { "the pole's Ik space already follows the handle", "the settings control follows nothing in its limb module: follow a control of another module" };
+	moduleInterface.ownedReasons = { ModuleArgSchema::OwnedReason::TwoBoneIkPole, ModuleArgSchema::OwnedReason::TwoBoneIkSettings };
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Start, true, true, "" });
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Ik, true, true, "" });
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Pole, true, false, "" });

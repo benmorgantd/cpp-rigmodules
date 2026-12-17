@@ -149,6 +149,17 @@ namespace ModuleArgSchema
 				socket(Names::Pole, "ik", "pole control"), socket(Names::Settings, "ik", "settings control"), socket(Names::IkStart, "ik", "ik start control"),
 			};
 			ik.families = { family(Names::Index, "control", "control", "", 0, 3) };
+			for (PortDef& port : ik.ports)
+			{
+				if (port.side == PortSide::Plug && port.name == Names::Pole)
+				{
+					port.owned = OwnedReason::TwoBoneIkPole;
+				}
+				else if (port.side == PortSide::Plug && port.name == Names::Settings)
+				{
+					port.owned = OwnedReason::TwoBoneIkSettings;
+				}
+			}
 
 			// A Ribbon's form changes its ports: the free form has start and end, the fk form adds the optional endFollow and ikStart in place
 			// of the end plug, and the anchored form has the four plugs that take a TwoBoneIk's sockets.
@@ -570,7 +581,7 @@ namespace ModuleArgSchema
 		{
 			if (allPresent(given, def.needs) && nonePresent(given, def.without))
 			{
-				ports.push_back(Port{ def.name, def.side, def.role, def.tag, def.matrixOnly });
+				ports.push_back(Port{ def.name, def.side, def.role, def.tag, def.matrixOnly, def.owned });
 			}
 		}
 		for (const PortFamily& group : pSchema->families)
@@ -643,8 +654,13 @@ namespace ModuleArgSchema
 		nlohmann::json list = nlohmann::json::array();
 		for (const Port& port : portsFor(moduleType, args))
 		{
-			list.push_back({ { "name", port.name }, { "side", port.side == PortSide::Plug ? "plug" : "socket" }, { "role", port.role },
-				{ "tag", port.tag }, { "matrixOnly", port.matrixOnly } });
+			nlohmann::json entry = { { "name", port.name }, { "side", port.side == PortSide::Plug ? "plug" : "socket" }, { "role", port.role },
+				{ "tag", port.tag }, { "matrixOnly", port.matrixOnly } };
+			if (!port.owned.empty())
+			{
+				entry["owned"] = port.owned;
+			}
+			list.push_back(entry);
 		}
 		return list;
 	}

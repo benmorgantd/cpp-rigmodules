@@ -97,6 +97,19 @@ CORE_TEST(aPlugWithNoControlIsMatrixOnly)
 	}
 }
 
+CORE_TEST(aTwoBoneIkPoleAndSettingsPlugsAreOwnedWithTheirReason)
+{
+	for (const ModuleArgSchema::Port& port : ModuleArgSchema::portsFor("TwoBoneIk", nlohmann::json::object()))
+	{
+		const bool isOwnedPlug = port.side == ModuleArgSchema::PortSide::Plug && (port.name == "pole" || port.name == "settings");
+		CHECK(port.owned.empty() == !isOwnedPlug);
+	}
+	for (const ModuleArgSchema::Port& port : ModuleArgSchema::portsFor("FkChain", nlohmann::json::object()))
+	{
+		CHECK(port.owned.empty());
+	}
+}
+
 CORE_TEST(anUnknownModuleHasNoPorts)
 {
 	CHECK(ModuleArgSchema::portsFor("Nope", nlohmann::json::object()).empty());

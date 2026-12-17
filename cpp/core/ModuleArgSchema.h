@@ -73,7 +73,17 @@ namespace ModuleArgSchema
 		bool matrixOnly = false;           // a plug with no control, or a socket with no control transform: it only carries a matrix
 		std::vector<std::string> needs;    // the port exists only when all of these args are present (and not false)
 		std::vector<std::string> without;  // ... and none of these is
+		// Not empty for a plug whose control has its module's own space: why it takes no driver from its own module. The control still takes
+		// the user's drivers on top of that space (targetControl), so the editor says so beside it.
+		std::string owned;
 	};
+
+	// The reasons an owned control gives, once: the schema's ports and the module's interface (ModuleInterface::ownedReasons) both read them.
+	namespace OwnedReason
+	{
+		inline constexpr const char* TwoBoneIkPole = "the pole's Ik space already follows the handle";
+		inline constexpr const char* TwoBoneIkSettings = "the settings control follows nothing in its limb module: follow a control of another module";
+	}
 
 	// A run of numbered ports, prefix_0 to prefix_(n-1): index_<n> for a module's controls, bind_<n> for its bind joints.
 	struct PortFamily
@@ -98,6 +108,7 @@ namespace ModuleArgSchema
 		std::string role;
 		std::string tag;
 		bool matrixOnly = false;
+		std::string owned;
 	};
 
 	struct ModuleSchema

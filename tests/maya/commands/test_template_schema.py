@@ -96,6 +96,13 @@ class GetRigTemplateSchema(RigTestCase):
         self.assertEqual(ports["ik"]["role"], "ik")
         self.assertTrue(ports["ik"]["tag"])
 
+    def test_a_plug_whose_control_has_its_modules_own_space_says_why_it_takes_no_own_module_driver(self):
+        ports = {port["name"]: port for port in self.ports("TwoBoneIk", {}) if port["side"] == "plug"}
+        self.assertIn("Ik space", ports["pole"]["owned"])
+        self.assertTrue(ports["settings"]["owned"])
+        self.assertNotIn("owned", ports["ik"])
+        self.assertTrue(all("owned" not in port for port in self.ports("FkChain", {})))
+
     def test_unknown_module_type(self):
         self.assertMayaError(lambda: cmds.getRigTemplateSchema(moduleType="Limb"), "not a module type templates can build")
 
