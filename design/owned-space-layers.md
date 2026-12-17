@@ -1,6 +1,6 @@
 # A user space on a control whose module owns its space (proposal, extends D90, D91, D52)
 
-**Status:** phase 1 (the pole takes user drivers) built and committed 2026-12-16 on `unify-control-pipeline`, signed off with the rule that the pole refuses own-module drivers. The pole control has no rotate channels, so a driver that turns its frame turns the pole in the world, and only its position is held when drivers are made or switched. Phases 2 (settings) and 3 (`layers`, panel) are proposed, not built, not signed off. The rest of this page is the original proposal. Everything about the code is from reading `RigTemplateValidation.cpp`, `TwoBoneIkSolve.cpp`, `TwoBoneIkModule.cpp`, `SlotOverrideSolve.h` and the decision entries, not from running a scene. Section 9 (the Rig Template Editor) rests on one scratch probe of mayadev's `build_graph`, nothing kept. Section 10 answers the author's question about pose solvers.
+**Status:** phase 1 (the pole takes user drivers) built and committed 2026-12-16 on `unify-control-pipeline`, signed off with the rule that the pole refuses own-module drivers. The pole control has no rotate channels, so a driver that turns its frame turns the pole in the world, and only its position is held when drivers are made or switched. Phase 2 (settings) is written up in section 15 for sign-off (2026-12-16, nothing built): it recommends the settings control follow only what does not depend on the limb, as the pole does, and asks the author to choose between two ways to follow the limb's end. Phase 3 (`layers`, panel) is proposed, not built, not signed off. The rest of this page is the original proposal. Everything about the code is from reading `RigTemplateValidation.cpp`, `TwoBoneIkSolve.cpp`, `TwoBoneIkModule.cpp`, `SlotOverrideSolve.h` and the decision entries, not from running a scene. Section 9 (the Rig Template Editor) rests on one scratch probe of mayadev's `build_graph`, nothing kept. Section 10 answers the author's question about pose solvers.
 
 ## 1. Animator-facing problem
 
@@ -164,3 +164,89 @@ Read from `RigTemplateValidation.cpp`, `SlotOverrideScene.cpp`, `ControlSpaceSce
 - **Not in it:** settings (phase 2), `layers` and the mayadev panel (phase 3), the template editor (its own phase), docs and the decision entry (phase 5), `bench` (only if you ask).
 
 **Public names:** added `ModuleInterface::ownedControls` and `ModuleDescriptor::ownedControls` (internal), `space_<label>` channels on a driven pole. Nothing renamed, no saved pose or animation changes. mayadev: no call site breaks.
+
+## 15. Phase 2: the settings control takes user drivers (proposal 2026-12-16, not signed off)
+
+**Read:** `TwoBoneIkSolve.cpp` (`poleDelta` 116, `evaluate` 124 to 240, `makeInterface` 336 to 361), `TwoBoneIkModule.cpp` (`declareAffects` 208, `computeMatch` 290 to 349, `readEval` 352, `computeHandleSockets` 442, `initialize` 689, `compute` 694 to 724), `SlotOverrideSolve.h`, `RigModule.cpp:423` (`getSocketMatrixPlug`), `RigModule.h:593` (`initializeSlotOverride`), `RigTemplateValidation.cpp:629` to `659`, `twoboneik_basic.json`, the D90 and D91 entries and the D52 Index row (not the D52 entry). **Not read:** `RigPoseScene::matchControlAround`, `ControlSpaceScene`, the ReverseFoot, and what the Ribbon does with the settings plug's matrix (only `RibbonModule.cpp:1366` and `1522` to `1532`). Nothing was built or run.
+
+### 15.1 What the settings control is today
+
+- **Slot and plug.** `TwoBoneIkSlot::Settings`, slot 5 (Upper 0, Lower 1, End 2, IkStart 6 and Count 7 are read in `TwoBoneIkSolve.h`; Ik 3, Pole 4 and Settings 5 are inferred from them and from `test_two_bone_ik.py:605`, which finds the `ik` socket at element 3). It has a child plug `settings` that follows `start` by default (`makeInterface` 348). `readEval` 371 reads its parent motion into `mSettingsDelta`.
+- **Delta and step.** `solveControlStep(local, rest, mSettingsDelta)` in two places: `evaluate` 162 and `computeHandleSockets` 453. It feeds no joint (D57). The inverse takes `mSettingsDelta` as `parentDelta[Settings]` (`TwoBoneIkModule.cpp:312`) and writes no local for it (331).
+- **What reads it.** Its result goes to `aControlOPM[5]`, to the driver catalog entry (`aDriverWorld`, `aDriverRest`) and, through `computeHandleSockets`, to `aHandleSocketMatrix[5]`, the `settings` socket. `isHandleSocket` (`TwoBoneIkSolve.h:195`) and `getSocketMatrixPlug` (`RigModule.cpp:428`) put and find it there with the handle and the pole. It is a blind socket of `ikTarget` (`makeInterface` 353), so it never reads the target.
+- **Channels.** `ikFkBlend`, `stretch` and `soft` are on it (`TwoBoneIkModule.cpp:579` to `583`). The anchored Ribbon's `settings` plug, which has no control, names this control to host the Ribbon's channels (`RibbonModule.cpp:1522` to `1532`). Whether the Ribbon also reads the settings socket's matrix is not verified.
+- **Transforms.** Its transform channels are locked and hidden (`TwoBoneIkModule.cpp:645`). Nothing can be held on it when a driver changes: it simply moves with its parent.
+- **Refusals today.** It is in `plugControls` only (`makeInterface` 342, `ownedControls` holds the pole alone at 344), so a plug constraint on it is refused and a `targetControl` finds no slot override.
+
+### 15.2 Three ways to build it
+
+A control that follows the limb's blended end joint reads the solve's result. Section 14's finding 1 says that forces the settings socket out of the handle array. Reading the code again for `aControlOPM` and the catalog shows the same problem three times over, so there are three options, not one.
+
+**A. Settings follows what does not depend on the limb (recommended for phase 2).** The same as the pole in phase 1, with no new node attribute.
+- **Solve.** A helper `TwoBoneIkSolve::settingsDelta(eval)` returns `SlotOverrideSolve::apply(eval.slotDrivers, Settings, eval.mRest[Settings], eval.mSettingsDelta)`. `evaluate` 162, `computeHandleSockets` 453 and the inverse's `parentDelta[Settings]` (312) call it, as `poleDelta` is called for the pole. With no driver `apply` returns `mSettingsDelta`, so a rig with none is unchanged.
+- **Interface.** `ownedControls = { Pole, Settings }`. `plugControls` keeps Settings for the plug path. A plug `target` on `settings` errors with "use targetControl", as for the pole.
+- **`attributeAffects`: none to add.** `initializeSlotOverride` (`TwoBoneIkModule.cpp:689`) already makes every `slotDrivers` child affect `aControlOPM`, `aJointOPM`, `aOutputSocketMatrix`, `aHandleSocketMatrix`, the match outputs and, in `RigModule.h:606`, the catalog. `slotDrivers` is an input, and none of those outputs is an input of the solve, so it does not feed back into it. The only loop is through a driver's own source.
+- **Cost of that choice.** `slotDrivers` is one compound array and it affects `aHandleSocketMatrix`, so a driver that reads the handle array cannot drive the settings control, the same as the pole.
+
+**B. Settings follows the module's blended end joint, after the solve.** Needed if the settings control must follow the limb's end through an `ikTarget` (a leg's foot roll). It moves the settings control's results behind the target, and that has to be done for three outputs, not one:
+1. the socket: `aHandleSocketMatrix[5]` to a new array (section 14's split);
+2. the control OPM: `aControlOPM[5]`. `aControlOPM` is not affected by the target today (`declareAffects` 211 to 215 lists the target inputs for `aJointOPM` and `aOutputSocketMatrix` only), and it feeds the controls. A target-dependent OPM element makes the whole array target-dependent: target, `aControlOPM`, the IK control, the handle array, the foot, target;
+3. the catalog entry: `aDriverWorld` and `aDriverRest` are one array each and no setting but the pole's space moves them (`declareAffects` 222). A settings entry that follows the end makes every limb control a target-dependent driver for other modules.
+
+So B needs a second OPM output wired to the settings control, a second catalog or no settings catalog entry, and its own socket array. `getSocketMatrixPlug`, `isHandleSocket`, the control wiring, and every reader of `controlOPM[slot]` for slot 5 change (that last list is not enumerated, and `matchControlAround` is one of its readers). Settings also leaves `ikTarget`'s `blindSockets` (353), since it now reads the target. Beyond that, one risk is open: if a control's world or anything derived from its OPM reaches a module input (`aControlMatrix`), a target-dependent settings OPM closes the loop again. `readEval` reads `aControlInputData` (356, 363), and whether that holds local or world matrices is not verified. Phase 0 must probe it before B is built.
+- **Solve.** Settings is solved last in `evaluate`, after step 3, on both exits (the blend 0 return at 187 is early). Its drivers are applied to `mSettingsDelta` with the end joint's blended motion `computeDeltaFromRest(rest[End], mJointWorld[End])` as the value for an own-module driver that names the end control's catalog entry (the entry is the control and its joint, D91).
+- **New rule, needs sign-off:** a slot that feeds no joint may follow the module's own blended joint worlds, applied after the solve. It is a narrow exception to D91's "lower slot, and an own-module FK entry reads as no motion in the inverse".
+
+**C. Settings follows the limb's end pose as if the end reached the handle.** No split. The driver is the blend of the FK end control's world and the IK handle's world (with `ikRestOffset[End]`), at the module's blend, computed before the solve and without the target. It uses only values `evaluate` has before step 3 (`mFkWorld[End]`, `ikStep.mWorld`), so nothing becomes target-dependent, and A's `attributeAffects` and cost stay. It differs from the real end joint when the handle is out of reach with no stretch, and whenever a foot's `ikTarget` moves the ankle off the handle (heel and ball roll). For an arm that rarely shows. For a leg with a ReverseFoot it does.
+
+### 15.3 Cycle analysis and refusals (A and C; B's differences are noted)
+
+| Driver | A | C | B |
+|---|---|---|---|
+| Layout, spine, clavicle or any module upstream of the limb | legal | legal | legal |
+| The limb's blended end (own module) | refused | legal, as a limb end rule | legal, after the solve |
+| Any other control or socket of its own module (FK controls, `ik`, `pole`, IK root, own sockets) | refused | refused | refused |
+| A module that reads the limb's handle array or its joints (foot, Ribbon on the limb) | module loop | module loop | legal unless it reads a settings output (loop) |
+| A control of the foot or Ribbon that reads `settings` | module loop | module loop | module loop |
+
+- **Own-module refusal, mirroring phase 1.** `RigTemplateValidation.cpp:641` refuses a control of its own module for an owned control and its text names the pole's `Ik` space. It needs a per-control reason: "the settings control is solved with the limb's own controls and feeds no joint, so it takes no control of its own module as a driver. It may follow a control of another module". C changes the text to "may follow the limb's end (`<name>`) or a control of another module". Two branches on the target slot, or one reason string per owned control in `ModuleInterface`; the second is the simpler to extend, and is proposed.
+- **A loop through another module** stays the existing template and candidate-query refusal ("module loop", from Maya's graph, as phase 1's foot test shows).
+- **Phase 1's rule `driverSlot < targetSlot`** would let the settings control follow the FK controls and the handle. Section 14 refused that for the pole, and the same refusal applies here (rows above).
+
+### 15.4 Match, inverse, mirror, poses, goldens
+
+- **Match by evaluating.** `RigPoseScene::matchControlAround` was not read. Per section 12.1's finding 2 it reads `controlOPM[slot]` before and after a change, so A and C need no code, since `aControlOPM` stays the source. B needs the new OPM output read. Either way nothing is held on this control, because its transforms are locked (15.1): `setRigConstraintWeights` leaves its locked channels as they are, and a switch moves it with the drivers.
+- **`setRigControlSpace`, `getRigControlSpace`.** The settings control has no owned `space` enum, so its owned layer is empty and the natural parent is the `settings` plug's. `setRigControlSpace` on it goes to the slot path directly. `layers` (phase 3) lists the drivers layer only.
+- **Inverse (D41).** `evaluate` is the forward solve the inverse calls, so it follows the drivers with the sidecar's weights. The settings control has no local to match (331), and a driver at weight 0 changes nothing. For C and B, the end motion comes from the joint worlds the inverse already has (`input.jointWorld`). Not run.
+- **Mirror.** The `space_<label>` channels are `mirrorCopy` as for any slot override (D90). Not run for this control.
+- **Saved poses and animation.** A rig with no driver on the settings control has no new channel, so every saved pose and animation loads as before. A pose saved before a driver was added loads onto a rig that has one: a missing channel is at rest (D34, confirmed by phase 1's pole test for the pole; not for settings).
+- **Goldens.** None changes in A or C. The snapshots hold socket names, child plug names and control channels (`twoboneik_basic.json:9` and `10`); none holds `handleSocketMatrix` or `slotDrivers` (a count over `tests/maya/golden` is 0). B changes no golden either, since socket names do not move, but `test_two_bone_ik.py:600` to `605` asserts the settings socket's array and changes in B.
+
+### 15.5 Evaluation cost
+
+- **A and C:** no new output, no new read. `SlotOverrideSolve::read` already runs once in `readEval` (366), and `computeHandleSockets` calls `readEval`, so it runs once more per handle-array compute (phase 1 already did that). The new work is one `apply` per settings evaluation, which returns early with no driver. C adds one `blendMatrices`.
+- **B:** three more output arrays or elements written from the one `evaluate`, and a second dirty path. No extra solve.
+- No benchmark was run. The `bench` is offered only if the author asks.
+
+### 15.6 Tests
+
+In the style of `TwoBoneIkPoleDrivers` (`test_constraints.py:1149`): one driver on the settings control at weights 0, 0.5 and 1 against hand-worked worlds; a driver from an upstream module (twoboneik_mirror's right arm does not depend on the left); the Ribbon still hosts its channels with the control driven; undo and redo; a pose saved without the channel loads; the inverse round trip with weights; mirror copy of the weights. Validator cases: `settings` as `targetControl` accepted, `target: "...settings"` refused with "use targetControl", an own-module control refused with the new text, a foot or Ribbon driver refused as a module loop. `ModuleContract` with a driver on the settings control. C adds a case for the limb end driver at blend 0, 0.5 and 1, and one with the handle out of reach, against the joint's world, to pin the difference.
+
+### 15.7 Public names
+
+Added: `ownedControls` gains Settings (internal), and `space_<label>` channels on a settings control that has user drivers. For C, one own-module driver name (the end control's catalog name, existing). Nothing renamed or removed. The `settings` plug, socket and channel names are unchanged. B adds an array, an OPM output and a socket array to the node, internal but visible in the attribute list.
+
+### 15.8 Failure modes
+
+- **The settings control jumps when a driver's weight changes**, since nothing is held on a locked control. It is a visual change on a control the animator does not move.
+- **A foot's roll with C**: the settings control follows the handle, not the ankle.
+- **A rebuild drops user constraints** (D90). Unchanged.
+- **B only:** an unprobed loop through `aControlMatrix`, and every `controlOPM[5]` reader updated.
+- **The Ribbon's settings plug reading the settings matrix** would make the Ribbon a loop for a driver that reads the Ribbon. The candidate query reports it.
+
+### 15.9 Questions for the author
+
+1. **Which of A, B or C, and in what order?** Recommendation: build A as phase 2 (it is the pole's work again, with no node change, and covers "the layout"). Decide B or C only after the next question.
+2. **Must the settings control follow the leg through foot roll?** If no (an arm, or a leg that may follow the handle), C is the cheap way to follow the limb's end, in a second commit. If yes, B, preceded by the phase 0 probe of `aControlMatrix` and a count of the `controlOPM[5]` readers. Recommendation: C, and B only if a leg needs it.
+3. **A per-owned-control refusal reason in `ModuleInterface`** (15.3), rather than two branches in the validator. Recommendation: yes.
+4. **Accept that a locked, hidden settings control cannot be held** when a driver changes. Recommendation: yes, since the animator never moves it.
