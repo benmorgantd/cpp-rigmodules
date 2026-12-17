@@ -1280,6 +1280,33 @@ class TwoBoneIkPoleDrivers(SolveTestCase):
         rest, posed_joints, controls = self.round_trip({"upperArm_00_R_CTRL.rotateZ": 30})
         self.assertJointsAt(posed_joints)
 
+    def drivers_with_default_weights(self):
+        """Two drivers whose created (and so zeroed) weights are World 1, Fore 0, which is not what the pose uses."""
+        cmds.createRigConstraint(ARM_POLE, driver=["layout_00_M_MOD.end", self.driver_id], label=["World", "Fore"], weight=[1.0, 0.0])
+
+    def pole_pose(self, space):
+        return {"armSettings_00_L_CTRL.ikFkBlend": 1, "armIK_00_L_CTRL.translateY": 0.5, "armPole_00_L_CTRL.translateX": 0.3,
+                "armPole_00_L_CTRL.space": space, "armPole_00_L_CTRL.space_World": 0.25, "armPole_00_L_CTRL.space_Fore": 0.5,
+                "upperArm_00_R_CTRL.rotateZ": 30}
+
+    def pole_sidecar(self, space):
+        return self.write_sidecar({"Left": {"armSettings": {"ikFkBlend": 1}, "armPole": {"space": space, "space_World": 0.25, "space_Fore": 0.5}}})
+
+    def test_the_inverse_follows_the_weights_and_the_owned_space_from_the_sidecar(self):
+        """The joints come back from a pose that used both layers: a weighted user space on the pole, in its Parent space and in its Ik space."""
+        self.drivers_with_default_weights()
+        for space in (0, 1):
+            with self.subTest(space=space):
+                rest, posed_joints, controls = self.round_trip(self.pole_pose(space), sidecar=self.pole_sidecar(space))
+                self.assertJointsAt(posed_joints)
+
+    def test_the_sidecar_weights_are_what_the_inverse_uses(self):
+        """The weights are not in the joints: without them in the sidecar the zeroed defaults (World 1, Fore 0) are used."""
+        self.drivers_with_default_weights()
+        rest, posed_joints, controls = self.round_trip(self.pole_pose(0), sidecar=self.pole_sidecar(0))
+        self.assertAlmostEqual(cmds.getAttr(ARM_POLE + ".space_Fore"), 0.5, places=3)
+        self.assertAlmostEqual(cmds.getAttr(ARM_POLE + ".space_World"), 0.25, places=3)
+
 
 ARM_SETTINGS = rig_name("armSettings_00_L_CTRL")
 
@@ -1352,6 +1379,29 @@ class TwoBoneIkSettingsDrivers(SolveTestCase):
         cmds.createRigConstraint(ARM_SETTINGS, driver=[self.driver_id])
         rest, posed_joints, controls = self.round_trip({"upperArm_00_R_CTRL.rotateZ": 30})
         self.assertJointsAt(posed_joints)
+
+    def test_the_settings_control_comes_back_with_the_sidecar_weights(self):
+        """The settings control has no joint, so only its weights and its drivers' motion put it back where it was."""
+        cmds.createRigConstraint(ARM_SETTINGS, driver=["layout_00_M_MOD.end", self.driver_id], label=["World", "Fore"], weight=[1.0, 0.0])
+        cmds.setAttr(ARM_SETTINGS + ".space_World", 0.25)
+        cmds.setAttr(ARM_SETTINGS + ".space_Fore", 0.5)
+        # The driver is an FK control of the right arm, which the restore only sets when that arm is at FK (at IK the joints come back
+        # through the handle and the FK controls stay at zero).
+        cmds.setAttr(rig_name("armSettings_00_R_CTRL.ikFkBlend"), 0)
+        cmds.setAttr(self.driver + ".rotateZ", 30)
+        posed_settings = world_matrix(ARM_SETTINGS)
+        posed_driver = world_matrix(self.driver)
+        self.assertFalse(posed_settings.isEquivalent(self.settings_rest, 1e-4), "the drivers did not move the settings control")
+        cmds.setAttr(self.driver + ".rotateZ", 0)
+        sidecar = self.write_sidecar({"Left": {"armSettings": {"space_World": 0.25, "space_Fore": 0.5}}, "Right": {"armSettings": {"ikFkBlend": 0}}})
+        rest, posed_joints, controls = self.round_trip({"upperArm_00_R_CTRL.rotateZ": 30, "armSettings_00_L_CTRL.space_World": 0.25,
+                                                        "armSettings_00_L_CTRL.space_Fore": 0.5}, sidecar=sidecar)
+        self.assertJointsAt(posed_joints)
+        self.assertAlmostEqual(cmds.getAttr(ARM_SETTINGS + ".space_Fore"), 0.5, places=3, msg="the weight did not come back")
+        self.assertAlmostEqual(cmds.getAttr(ARM_SETTINGS + ".space_World"), 0.25, places=3, msg="the weight did not come back")
+        self.assertTrue(world_matrix(self.driver).isEquivalent(posed_driver, 1e-4), "the driver did not come back")
+        self.assertTrue(world_matrix(ARM_SETTINGS).isEquivalent(posed_settings, 1e-4),
+                        "the settings control did not come back\n  wanted %s\n  got    %s" % (list(posed_settings), list(world_matrix(ARM_SETTINGS))))
 
 
 class ModuleControlsAsDrivers(RigTestCase):
