@@ -140,4 +140,27 @@ The author's question: pass parents into the modules and compute in local space,
 2. ~~Does the settings control take drivers, or only the pole?~~ Answered 2026-12-16 (author): the pole and settings both. Settings is a channel host, so a driver there moves where the animator finds the limb's switch.
 3. ~~`layers` additive or reshaped?~~ Answered 2026-12-16 (author): additive.
 4. ~~Editor fixes in mayadev?~~ Answered 2026-12-16 (author): yes, in the same branch as the RigModules work.
-5. ~~Drop the array split, and let settings take the limb's own blended joint worlds as drivers after the solve?~~ Answered 2026-12-16 (author): approved both.
+5. ~~Drop the array split, and let settings take the limb's own blended joint worlds as drivers after the solve?~~ Answered 2026-12-16 (author): approved both. **Corrected in section 14: the split is needed for settings, so these two answers conflict.**
+
+## 14. Phase 1 as written against the code (2026-12-16, after match by evaluating landed)
+
+Read from `RigTemplateValidation.cpp`, `SlotOverrideScene.cpp`, `ControlSpaceScene.cpp`, `TwoBoneIkSolve.cpp` and `TwoBoneIkModule.cpp`. Nothing built.
+
+**Findings that change the plan**
+
+1. **The settings split is back.** Settings after the solve needs the end joint's blended world, which depends on `ikTarget`. A foot hangs from the handle array (`aHandleSocketMatrix`) and feeds `ikTarget`. A settings element in that array that depends on the target makes the array depend on the target, and Maya checks per attribute, so foot, target, array, foot is a cycle. Section 11.1's "drop the split" holds for the pole (it feeds the solve and never reads the joints) and fails for settings. So settings leave the handle array for their own, and the pole stays in it. This is phase 2, not phase 1.
+2. **Today a pole driver would not be seen.** `initializeSlotOverride` in `TwoBoneIkModule.cpp:688` makes `slotDrivers` affect the joint, socket and match outputs but not `aHandleSocketMatrix`, which carries the pole socket. Phase 1 adds it to the list.
+3. **Four places refuse the pole today, and all four change.** `resolveSlotControl` (the `plugControls` error), `SlotOverrideScene::findSlotTarget` (`hasChildPlug`), `createSlot` ("already has drivers or a space attribute", which the pole's `space` enum trips), and `ControlSpaceScene::setControlSpace`/`getControlSpace`, which test the slot path before the module-owned one, so a driven pole would switch its user weights instead of `Parent`/`Ik`.
+4. **The pole's delta is built three times** (`TwoBoneIkSolve::evaluate`, `computeHandleSockets`, the inverse at `TwoBoneIkModule.cpp:880`). One helper, `TwoBoneIkSolve::poleDelta(eval, mIkWorld)`, returns the owned natural delta (Parent or Ik) with the drivers applied. All three call it, so the inverse follows the drivers with the sidecar's weights the way the FK slots do, and this folds phase 4's pole part into phase 1.
+
+**Phase 1: the pole, end to end (one commit)**
+
+- **Interface.** `ModuleInterface::ownedControls` (new, `{Pole}` for TwoBoneIk). `plugControls` stays `{Ik, Pole, Settings, IkStart}` for the plug path, and `resolveSlotControl` checks `ownedControls` before the `plugControls` error. The error for `target: "arm_00_L_MOD.pole"` keeps its text and adds "use targetControl".
+- **Own-module drivers on an owned control are refused** with "the pole has its Ik space for the handle". Without it the rule `driverSlot < targetSlot` would let the pole follow the FK controls, which are limb controls and not what you asked for. This is a rule I am adding: say if you want the FK controls allowed.
+- **Scene.** `ModuleDescriptor::ownedControls` (a list of slots, set from the interface constant in `ModuleRegistry.cpp`). `findSlotTarget` accepts a control whose module lists its slot, so a child plug alone no longer rules it out. `createSlot` allows the `space` enum on an owned control. The weight channels are `space_<label>`, so they do not collide with `space`.
+- **Compute.** The helper above, and `aHandleSocketMatrix` added to the `initializeSlotOverride` outputs. No new attribute, so the TwoBoneIk golden snapshot does not change.
+- **Commands.** `ControlSpaceScene` checks for a module-owned `space` enum first, so `setRigControlSpace` on the pole always switches `Parent`/`Ik`, and the user weights stay on `setRigConstraintWeights`. `getRigControlSpace` still reports the owned layer. The `layers` key is phase 3.
+- **Tests.** Validator: the pole as `targetControl` accepted, `target: "...pole"` refused with the new text, an own-module driver refused. Module: one driver at weights 0, 0.5 and 1 against hand-worked worlds; `Ik` switch with a driver active keeps the world matrix; `Parent` switch likewise; undo; a foot socket as a driver refused as a module loop; `ModuleContract` with a driver on; inverse round trip with weights; mirror; a pose saved without the channel loads onto a rig with one.
+- **Not in it:** settings (phase 2), `layers` and the mayadev panel (phase 3), the template editor (its own phase), docs and the decision entry (phase 5), `bench` (only if you ask).
+
+**Public names:** added `ModuleInterface::ownedControls` and `ModuleDescriptor::ownedControls` (internal), `space_<label>` channels on a driven pole. Nothing renamed, no saved pose or animation changes. mayadev: no call site breaks.
