@@ -126,11 +126,8 @@ MMatrix TwoBoneIkSolve::poleDelta(const TwoBoneIkEval& eval, const MMatrix& mIkW
 	}
 	// The driver follows the handle's catalog entry: the only own-module control the pole may follow (the template refuses the others).
 	// The handle's solved motion is filled in here because it is solved in evaluate, after the controls before it.
-	std::vector<SlotDriverInput> drivers = eval.slotDrivers;
-	std::vector<MMatrix> motions(TwoBoneIkSlot::Ik + 1, MMatrix::identity);
-	motions[TwoBoneIkSlot::Ik] = MathUtils::computeDeltaFromRest(eval.mRest[TwoBoneIkSlot::Ik], mIkWorld);
-	SlotOverrideSolve::setInternalMotion(drivers, TwoBoneIkSlot::Pole, motions);
-	return SlotOverrideSolve::apply(drivers, TwoBoneIkSlot::Pole, eval.mRest[TwoBoneIkSlot::Pole], eval.mPoleParentDelta);
+	const MMatrix mIkMotion = MathUtils::computeDeltaFromRest(eval.mRest[TwoBoneIkSlot::Ik], mIkWorld);
+	return SlotOverrideSolve::apply(eval.slotDrivers, TwoBoneIkSlot::Pole, eval.mRest[TwoBoneIkSlot::Pole], eval.mPoleParentDelta, TwoBoneIkSlot::Ik, mIkMotion);
 }
 
 MMatrix TwoBoneIkSolve::settingsDelta(const TwoBoneIkEval& eval)

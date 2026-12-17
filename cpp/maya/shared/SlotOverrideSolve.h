@@ -53,4 +53,8 @@ namespace SlotOverrideSolve
 	// The parent motion control `slot` follows: the blend of its drivers (ConstraintBlend: the natural parent keeps what the weights
 	// leave under 1), or mParentDelta when the slot has no driver or none has weight.
 	MMatrix apply(const std::vector<SlotDriverInput>& drivers, unsigned int slot, const MMatrix& mRestWorld, const MMatrix& mParentDelta);
+
+	// The same, where a driver that follows catalog entry `solvedEntry` of the module takes mSolvedMotion instead of its stored motion. The
+	// module solves that entry mid-evaluation, and this avoids copying the drivers to fill it in.
+	MMatrix apply(const std::vector<SlotDriverInput>& drivers, unsigned int slot, const MMatrix& mRestWorld, const MMatrix& mParentDelta, int solvedEntry, const MMatrix& mSolvedMotion);
 }

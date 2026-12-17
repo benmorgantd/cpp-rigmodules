@@ -60,7 +60,7 @@ Paths are relative to `cpp/`. Include lines use the same paths (`"maya/shared/Ri
 | Role | Files |
 |---|---|
 | Module layer | `RigModule` (base classes, plan and build types), `ModuleInverse` (the inverse's types) |
-| Scene access | `JointMarkupScene`, `ControlShapeScene`, `ControlSpaceScene` (a control's space of either kind: the constraint's or a module's), `SkinWeightScene`, `SkeletonScene` (joints into a `Skeleton`, and a `Skeleton` into joints), `LookScene` (`LookSwap`: the undoable look swap, and the skeleton check), `DisplayLayerScene`, `SelectionSetScene` |
+| Scene access | `JointMarkupScene`, `ControlShapeScene`, `ControlSpaceScene` (a control's space: its constraint's or its slot drivers'), `SkinWeightScene`, `SkeletonScene` (joints into a `Skeleton`, and a `Skeleton` into joints), `LookScene` (`LookSwap`: the undoable look swap, and the skeleton check), `DisplayLayerScene`, `SelectionSetScene` |
 | Animation interface | `RigPoseScene` (channels and poses, and the data-first pose mirror), `RigKeyScene` (keys), `RigInverse` (the solve's driver), `RigDataFileScene` (the rig's part of a file's meta, and how well a file fits a rig) |
 | Walking a rig | `RigTraversal` |
 | Utilities | `Utilities` (`MathUtils`, `TimeUtils`, `DagUtils`, `MeshUtils`, `MelUtils`, `CommandUtils`, `ReportUtils`, `ProfilerUtils`, `ActiveSelection`, `DagPlugAndSocketUtils`, `ScopedRigNamespace`), `Side`, `Colors` |

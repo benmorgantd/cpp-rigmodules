@@ -14,19 +14,19 @@ namespace ModuleArgSchema
 	namespace
 	{
 		// The moduleArgs keys the table declares and the control readers read, once, so a rename cannot miss a site. They are public
-			// template keys. RibbonArg holds the Ribbon's own.
-			namespace ArgKey
-			{
-				inline constexpr const char* Joints{ "joints" };
-				inline constexpr const char* Joint{ "joint" };
-				inline constexpr const char* Root{ "root" };
-				inline constexpr const char* Target{ "target" };
-				inline constexpr const char* Up{ "up" };
-				inline constexpr const char* ControlName{ "controlName" };
-				inline constexpr const char* LeadControls{ "leadControls" };
-			}
+		// template keys. RibbonArg holds the Ribbon's own.
+		namespace ArgKey
+		{
+			inline constexpr const char* Joints{ "joints" };
+			inline constexpr const char* Joint{ "joint" };
+			inline constexpr const char* Root{ "root" };
+			inline constexpr const char* Target{ "target" };
+			inline constexpr const char* Up{ "up" };
+			inline constexpr const char* ControlName{ "controlName" };
+			inline constexpr const char* LeadControls{ "leadControls" };
+		}
 
-			ArgDef makeArg(const char* key, ArgKind kind, const char* tip)
+		ArgDef makeArg(const char* key, ArgKind kind, const char* tip)
 		{
 			ArgDef def;
 			def.key = key;
@@ -166,11 +166,7 @@ namespace ModuleArgSchema
 			ik.families = { family(Names::Index, "control", "control", "", 0, 3) };
 			for (PortDef& port : ik.ports)
 			{
-				if (port.side == PortSide::Plug && port.name == Names::Pole)
-				{
-					port.slotOnly = true;
-				}
-				else if (port.side == PortSide::Plug && port.name == Names::Settings)
+				if (port.side == PortSide::Plug && (port.name == Names::Pole || port.name == Names::Settings))
 				{
 					port.slotOnly = true;
 				}

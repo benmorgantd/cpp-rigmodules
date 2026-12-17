@@ -222,7 +222,7 @@ There are **no marker joints** (D57). The three limb joints belong to this modul
 |---|---|---|
 | FK start, lower, end | translate, rotate, scale | none |
 | IK handle | translate, rotate, `roll` | scale |
-| Pole | translate, `pin`, `space` | rotate, scale |
+| Pole | translate, `pin` | rotate, scale |
 | Settings | `ikFkBlend`, `stretch`, `soft` | translate, rotate, scale |
 | IK start | translate | rotate, scale |
 
@@ -274,11 +274,11 @@ The build fails if the limb has any other count of joints, if two limb joints si
 **Version 1.** A `moduleVersion` 1 template names three marker joints in `ik`, `pole` and `settings`. The update to version 2 drops those keys, so the template still builds, but it has no scene to read the old joints from: the pole and settings controls go to the derived places above, **not where the old marker joints were**, and the controls are renamed (`handIk` becomes `<base>IK`). Add `controlName`, `poleOffset` and `settingsOffset` to put them back. Saved poses and animation that name the old controls stop matching.
 
 ```python
-from maya import cmds
+import maya.cmds as cmds
 
 cmds.setAttr("rig:armIK_00_L_CTRL.translateY", 3)               # the hand follows the handle
 cmds.setAttr("rig:armSettings_00_L_CTRL.stretch", 1)             # and reaches it even when it is far
-cmds.setAttr("rig:armPole_00_L_CTRL.space", 1)                   # the pole now follows the handle (Ik)
+cmds.setAttr("rig:armPole_00_L_CTRL.pin", 1)                     # the pole can be pinned to its place
 ```
 
 ## Ribbon

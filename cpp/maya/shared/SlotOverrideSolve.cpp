@@ -117,6 +117,11 @@ void SlotOverrideSolve::setInternalMotion(std::vector<SlotDriverInput>& drivers,
 
 MMatrix SlotOverrideSolve::apply(const std::vector<SlotDriverInput>& drivers, unsigned int slot, const MMatrix& mRestWorld, const MMatrix& mParentDelta)
 {
+	return apply(drivers, slot, mRestWorld, mParentDelta, -1, MMatrix::identity);
+}
+
+MMatrix SlotOverrideSolve::apply(const std::vector<SlotDriverInput>& drivers, unsigned int slot, const MMatrix& mRestWorld, const MMatrix& mParentDelta, int solvedEntry, const MMatrix& mSolvedMotion)
+{
 	double weightSum = 0.0;
 	int type = -1;
 	for (const SlotDriverInput& driver : drivers)
@@ -140,7 +145,7 @@ MMatrix SlotOverrideSolve::apply(const std::vector<SlotDriverInput>& drivers, un
 	{
 		if (driver.slot == slot && driver.weight > 0.0)
 		{
-			blend.add(driver.mMotion, driver.weight);
+			blend.add(solvedEntry >= 0 && driver.internal == solvedEntry ? mSolvedMotion : driver.mMotion, driver.weight);
 		}
 	}
 	return blend.result();
