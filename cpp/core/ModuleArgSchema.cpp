@@ -13,7 +13,20 @@ namespace ModuleArgSchema
 {
 	namespace
 	{
-		ArgDef makeArg(const char* key, ArgKind kind, const char* tip)
+		// The moduleArgs keys the table declares and the control readers read, once, so a rename cannot miss a site. They are public
+			// template keys. RibbonArg holds the Ribbon's own.
+			namespace ArgKey
+			{
+				inline constexpr const char* Joints{ "joints" };
+				inline constexpr const char* Joint{ "joint" };
+				inline constexpr const char* Root{ "root" };
+				inline constexpr const char* Target{ "target" };
+				inline constexpr const char* Up{ "up" };
+				inline constexpr const char* ControlName{ "controlName" };
+				inline constexpr const char* LeadControls{ "leadControls" };
+			}
+
+			ArgDef makeArg(const char* key, ArgKind kind, const char* tip)
 		{
 			ArgDef def;
 			def.key = key;
@@ -128,9 +141,9 @@ namespace ModuleArgSchema
 				ModuleSchema& schema = schemaOf(type);
 				schema.ports = { plug(Names::Start, "chain", "parent"), socket(Names::Start, "chain", "first"), socket(Names::End, "chain", "last") };
 			}
-			schemaOf("FkChain").families = { family(Names::Index, "control", "control", "joints") };
+			schemaOf("FkChain").families = { family(Names::Index, "control", "control", ArgKey::Joints) };
 			// A SingleJoint's controls are its lead controls, then the joint's own.
-			schemaOf("SingleJoint").families = { family(Names::Index, "control", "control", "leadControls", 1) };
+			schemaOf("SingleJoint").families = { family(Names::Index, "control", "control", ArgKey::LeadControls, 1) };
 
 			ModuleSchema& hierarchy = schemaOf("FkHierarchy");
 			hierarchy.ports = { plug(Names::Start, "chain", "parent"), socket(Names::Start, "chain", "first") };
@@ -182,7 +195,7 @@ namespace ModuleArgSchema
 			ribbon.families =
 			{
 				family(Names::Index, "control", "control", RibbonArg::ControlCount, 0, 3),
-				family(Names::Bind, "bind", "bind joint", "joints"),
+				family(Names::Bind, "bind", "bind joint", ArgKey::Joints),
 				family(Names::Fk, "control", "fk control", RibbonArg::FkControlCount, 0, 3, { RibbonArg::FkStyle }, {}, RibbonArg::ControlCount),
 			};
 
@@ -201,28 +214,28 @@ namespace ModuleArgSchema
 			std::vector<ModuleSchema> table;
 			table.push_back({ "FkChain",
 			{
-				withRange(required(makeArg("joints", ArgKind::Joints, "Joint selectors in chain order, root first.")), 1, 1000000),
+				withRange(required(makeArg(ArgKey::Joints, ArgKind::Joints, "Joint selectors in chain order, root first.")), 1, 1000000),
 			} });
 			table.push_back({ "FkHierarchy",
 			{
-				required(makeArg("root", ArgKind::Joint, "The top joint. Its control is the module's one child plug.")),
+				required(makeArg(ArgKey::Root, ArgKind::Joint, "The top joint. Its control is the module's one child plug.")),
 				makeArg("terminators", ArgKind::Joints, "Joints that end a branch. With none, the walk goes to every leaf."),
 			} });
 			table.push_back({ "SingleJoint",
 			{
-				required(makeArg("joint", ArgKind::Joint, "The joint the last control drives.")),
-				makeArg("leadControls", ArgKind::Names, "Names of the controls above the joint's own, top first, each in camelCase."),
+				required(makeArg(ArgKey::Joint, ArgKind::Joint, "The joint the last control drives.")),
+				makeArg(ArgKey::LeadControls, ArgKind::Names, "Names of the controls above the joint's own, top first, each in camelCase."),
 			} });
 			table.push_back({ "Aim",
 			{
 				required(makeArg("aim", ArgKind::Joint, "The joint that aims.")),
-				required(makeArg("target", ArgKind::Joint, "Where the target control is placed.")),
-				required(makeArg("up", ArgKind::Joint, "Where the up control is placed.")),
+				required(makeArg(ArgKey::Target, ArgKind::Joint, "Where the target control is placed.")),
+				required(makeArg(ArgKey::Up, ArgKind::Joint, "Where the up control is placed.")),
 			} });
 			table.push_back({ "TwoBoneIk",
 			{
-				withRange(required(makeArg("joints", ArgKind::Joints, "Root, mid and end.")), 3, 3),
-				makeArg("controlName", ArgKind::Name, "The base of the IK, pole, settings and IK start control names. An arm wants arm."),
+				withRange(required(makeArg(ArgKey::Joints, ArgKind::Joints, "Root, mid and end.")), 3, 3),
+				makeArg(ArgKey::ControlName, ArgKind::Name, "The base of the IK, pole, settings and IK start control names. An arm wants arm."),
 				makeArg("poleOffset", ArgKind::Vector3, "World-space offset of the pole control from the mid joint."),
 				makeArg("settingsOffset", ArgKind::Vector3, "World-space offset of the settings control from the end joint."),
 				withRange(withDefault(makeArg(RigAttr::IkFkBlend, ArgKind::Float, "0 is FK, 1 is IK. An arm usually wants 0."), 1.0), 0.0, 1.0),
@@ -232,11 +245,11 @@ namespace ModuleArgSchema
 			} });
 			table.push_back({ "Ribbon",
 			{
-				withRangeWhen(withRange(required(makeArg("joints", ArgKind::Joints, "The bind joints, root to tip.")), 2, RibbonMath::MaxBindJoints),
+				withRangeWhen(withRange(required(makeArg(ArgKey::Joints, ArgKind::Joints, "The bind joints, root to tip.")), 2, RibbonMath::MaxBindJoints),
 					RibbonArg::AnchorJoints, 5, RibbonMath::MaxBindJoints),
 				withRangeWhen(withRange(withDefault(makeArg(RibbonArg::ControlCount, ArgKind::Int, "How many ik controls, the start and end included (1 to 6 interior controls when anchored)."), 3),
 					2, RibbonMath::MaxControls), RibbonArg::AnchorJoints, 1, 6),
-				makeArg("controlName", ArgKind::Name, "The base of the control names, camelCase. Defaults to the first joint's usage."),
+				makeArg(ArgKey::ControlName, ArgKind::Name, "The base of the control names, camelCase. Defaults to the first joint's usage."),
 				withForbidden(withRange(withDefault(makeArg(RigAttr::StartAimBlend, ArgKind::Float, "1 aims the start down the ribbon on every build."), 0.0), 0.0, 1.0), { RibbonArg::AnchorJoints }),
 				withForbidden(withRange(withDefault(makeArg(RigAttr::EndAimBlend, ArgKind::Float, "1 aims the end up the ribbon on every build."), 0.0), 0.0, 1.0), { RibbonArg::AnchorJoints }),
 				withForbidden(withDefault(makeArg(RibbonArg::FkStyle, ArgKind::Bool, "Adds an fk chain under the ik controls."), false), { RibbonArg::AnchorJoints }),
@@ -249,7 +262,7 @@ namespace ModuleArgSchema
 			} });
 			table.push_back({ "ReverseFoot",
 			{
-				withRange(required(makeArg("joints", ArgKind::Joints, "The ankle, the toe (the ball joint) and the toe tip.")), 3, 3),
+				withRange(required(makeArg(ArgKey::Joints, ArgKind::Joints, "The ankle, the toe (the ball joint) and the toe tip.")), 3, 3),
 				required(makeArg(RigAttr::IkFkDriver, ArgKind::Name, "The module whose ikFkBlend the foot follows, by module name alone.")),
 			} });
 			declarePorts(table);
@@ -706,7 +719,7 @@ namespace ModuleArgSchema
 		// The base of a derived control's name: controlName, else the first joint's usage without its trailing _NN.
 		std::string derivedBase(const nlohmann::json& args, const Selector& first)
 		{
-			const auto found = args.find("controlName");
+			const auto found = args.find(ArgKey::ControlName);
 			return found != args.end() && found->is_string() && !found->get<std::string>().empty()
 				? found->get<std::string>() : StringUtils::stripNumberSuffix(first.usage);
 		}
@@ -714,7 +727,7 @@ namespace ModuleArgSchema
 		void fkChainControls(const nlohmann::json& args, std::vector<Control>& controls)
 		{
 			std::vector<Selector> joints;
-			if (!readSelectors(args, "joints", joints))
+			if (!readSelectors(args, ArgKey::Joints, joints))
 			{
 				return;
 			}
@@ -727,12 +740,12 @@ namespace ModuleArgSchema
 		void singleJointControls(const nlohmann::json& args, std::vector<Control>& controls)
 		{
 			Selector joint;
-			if (!readOneSelector(args, "joint", joint))
+			if (!readOneSelector(args, ArgKey::Joint, joint))
 			{
 				return;
 			}
 			std::vector<std::string> leads;
-			const auto found = args.find("leadControls");
+			const auto found = args.find(ArgKey::LeadControls);
 			if (found != args.end() && found->is_array())
 			{
 				for (const nlohmann::json& lead : *found)
@@ -753,7 +766,7 @@ namespace ModuleArgSchema
 		void twoBoneIkControls(const nlohmann::json& args, std::vector<Control>& controls)
 		{
 			std::vector<Selector> joints;
-			if (!readSelectors(args, "joints", joints) || joints.size() != 3)
+			if (!readSelectors(args, ArgKey::Joints, joints) || joints.size() != 3)
 			{
 				return;
 			}
@@ -770,7 +783,7 @@ namespace ModuleArgSchema
 		void ribbonControls(const nlohmann::json& args, std::vector<Control>& controls)
 		{
 			std::vector<Selector> joints;
-			if (!readSelectors(args, "joints", joints) || joints.empty())
+			if (!readSelectors(args, ArgKey::Joints, joints) || joints.empty())
 			{
 				return;
 			}
@@ -811,7 +824,7 @@ namespace ModuleArgSchema
 		{
 			Selector target;
 			Selector up;
-			if (!readOneSelector(args, "target", target) || !readOneSelector(args, "up", up))
+			if (!readOneSelector(args, ArgKey::Target, target) || !readOneSelector(args, ArgKey::Up, up))
 			{
 				return;
 			}
@@ -822,7 +835,7 @@ namespace ModuleArgSchema
 		void reverseFootControls(const nlohmann::json& args, std::vector<Control>& controls)
 		{
 			std::vector<Selector> joints;
-			if (!readSelectors(args, "joints", joints) || joints.size() != 3)
+			if (!readSelectors(args, ArgKey::Joints, joints) || joints.size() != 3)
 			{
 				return;
 			}
@@ -846,7 +859,7 @@ namespace ModuleArgSchema
 		else if (moduleType == "FkHierarchy")
 		{
 			Selector root;
-			if (readOneSelector(args, "root", root))
+			if (readOneSelector(args, ArgKey::Root, root))
 			{
 				controls.push_back(makeControl(root.side, root.usage, ControlKind::Plug, PlugAndSocketNames::Start, true));
 			}
