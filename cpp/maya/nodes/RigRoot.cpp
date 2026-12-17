@@ -29,7 +29,6 @@ MObject RigRootNode::aPublishVersion;
 MObject RigRootNode::aRigModules;
 MObject RigRootNode::aRigTemplateName;
 MObject RigRootNode::aConstraints;
-MObject RigRootNode::aCollisions;
 MObject RigRootNode::aPoseSolvers;
 MObject RigRootNode::aFixups;
 MObject RigRootNode::aRemaps;
@@ -106,7 +105,6 @@ MStatus RigRootNode::initialize()
 
 	CHECK_MSTATUS_AND_RETURN_IT(addMessage(aRigModules, RigAttr::RigModules, false));
 	CHECK_MSTATUS_AND_RETURN_IT(addMessage(aConstraints, RigAttr::Constraints, true));
-	CHECK_MSTATUS_AND_RETURN_IT(addMessage(aCollisions, RigAttr::Collisions, true));
 	CHECK_MSTATUS_AND_RETURN_IT(addMessage(aPoseSolvers, RigAttr::PoseSolvers, true));
 	CHECK_MSTATUS_AND_RETURN_IT(addMessage(aFixups, RigAttr::Fixups, true));
 	CHECK_MSTATUS_AND_RETURN_IT(addMessage(aRemaps, RigAttr::Remaps, true));

@@ -13,7 +13,7 @@
 
 // cmds.deleteRigPoseSolver("hero_body:shoulderFix_00_L_CON")
 //   -> the names of the nodes it deleted: the solver, each of its fixups, and its ghosts and draw. Every plug the solver corrected is
-//   fed as it was before the solver (constraint, then push out). The poses go with the node and come back with undo. Whatever else read
+//   fed as it was before the solver (the constraint). The poses go with the node and come back with undo. Whatever else read
 //   the solver's outputs is left unconnected, with a warning. Undoable.
 class DeleteRigPoseSolverCmd : public PoseSolverEditCmd
 {

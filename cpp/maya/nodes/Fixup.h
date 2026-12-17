@@ -25,8 +25,8 @@ struct FixupBuildArgs
 	MObject oRigRoot;                // may be null
 };
 
-// A fixup on one child plug (design/rbf-and-remap.md). Sits on the plug's parentMatrix feed like a constraint and a push out,
-// after the constraint and before the push out: it reads the plug's delta (parentMatrix against parentRest, or a constraint's
+// A fixup on one child plug (design/rbf-and-remap.md). Sits on the plug's parentMatrix feed like a constraint,
+// after the constraint: it reads the plug's delta (parentMatrix against parentRest, or a constraint's
 // output with an identity rest) and the pose solver's matrix for this target, and outputs a new delta that moves the control by the
 // matrix in its own frame. The matrix is the identity when no pose has weight, so the delta passes through. It does not own the
 // transform and has no state. Not invertible (the solver's weights depend on the drivers through a solve), so RigInverse runs it
@@ -52,8 +52,8 @@ public:
 	// args.name. Fails when a driver of the solver already depends on the plug (a dependency cycle).
 	static MStatus createFixup(const FixupBuildArgs& args, MDagModifier& dagMod, MObject& oOutFixup);
 
-	// The reverse of createFixup, short of deleting the node: what fed the fixup feeds what it fed (the plug, or the push out after it),
-	// and that node gets back the rest the fixup replaced with the identity. The chain is as if the fixup was never there, and the fixup
+	// The reverse of createFixup, short of deleting the node: what fed the fixup feeds what it fed (the plug),
+	// and that plug gets back the rest the fixup replaced with the identity. The chain is as if the fixup was never there, and the fixup
 	// is left with nothing to read, for the caller to delete. The caller first deletes whatever else reads the fixup's output (a ghost).
 	// Runs dagMod.
 	static MStatus spliceOut(const MObject& oFixup, MDagModifier& dagMod);

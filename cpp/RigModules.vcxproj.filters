@@ -51,9 +51,6 @@
     <ClCompile Include="core\CurveEval.cpp">
       <Filter>core</Filter>
     </ClCompile>
-    <ClCompile Include="core\PushOutSolve.cpp">
-      <Filter>core</Filter>
-    </ClCompile>
     <ClCompile Include="core\PoseSet.cpp">
       <Filter>core</Filter>
     </ClCompile>
@@ -243,9 +240,6 @@
     <ClCompile Include="maya\commands\RemapCmds.cpp">
       <Filter>maya\commands</Filter>
     </ClCompile>
-    <ClCompile Include="maya\commands\PushOutCmds.cpp">
-      <Filter>maya\commands</Filter>
-    </ClCompile>
     <ClCompile Include="maya\commands\SkeletonCmds.cpp">
       <Filter>maya\commands</Filter>
     </ClCompile>
@@ -286,9 +280,6 @@
       <Filter>maya\nodes</Filter>
     </ClCompile>
     <ClCompile Include="maya\nodes\Remap.cpp">
-      <Filter>maya\nodes</Filter>
-    </ClCompile>
-    <ClCompile Include="maya\nodes\PushOut.cpp">
       <Filter>maya\nodes</Filter>
     </ClCompile>
     <ClCompile Include="maya\nodes\RigControlNode.cpp">
@@ -375,9 +366,6 @@
     <ClCompile Include="maya\shared\PoseSolverScene.cpp">
       <Filter>maya\shared</Filter>
     </ClCompile>
-    <ClCompile Include="maya\shared\PushOutScene.cpp">
-      <Filter>maya\shared</Filter>
-    </ClCompile>
     <ClCompile Include="maya\shared\SkeletonScene.cpp">
       <Filter>maya\shared</Filter>
     </ClCompile>
@@ -432,9 +420,6 @@
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="core\CurveEval.h">
-      <Filter>core</Filter>
-    </ClInclude>
-    <ClInclude Include="core\PushOutSolve.h">
       <Filter>core</Filter>
     </ClInclude>
     <ClInclude Include="core\PoseSet.h">
@@ -632,9 +617,6 @@
     <ClInclude Include="maya\commands\RemapCmds.h">
       <Filter>maya\commands</Filter>
     </ClInclude>
-    <ClInclude Include="maya\commands\PushOutCmds.h">
-      <Filter>maya\commands</Filter>
-    </ClInclude>
     <ClInclude Include="maya\commands\SkeletonCmds.h">
       <Filter>maya\commands</Filter>
     </ClInclude>
@@ -675,9 +657,6 @@
       <Filter>maya\nodes</Filter>
     </ClInclude>
     <ClInclude Include="maya\nodes\Remap.h">
-      <Filter>maya\nodes</Filter>
-    </ClInclude>
-    <ClInclude Include="maya\nodes\PushOut.h">
       <Filter>maya\nodes</Filter>
     </ClInclude>
     <ClInclude Include="maya\nodes\RigControlNode.h">
@@ -765,9 +744,6 @@
       <Filter>maya\shared</Filter>
     </ClInclude>
     <ClInclude Include="maya\shared\PoseSolverScene.h">
-      <Filter>maya\shared</Filter>
-    </ClInclude>
-    <ClInclude Include="maya\shared\PushOutScene.h">
       <Filter>maya\shared</Filter>
     </ClInclude>
     <ClInclude Include="maya\shared\SkeletonScene.h">

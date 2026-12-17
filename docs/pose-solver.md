@@ -2,7 +2,7 @@
 
 A pose solver corrects a control's placement from poses an artist authored. It reads some drivers (the motion of a socket or control, or a control channel), finds how close that is to each pose, and blends each pose's fixup by that weight. A shoulder that needs a deltoid helper pushed out at 90 degrees is the typical case.
 
-Each target child plug gets one `rigFixup` node. The chain for a plug is: the parent socket, then its `rigConstraint`, then its `rigFixup`, then its [`rigPushOut`](push-out.md). A push out runs last, so a fixup can never push a control back into a capsule.
+Each target child plug gets one `rigFixup` node. The chain for a plug is: the parent socket, then its `rigConstraint`, then its `rigFixup`.
 
 A rig builds without a pose file. Every pose weight is 0 and every fixup is the identity, so the plugs exist and do nothing until poses are authored.
 
@@ -26,7 +26,7 @@ cmds.saveRigSolverPoses("hero_body:shoulderFix_00_L_CON", file="C:/assets/hero/p
 
 ## Template keys
 
-The `poseSolvers` list is built after `constraints` and before `collisions`. Its keys are in [templates.md](templates.md#pose-solvers).
+The `poseSolvers` list is built after `constraints`. Its keys are in [templates.md](templates.md#pose-solvers).
 
 ## Nodes
 
@@ -77,7 +77,7 @@ The file needs no Maya: `core/PoseSet` reads and writes it.
 
 ## The inverse
 
-[`RigInverse`](architecture.md) runs a fixup forward, between the plug's constraint and its push out, so the controls it restores reproduce a pose a fixup corrects. It reads the solver's matrix drivers through their modules' sockets, which it has solved by then. A driver that is a control, and a solver in `float` mode, are not followed: the inverse reads such a driver at rest and warns that the pose may not be reproduced.
+[`RigInverse`](architecture.md) runs a fixup forward, after the plug's constraint, so the controls it restores reproduce a pose a fixup corrects. It reads the solver's matrix drivers through their modules' sockets, which it has solved by then. A driver that is a control, and a solver in `float` mode, are not followed: the inverse reads such a driver at rest and warns that the pose may not be reproduced.
 
 ## Authoring
 
@@ -105,7 +105,7 @@ cmds.hideRigPoseSolvers(namespace="hero_body")
 
 A solver in a scene can be changed or removed without touching the template.
 
-- [`deleteRigPoseSolver`](commands.md#deleterigposesolver) removes the solver, its fixups, its ghosts and its draw. Each corrected plug goes back to the constraint (then the push out), as if the solver had never been there. One undo step.
+- [`deleteRigPoseSolver`](commands.md#deleterigposesolver) removes the solver, its fixups, its ghosts and its draw. Each corrected plug goes back to the constraint, as if the solver had never been there. One undo step.
 - [`editRigPoseSolver`](commands.md#editrigposesolver) gives the solver a new driver list, a new target list, or both. It rebuilds the solver under the same name and settings, and fits the poses the way a pose file load does: ids that are gone drop out, new ids start at the identity. Base poses made with other drivers are listed in `recapture`: capture them again. An edit that would leave the poses unsolvable, make a dependency cycle or take a target another solver corrects is refused and changes nothing.
 - Both are scene-only. A rebuild from the template brings the template's solver back, so write the change into the template's `poseSolvers` to keep it.
 - A solver made by the mirror of a template pair is a separate solver: editing one does not edit its twin.

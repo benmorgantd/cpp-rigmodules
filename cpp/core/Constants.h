@@ -436,20 +436,15 @@ namespace RigAttr
 	// Constraints
 	inline constexpr const char* Constraints{ "constraints" };      // RigRoot message array
 	inline constexpr const char* ControlSpace{ "space" };           // dynamic enum on a constrained control
-	inline constexpr const char* Collisions{ "collisions" };        // RigRoot message array, one per rigPushOut node
 	// TemplateKey::PoseSolvers and TemplateKey::Remaps take these strings, so the template key and the attribute cannot drift.
 	inline constexpr const char* PoseSolvers{ "poseSolvers" };      // RigRoot message array, one per rigPoseSolver node
 	inline constexpr const char* Fixups{ "fixups" };                // RigRoot message array, one per rigFixup node
 	inline constexpr const char* Remaps{ "remaps" };                // RigRoot message array, one per rigRemap node
-	// A temporary capsule display node: a rigControlNode with these attributes. The string holds the JSON of
-	// its PushOut: the collision's name and the joint it follows. The doubles are the capsule's size.
-	inline constexpr const char* PushOutDisplay{ "rigPushOutDisplay" };
 	// The pose solver display (showRigPoseSolvers): a ghost control per fixup target, and a rigDraw per solver. The string is the
 	// target id of a ghost, the solver's name for a draw.
 	inline constexpr const char* PoseGhost{ "rigPoseGhost" };
 	inline constexpr const char* PoseDraw{ "rigPoseDraw" };
 	inline constexpr const char* DisplayRadius{ "radius" };
-	inline constexpr const char* DisplayHalfLength{ "halfLength" };
 
 	// TwoBoneIk channels. Each is the attribute on its control and the input of the same name on the module.
 	// Public API: saved poses and animation key on them.
@@ -805,24 +800,9 @@ namespace TemplateKey
 	inline constexpr const char* ConstraintTarget{ "target" };
 	inline constexpr const char* ConstraintTargetControl{ "targetControl" };   // [side, usage] of a control with no child plug, in place of target
 	inline constexpr const char* ConstraintDrivers{ "drivers" };
-	inline constexpr const char* ConstraintWeight{ "constraintWeight" };   // a collision's weight, 0..1, default 1
 	inline constexpr const char* Driver{ "driver" };   // "module.name": an entry of the module's driver catalog, or one of its parent sockets
 	inline constexpr const char* DriverLabel{ "label" };
 	inline constexpr const char* DriverWeight{ "weight" };   // 0..1, the driver's weight when the rig is built. Unset: 1 for the first driver, 0 for the rest
-
-	// Collisions: the key of the list, then the keys of one entry. The name, type, target, mirror and weight reuse the
-	// constraint keys above.
-	inline constexpr const char* Collisions{ "collisions" };
-	inline constexpr const char* CollisionCapsule{ "capsule" };
-	inline constexpr const char* CollisionMargin{ "margin" };
-	inline constexpr const char* CollisionMaxPush{ "maxPush" };
-	// Inside the capsule object. The offset is the capsule's matrix relative to the joint it follows.
-	inline constexpr const char* CapsuleFollow{ "follow" };           // [side, usage] of a joint
-	inline constexpr const char* CapsuleRadius{ "radius" };
-	inline constexpr const char* CapsuleHalfLength{ "halfLength" };   // of the straight part, along the capsule's X
-	inline constexpr const char* CapsuleOffset{ "offset" };
-	inline constexpr const char* OffsetTranslate{ "translate" };
-	inline constexpr const char* OffsetRotate{ "rotate" };            // degrees, XYZ
 
 	// Pose solvers: the key of the list, then the keys of one entry. The name, drivers, mirror and weight reuse the
 	// constraint keys above. The list key is RigAttr::PoseSolvers, and PoseSolverAttr takes mode, kernel, metric and
@@ -960,12 +940,6 @@ namespace FixupAttr
 	inline constexpr const char* RigRoot{ RigAttr::RigRoot };
 }
 
-// The types a template's collisions list holds. Strict values, like ConstraintTypes.
-namespace CollisionTypes
-{
-	inline constexpr const char* PushOut{ "PushOut" };   // keeps one control out of one capsule
-}
-
 // An attachment's template names sockets of the rig it follows with this prefix, in a parentStructure value or a
 // constraint driver: "parent:head.end". Public API: every attachment template depends on it.
 namespace ParentRigId
@@ -1021,23 +995,6 @@ namespace ConstraintAttr
 	inline constexpr const char* DriverLabel{ "driverLabel" };
 	inline constexpr const char* DriverWeight{ "driverWeight" };
 	inline constexpr const char* ConstraintType{ "constraintType" };
-	inline constexpr const char* ParentMatrix{ "parentMatrix" };
-	inline constexpr const char* ParentRest{ "parentRest" };
-	inline constexpr const char* ChildRest{ "childRest" };
-	inline constexpr const char* OutParentMatrix{ "outParentMatrix" };
-	inline constexpr const char* RigRoot{ RigAttr::RigRoot };
-}
-
-// The rigPushOut node's attributes (design/push-out.md).
-namespace PushOutAttr
-{
-	inline constexpr const char* CapsuleMatrix{ "capsuleMatrix" };   // the followed joint's live world matrix
-	inline constexpr const char* CapsuleOffset{ "capsuleOffset" };   // the capsule's matrix relative to that joint
-	inline constexpr const char* Radius{ "radius" };
-	inline constexpr const char* HalfLength{ "halfLength" };
-	inline constexpr const char* Margin{ "margin" };
-	inline constexpr const char* MaxPush{ "maxPush" };
-	inline constexpr const char* Weight{ "weight" };
 	inline constexpr const char* ParentMatrix{ "parentMatrix" };
 	inline constexpr const char* ParentRest{ "parentRest" };
 	inline constexpr const char* ChildRest{ "childRest" };

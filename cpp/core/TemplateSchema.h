@@ -16,7 +16,7 @@ namespace TemplateSchema
 	inline constexpr int Version{ 1 };
 
 	// {"schemaVersion", "modules": {type: {"args", "portsComplete"}}, "keySets": {section: {"required", "optional"}}, "controlShapes",
-	// "constraintTypes", "collisionTypes", "poseSolver": {"modes", "kernels", "metrics"}, "remapInterps", "sides", "naming", "layoutModule",
+	// "constraintTypes", "poseSolver": {"modes", "kernels", "metrics"}, "remapInterps", "sides", "naming", "layoutModule",
 	// "parentPrefix"}. The command adds each module's current "moduleVersion", which the registry knows.
 	nlohmann::json build();
 

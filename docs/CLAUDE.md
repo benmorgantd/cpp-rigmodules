@@ -27,7 +27,6 @@ Which docs land with a commit and which at push is in root `CLAUDE.md`, "Commits
    - A skin brush operation, its settings, or how a stroke is picked, dabbed or undone → `skin-brush.md`, and `commands.md` for flags
    - The skeleton file format or what the skeleton hash covers → `skeletons.md`
    - The markers file format, the markers hash or the marker commands → `markers.md`, and `commands.md` for flags
-   - A push out, the `collisions` list or the capsule display → `push-out.md`, and `commands.md` for flags
    - A look, the `lookRoot` node or the look swap → `looks.md`
    - A function in the `rigmodules` Python package, or `RigModules.mod` → `python.md`
    - The pose or animation library: its folders, the ControlAnim file or how data reaches the engine → `library.md`

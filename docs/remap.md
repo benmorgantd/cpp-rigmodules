@@ -50,7 +50,7 @@ A remap's output may drive a non-keyable 0 to 1 attribute on a module, a texture
 
 ## Template keys
 
-The keys are in [templates.md](templates.md#remaps). The list is built after `collisions`.
+The keys are in [templates.md](templates.md#remaps). The list is built after `poseSolvers`.
 
 ## Commands
 

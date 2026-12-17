@@ -7,7 +7,7 @@
 // cmds.getRigTemplateSchema()
 //   -> JSON text: everything a tool that edits rig templates should not copy. "modules" holds each buildable module type with its
 //   current "moduleVersion", its "args" (key, kind, required, default, range, choices, needs, forbiddenWith, tip) and whether its
-//   "portsComplete"; the rest are the key sets of each template section, the control shapes, constraint and collision types, the
+//   "portsComplete"; the rest are the key sets of each template section, the control shapes, constraint types, the
 //   pose solver modes, kernels and metrics, the remap interpolations, the sides and the naming form (core/TemplateSchema).
 // cmds.getRigTemplateSchema(moduleType="Ribbon", moduleArgs='{"joints": [...]}')
 //   -> JSON text: {"ports": [{name, side, role, tag, matrixOnly}]}, the child plugs and sockets a module of that type has with those args,

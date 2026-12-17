@@ -544,7 +544,7 @@ Edit the template by hand. For each Limb entry, write:
    - `"startAnchorRotation": "swing"`, `"endAnchorRotation": "twist"` and `"bendSoftness": 0`, which were the Limb's behaviour.
 
    Its `parentStructure` is `start`, `mid`, `end` and `settings` on the TwoBoneIk's `index_0`, `index_1`, `index_2` and `settings`. The [anchored form's example](#the-anchored-form) is a Limb arm moved this way.
-3. **References to the ribbon's sockets**, anywhere in the template (`parentStructure`, `matrixParentStructure`, constraint targets and drivers, push outs): `<limb>.bind_<n>` becomes `<ribbon>.bind_<n>`, and `<limb>.ribbon_<n>` becomes `<ribbon>.index_<n-1>` for an interior control. The first and last ribbon controls are gone: use the limb's `start` or `end` instead. The read phase reports an unknown socket if one is missed.
+3. **References to the ribbon's sockets**, anywhere in the template (`parentStructure`, `matrixParentStructure`, constraint targets and drivers): `<limb>.bind_<n>` becomes `<ribbon>.bind_<n>`, and `<limb>.ribbon_<n>` becomes `<ribbon>.index_<n-1>` for an interior control. The first and last ribbon controls are gone: use the limb's `start` or `end` instead. The read phase reports an unknown socket if one is missed.
 
 What changes for saved data (design/limb-split.md section 7.2):
 

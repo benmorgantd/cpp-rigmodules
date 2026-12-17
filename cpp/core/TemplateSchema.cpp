@@ -50,7 +50,6 @@ namespace TemplateSchema
 
 		schema["controlShapes"] = namesToJson(RigControlNodeAttr::ShapeTypes::All);
 		schema["constraintTypes"] = namesToJson(ConstraintTypes::All);
-		schema["collisionTypes"] = namesToJson(std::array<const char*, 1>{ CollisionTypes::PushOut });
 		schema["poseSolver"] = { { "modes", namesToJson(PoseSolverModes::All) }, { "kernels", namesToJson(PoseSolverKernels::All) },
 			{ "metrics", namesToJson(PoseSolverMetrics::All) } };
 

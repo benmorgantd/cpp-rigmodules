@@ -3,7 +3,6 @@
 #include "maya/nodes/Constraints.h"
 #include "maya/nodes/Fixup.h"
 #include "maya/nodes/PoseSolver.h"
-#include "maya/nodes/PushOut.h"
 #include "maya/nodes/Remap.h"
 #include "maya/nodes/RigControlNode.h"
 #include "maya/shared/RigModule.h"
@@ -34,17 +33,12 @@ bool NamingScene::getKind(const MObject& oNode, NamingConvention::Kind& outKind)
 		outKind = NamingConvention::Kind::Marker;
 		return true;
 	}
-	// A push-out display is temporary and outside the convention: it has no kind, so it is never renamed into one.
-	if (fnNode.hasAttribute(RigAttr::PushOutDisplay))
-	{
-		return false;
-	}
 	if (fnNode.typeId() == RigControlNode::id)
 	{
 		outKind = NamingConvention::Kind::Control;
 		return true;
 	}
-	if (fnNode.typeId() == RigConstraintNode::id || fnNode.typeId() == RigPushOutNode::id
+	if (fnNode.typeId() == RigConstraintNode::id
 		|| fnNode.typeId() == RigPoseSolverNode::id || fnNode.typeId() == RigFixupNode::id || fnNode.typeId() == RigRemapNode::id)
 	{
 		outKind = NamingConvention::Kind::Constraint;

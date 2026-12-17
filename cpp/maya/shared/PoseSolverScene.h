@@ -44,7 +44,7 @@ public:
 	static void checkPoseFiles(const std::vector<RigPoseSolverData>& solvers, const MString& templatePath, ValidationReport& report);
 
 	// Write phase: one rigPoseSolver node for each entry and one rigFixup on each of its targets, after the constraints so a plug's
-	// chain is constraint, fixup, push out. Ids resolve in rigNamespace (a driver "module.name", a target "module.childPlug", a float
+	// chain is constraint, then fixup. Ids resolve in rigNamespace (a driver "module.name", a target "module.childPlug", a float
 	// driver's "control.channel"), so it builds in a rig or on any modules and controls that exist. oRigRoot may be null: the nodes are
 	// then not listed on a rig root. templatePath is what a relative `poseFile` is read against ("" for none). Fails, with the reason
 	// displayed, when an id does not resolve, a driver depends on a target's chain, or a pose file is bad. The caller undoes the

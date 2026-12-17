@@ -43,31 +43,6 @@ struct RigConstraintData
 	}
 };
 
-// One entry of the template's collisions list (design/push-out.md). PushOut is the only type: it keeps the control on
-// `target` out of one capsule that follows a joint.
-struct RigCollisionData
-{
-	std::string name;
-	std::string type = CollisionTypes::PushOut;
-	std::string target;                           // "module.childPlug"
-	std::array<std::string, 2> follow;            // [side, usage] of the joint the capsule follows
-	double radius = 1.0;
-	double halfLength = 0.0;
-	std::array<double, 3> translate{ 0.0, 0.0, 0.0 };   // the capsule's offset from the joint
-	std::array<double, 3> rotate{ 0.0, 0.0, 0.0 };      // degrees, XYZ
-	double margin = 0.0;
-	double maxPush = 100.0;
-	double weight = 1.0;                          // template key constraintWeight
-	bool mirror = false;          // template key: build a copy on the other side too
-	int mirrorOf = -1;            // set on a generated mirror: the template index of its source. Its offset is not read: the build
-	                              // places the capsule where the source's is reflected across X.
-
-	bool isMirror() const
-	{
-		return mirrorOf >= 0;
-	}
-};
-
 // One driver of a pose solver: what its poses are measured on.
 struct RigPoseSolverDriverData
 {
@@ -161,7 +136,6 @@ struct RigRootData
     std::string rigAuthor;
     std::vector<RigModuleData> rigModules; // 1D Flat List of modules
 	std::vector<RigConstraintData> rigConstraints;
-	std::vector<RigCollisionData> rigCollisions;
 	std::vector<RigPoseSolverData> rigPoseSolvers;
 	std::vector<RigRemapData> rigRemaps;
 };
@@ -214,32 +188,6 @@ inline void from_json(const nlohmann::json& jsonData, RigConstraintData& constra
 	jsonData.at(TemplateKey::ConstraintDrivers).get_to(constraint.drivers);
 	constraint.type = jsonData.value(TemplateKey::ConstraintType, ConstraintTypes::Parent);
 	constraint.mirror = jsonData.value(TemplateKey::Mirror, false);
-}
-
-// Collisions ===================================================================
-
-// checkCollisionKeys has already checked every key, so a missing one is not reached here. A wrong type of value throws, and
-// loadRigTemplate reports it.
-inline void from_json(const nlohmann::json& jsonData, RigCollisionData& collision)
-{
-	jsonData.at(TemplateKey::Name).get_to(collision.name);
-	jsonData.at(TemplateKey::ConstraintType).get_to(collision.type);
-	jsonData.at(TemplateKey::ConstraintTarget).get_to(collision.target);
-	collision.margin = jsonData.value(TemplateKey::CollisionMargin, collision.margin);
-	collision.maxPush = jsonData.value(TemplateKey::CollisionMaxPush, collision.maxPush);
-	collision.weight = jsonData.value(TemplateKey::ConstraintWeight, collision.weight);
-	collision.mirror = jsonData.value(TemplateKey::Mirror, false);
-
-	const nlohmann::json& capsule = jsonData.at(TemplateKey::CollisionCapsule);
-	capsule.at(TemplateKey::CapsuleFollow).get_to(collision.follow);
-	capsule.at(TemplateKey::CapsuleRadius).get_to(collision.radius);
-	collision.halfLength = capsule.value(TemplateKey::CapsuleHalfLength, collision.halfLength);
-	if (capsule.contains(TemplateKey::CapsuleOffset))
-	{
-		const nlohmann::json& offset = capsule.at(TemplateKey::CapsuleOffset);
-		collision.translate = offset.value(TemplateKey::OffsetTranslate, collision.translate);
-		collision.rotate = offset.value(TemplateKey::OffsetRotate, collision.rotate);
-	}
 }
 
 // Pose solvers =================================================================

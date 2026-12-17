@@ -116,10 +116,6 @@ namespace RigTemplateValidation
 	std::string constraintPath(std::size_t index, const std::string& name);
 	std::string constraintPath(std::size_t index, const RigConstraintData& constraint);
 
-	// "collisions[0] 'collar_00_L_CON'", and the mirror form like modulePath.
-	std::string collisionPath(std::size_t index, const std::string& name);
-	std::string collisionPath(std::size_t index, const RigCollisionData& collision);
-
 	// "poseSolvers[0] 'shoulderFix_00_L_CON'", and the mirror form like modulePath.
 	std::string poseSolverPath(std::size_t index, const std::string& name);
 	std::string poseSolverPath(std::size_t index, const RigPoseSolverData& solver);
@@ -144,8 +140,8 @@ namespace RigTemplateValidation
 		const std::string& where,
 		ValidationReport& report);
 
-	// The keys one section of a template takes: "template", "module", "constraint", "constraintDriver", "collision", "capsule",
-	// "capsuleOffset", "poseSolver", "poseSolverDriver", "remap" and "remapChannel". One table, so the checks below and
+	// The keys one section of a template takes: "template", "module", "constraint", "constraintDriver",
+	// "poseSolver", "poseSolverDriver", "remap" and "remapChannel". One table, so the checks below and
 	// getRigTemplateSchema name the same keys, and a new key is one row.
 	// The section names. getRigTemplateSchema serves them as the keys of `keySets`, so they are public API.
 	namespace KeySection
@@ -154,9 +150,6 @@ namespace RigTemplateValidation
 		inline constexpr const char* Module{ "module" };
 		inline constexpr const char* Constraint{ "constraint" };
 		inline constexpr const char* ConstraintDriver{ "constraintDriver" };
-		inline constexpr const char* Collision{ "collision" };
-		inline constexpr const char* Capsule{ "capsule" };
-		inline constexpr const char* CapsuleOffset{ "capsuleOffset" };
 		inline constexpr const char* PoseSolver{ "poseSolver" };
 		inline constexpr const char* PoseSolverDriver{ "poseSolverDriver" };
 		inline constexpr const char* Remap{ "remap" };
@@ -196,19 +189,9 @@ namespace RigTemplateValidation
 	// moduleVersion is checked by the module's update table (FormatUpdate::runUpdates).
 	void validateModuleFields(const RigModuleData& module, const std::string& where, ValidationReport& report);
 
-	// A collision's capsule follows a joint that this module drives, so the collided module depends on it. The build
-	// finds the joint and its claimer, and hands the result to the cycle check.
-	struct CollisionDependency
-	{
-		std::string collision;      // the collision's name, for messages
-		std::string driverModule;   // the module that drives the capsule's joint
-		std::string target;         // the collision's "module.childPlug"
-	};
-
-	// parentStructure, constraints and collisions against the planned interfaces, then cycle detection over all of them.
+	// parentStructure, constraints and pose solvers against the planned interfaces, then cycle detection over all of them.
 	// A module missing from interfaces failed its own plan step. References to it are skipped, since that error is already reported.
-	void validateConnections(const RigRootData& rigData, const ModuleInterfaceMap& interfaces, ValidationReport& report,
-		const std::vector<CollisionDependency>& collisionDependencies = {});
+	void validateConnections(const RigRootData& rigData, const ModuleInterfaceMap& interfaces, ValidationReport& report);
 
 	// True for a "parent:module.socket" id, a socket of the rig this one is attached to.
 	bool isParentSocketId(const std::string& identifier);

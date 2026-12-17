@@ -8,7 +8,6 @@
 #include "maya/nodes/PoseSolver.h"
 #include "maya/nodes/RigControlNode.h"
 #include "maya/nodes/RigDrawNode.h"
-#include "maya/shared/PushOutScene.h"
 #include "maya/shared/RigModule.h"
 #include "maya/shared/RigPoseScene.h"
 #include "maya/shared/RigTraversal.h"
@@ -539,13 +538,44 @@ nlohmann::json PoseSolverScene::snapshotControls(const PoseSolverInfo& info)
 // The temporary authoring display ------------------------------------------------------------------
 namespace
 {
-	// The ghosts are orange, apart from the push-out displays' blue and the rig's controls.
+	// The ghosts are orange, apart from the rig's controls.
 	constexpr float kGhostColor[3]{ 1.0f, 0.6f, 0.1f };
 	// Every control shape fits a cube from -1 to 1 at scale 1, so a ghost of radius 1 is as big as a control with no scaling: it marks
 	// the target without hiding the control it stands for. (2.0 drew several times the size of a rig's controls.)
 	constexpr double kGhostSize{ 1.0 };
 	// A rigDraw's axis length, a bar's length.
 	constexpr double kDrawSize{ 4.0 };
+
+	// The look of a ghost: its shape (a ShapeType value), filled and x-ray, in one wire colour. The caller runs doIt.
+	MStatus queueDisplayStyle(const MObject& oDisplay, short shapeType, const float (&color)[3], MDagModifier& dagMod)
+	{
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oDisplay, RigControlNode::aShapeType), shapeType));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oDisplay, RigControlNode::aFilled), true));
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oDisplay, RigControlNode::aXray), true));
+		MPlug pColor(oDisplay, RigControlNode::aWireColor);
+		for (unsigned int channel = 0; channel < 3; ++channel)
+		{
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(channel), color[channel]));
+		}
+		return MStatus::kSuccess;
+	}
+
+	// Queues the deletion of a ghost and the two utility nodes it uses (a multMatrix for its place, a composeMatrix for its size).
+	// The utility nodes go first, so the ghost is the last thing deleted with nothing left feeding it.
+	MStatus queueDeleteGhost(const MObject& oGhost, MDagModifier& dagMod)
+	{
+		const MObject oMult = DagUtils::getSourceNode(MPlug(oGhost, MPxTransform::offsetParentMatrix));
+		const MObject oCompose = DagUtils::getSourceNode(MPlug(oGhost, RigControlNode::aShapeTransform));
+		if (DagUtils::isNodeOfType(oMult, MayaNodeType::MultMatrix))
+		{
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.deleteNode(oMult));
+		}
+		if (DagUtils::isNodeOfType(oCompose, MayaNodeType::ComposeMatrix))
+		{
+			CHECK_MSTATUS_AND_RETURN_IT(dagMod.deleteNode(oCompose));
+		}
+		return dagMod.deleteNode(oGhost);
+	}
 	// A float driver's bars: the largest value of the driver sits this far along the control's X, and each driver is a row this far
 	// further along its Z.
 	constexpr double kBarSpan{ 10.0 };
@@ -885,7 +915,7 @@ MStatus PoseSolverScene::queueCreateDisplays(const MObjectArray& oSolvers, MDagM
 	for (const GhostParts& ghost : ghosts)
 	{
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(MPlug(ghost.oGhost, ghost.oMarker), MString(ghost.targetId.c_str())));
-		CHECK_MSTATUS_AND_RETURN_IT(PushOutScene::queueDisplayStyle(ghost.oGhost, static_cast<short>(ShapeType::Sphere), kGhostColor, dagMod));
+		CHECK_MSTATUS_AND_RETURN_IT(queueDisplayStyle(ghost.oGhost, static_cast<short>(ShapeType::Sphere), kGhostColor, dagMod));
 
 		const MPlug pRadius(ghost.oGhost, ghost.oRadius);
 		CHECK_MSTATUS_AND_RETURN_IT(DagUtils::queueScaleCompose(ghost.oCompose, pRadius, pRadius, pRadius, MPlug(ghost.oGhost, RigControlNode::aShapeTransform), dagMod));
@@ -942,10 +972,7 @@ MStatus PoseSolverScene::queueDeleteDisplays(const MObjectArray& oDisplays, MDag
 		const MFnDependencyNode fnNode(oDisplays[i]);
 		if (fnNode.typeId() == RigControlNode::id)
 		{
-			// A ghost is built like a push-out display: a multMatrix for its place, a composeMatrix for its size.
-			MObjectArray oGhost;
-			oGhost.append(oDisplays[i]);
-			CHECK_MSTATUS_AND_RETURN_IT(PushOutScene::queueDeleteDisplays(oGhost, dagMod));
+			CHECK_MSTATUS_AND_RETURN_IT(queueDeleteGhost(oDisplays[i], dagMod));
 			continue;
 		}
 		// A draw: the multMatrix of each frame that follows a matrix, then its transform, which takes the shape with it.

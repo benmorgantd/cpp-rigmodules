@@ -12,7 +12,6 @@
 #include "maya/nodes/Fixup.h"
 #include "maya/nodes/LookRoot.h"
 #include "maya/nodes/PoseSolver.h"
-#include "maya/nodes/PushOut.h"
 #include "maya/nodes/Remap.h"
 #include "maya/nodes/RigRoot.h"
 #include "maya/shared/RigModule.h"
@@ -77,11 +76,6 @@ const std::vector<ModuleDescriptor>& ModuleRegistry::all()
             "rigConstraint", "RigConstraint", RigConstraintNode::id,
             RigConstraintNode::creator, RigConstraintNode::initialize,
             {}, nullptr, nullptr, false   // built by RigConstraintNode::buildFromTemplate, not as a module
-        },
-        {
-            "rigPushOut", "RigPushOut", RigPushOutNode::id,
-            RigPushOutNode::creator, RigPushOutNode::initialize,
-            {}, nullptr, nullptr, false   // built by RigPushOutNode::createPushOut, not as a module
         },
         {
             "rigPoseSolver", "RigPoseSolver", RigPoseSolverNode::id,

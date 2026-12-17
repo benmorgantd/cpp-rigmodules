@@ -6,7 +6,6 @@
 #include "JointMarkup.h"
 #include "NamingConvention.h"
 #include "PoseSolverConfig.h"
-#include "PushOutSolve.h"
 #include "StringUtils.h"
 #include "TemplateMirror.h"
 
@@ -660,115 +659,6 @@ namespace
 		}
 	}
 
-	// Everything about a collision that needs no scene: its name, type, numbers, follow selector and target plug. Whether the
-	// followed joint exists, and which module drives it, are checked by the build, which has the joints.
-	void validateCollisions(
-		const std::vector<RigCollisionData>& collisions,
-		const std::vector<RigConstraintData>& constraints,
-		const std::set<std::string>& declaredModules,
-		const ModuleInterfaceMap& interfaces,
-		ValidationReport& report)
-	{
-		std::map<std::string, std::size_t> names;
-		std::map<std::string, std::string> collidedPlugs;   // "module.childPlug" -> collision name
-
-		for (std::size_t c = 0; c < collisions.size(); ++c)
-		{
-			const RigCollisionData& collision = collisions[c];
-			const std::string where = RigTemplateValidation::collisionPath(c, collision);
-
-			// A collision node is named like a constraint (_CON), and both live in one namespace.
-			if (!isConventionName(collision.name, NamingConvention::Kind::Constraint))
-			{
-				report.addError(where, "name must be " + std::string(NamingConvention::Form) + " ending in " + NamingConvention::kindToken(NamingConvention::Kind::Constraint));
-			}
-			else if (!names.emplace(collision.name, c).second)
-			{
-				report.addError(where, "name is already used by collision " + RigTemplateValidation::collisionPath(names[collision.name], collisions[names[collision.name]]));
-			}
-			else if (std::any_of(constraints.begin(), constraints.end(), [&collision](const RigConstraintData& constraint)
-				{
-					return constraint.name == collision.name;
-				}))
-			{
-				report.addError(where, "name is already used by a constraint");
-			}
-
-			if (collision.type != CollisionTypes::PushOut)
-			{
-				report.addError(where + "." + TemplateKey::ConstraintType, "'" + collision.type + "' is not a collision type (the only one is " + CollisionTypes::PushOut + ")");
-			}
-
-			std::string numberError;
-			const PushOutSolve::Capsule capsule{ collision.radius, collision.halfLength };
-			const PushOutSolve::Settings settings{ collision.margin, collision.maxPush, collision.weight };
-			if (!PushOutSolve::validate(capsule, settings, numberError))
-			{
-				// The message starts with the key it is about, which is in the capsule object or the entry.
-				const bool isInCapsule = numberError.rfind("radius", 0) == 0 || numberError.rfind("halfLength", 0) == 0;
-				const char* key = numberError.rfind("radius", 0) == 0 ? TemplateKey::CapsuleRadius
-					: numberError.rfind("halfLength", 0) == 0 ? TemplateKey::CapsuleHalfLength
-					: numberError.rfind("margin", 0) == 0 ? TemplateKey::CollisionMargin
-					: numberError.rfind("maxPush", 0) == 0 ? TemplateKey::CollisionMaxPush
-					: TemplateKey::ConstraintWeight;
-				report.addError(where + (isInCapsule ? std::string(".") + TemplateKey::CollisionCapsule : std::string()) + "." + key, numberError);
-			}
-
-			const std::string followPath = where + "." + TemplateKey::CollisionCapsule + "." + TemplateKey::CapsuleFollow;
-			if (!isValidSideName(collision.follow[0]))
-			{
-				report.addError(followPath, "'" + collision.follow[0] + "' is not one of " + SideNames::Center + ", " + SideNames::Left + ", " + SideNames::Right);
-			}
-			if (collision.follow[1].empty())
-			{
-				report.addError(followPath, "usage is empty");
-			}
-			const auto isFinite = [](const std::array<double, 3>& values)
-			{
-				return std::all_of(values.begin(), values.end(), [](double value)
-				{
-					return std::isfinite(value);
-				});
-			};
-			if (!isFinite(collision.translate))
-			{
-				report.addError(where + "." + TemplateKey::CollisionCapsule + "." + TemplateKey::CapsuleOffset + "." + TemplateKey::OffsetTranslate, "must be three finite numbers");
-			}
-			if (!isFinite(collision.rotate))
-			{
-				report.addError(where + "." + TemplateKey::CollisionCapsule + "." + TemplateKey::CapsuleOffset + "." + TemplateKey::OffsetRotate, "must be three finite numbers");
-			}
-
-			std::string targetModule;
-			std::string targetPlug;
-			const ModuleInterface* pTargetInterface = nullptr;
-			const std::string targetPath = where + "." + TemplateKey::ConstraintTarget;
-			if (lookupModule(collision.target, declaredModules, interfaces, "module.childPlug",
-				targetPath, report, targetModule, targetPlug, pTargetInterface) != LookupResult::Found)
-			{
-				continue;
-			}
-			const ModulePlugInfo* pPlugInfo = pTargetInterface->findChildPlug(targetPlug);
-			if (pPlugInfo == nullptr)
-			{
-				report.addError(targetPath, "no child plug '" + targetPlug + "' on '" + targetModule + "' (has: " + childPlugNames(*pTargetInterface) + ")");
-			}
-			else if (!pPlugInfo->hasControl)
-			{
-				report.addError(targetPath, "child plug '" + collision.target + "' has no control to push out");
-			}
-			else if (!pPlugInfo->allowsConstraint)
-			{
-				// The same rule as a constraint: a plug whose input the module owns cannot take the feed over.
-				report.addError(targetPath, "child plug '" + collision.target + "' does not take a collision: its module owns its space");
-			}
-			else if (!collidedPlugs.emplace(collision.target, collision.name).second)
-			{
-				report.addError(targetPath, "child plug '" + collision.target + "' is already the target of collision '" + collidedPlugs[collision.target] + "'");
-			}
-		}
-	}
-
 	// Everything about a pose solver the template can say without a scene: its name, settings, drivers and targets, and the module
 	// graph's edges from each driver's module to each target's. A driver that is a control channel is found, and its loop checked,
 	// by the build. The pose file is read by the build too.
@@ -787,7 +677,7 @@ namespace
 			const RigPoseSolverData& solver = rigData.rigPoseSolvers[s];
 			const std::string where = RigTemplateValidation::poseSolverPath(s, solver);
 
-			// A solver node is named like a constraint (_CON), and constraints, collisions and solvers live in one namespace.
+			// A solver node is named like a constraint (_CON), and constraints and solvers live in one namespace.
 			if (!isConventionName(solver.name, NamingConvention::Kind::Constraint))
 			{
 				report.addError(where, "name must be " + std::string(NamingConvention::Form) + " ending in " + NamingConvention::kindToken(NamingConvention::Kind::Constraint));
@@ -799,13 +689,9 @@ namespace
 			else if (std::any_of(rigData.rigConstraints.begin(), rigData.rigConstraints.end(), [&solver](const RigConstraintData& constraint)
 				{
 					return constraint.name == solver.name;
-				})
-				|| std::any_of(rigData.rigCollisions.begin(), rigData.rigCollisions.end(), [&solver](const RigCollisionData& collision)
-				{
-					return collision.name == solver.name;
 				}))
 			{
-				report.addError(where, "name is already used by a constraint or a collision");
+				report.addError(where, "name is already used by a constraint");
 			}
 
 			const int mode = enumIndexOf(PoseSolverModes::All, solver.mode);
@@ -988,7 +874,6 @@ namespace
 	void validateRemaps(
 		const std::vector<RigRemapData>& remaps,
 		const std::vector<RigConstraintData>& constraints,
-		const std::vector<RigCollisionData>& collisions,
 		const std::set<std::string>& declaredModules,
 		ValidationReport& report)
 	{
@@ -1009,13 +894,9 @@ namespace
 			else if (std::any_of(constraints.begin(), constraints.end(), [&remap](const RigConstraintData& constraint)
 				{
 					return constraint.name == remap.name;
-				})
-				|| std::any_of(collisions.begin(), collisions.end(), [&remap](const RigCollisionData& collision)
-				{
-					return collision.name == remap.name;
 				}))
 			{
-				report.addError(where, "name is already used by a constraint or a collision");
+				report.addError(where, "name is already used by a constraint");
 			}
 
 			if (remap.channels.empty())
@@ -1127,21 +1008,6 @@ namespace RigTemplateValidation
 			+ " (mirror '" + constraint.name + "')";
 	}
 
-	std::string collisionPath(std::size_t index, const std::string& name)
-	{
-		return std::string(TemplateKey::Collisions) + "[" + std::to_string(index) + "] '" + name + "'";
-	}
-
-	std::string collisionPath(std::size_t index, const RigCollisionData& collision)
-	{
-		if (!collision.isMirror())
-		{
-			return collisionPath(index, collision.name);
-		}
-		return collisionPath(static_cast<std::size_t>(collision.mirrorOf), NamingConvention::swapSide(collision.name))
-			+ " (mirror '" + collision.name + "')";
-	}
-
 	std::string poseSolverPath(std::size_t index, const std::string& name)
 	{
 		return std::string(TemplateKey::PoseSolvers) + "[" + std::to_string(index) + "] '" + name + "'";
@@ -1209,13 +1075,10 @@ namespace RigTemplateValidation
 		using namespace TemplateKey;
 		static const std::vector<KeySet> sets =
 		{
-			{ KeySection::Template, { RigVersion, RigTemplateName, RigAuthor, RigModules }, { FormatVersion, RigName, Constraints, Collisions, PoseSolvers, Remaps } },
+			{ KeySection::Template, { RigVersion, RigTemplateName, RigAuthor, RigModules }, { FormatVersion, RigName, Constraints, PoseSolvers, Remaps } },
 			{ KeySection::Module, { ModuleType, Name }, { ShapeType, Side, ModuleVersion, ParentStructure, MatrixParentStructure, ModuleArgs, Mirror } },
 			{ KeySection::Constraint, { Name, ConstraintDrivers }, { ConstraintTarget, ConstraintTargetControl, ConstraintType, Mirror } },
 			{ KeySection::ConstraintDriver, { Driver }, { DriverLabel, DriverWeight } },
-			{ KeySection::Collision, { Name, ConstraintType, ConstraintTarget, CollisionCapsule }, { CollisionMargin, CollisionMaxPush, ConstraintWeight, Mirror } },
-			{ KeySection::Capsule, { CapsuleFollow, CapsuleRadius }, { CapsuleHalfLength, CapsuleOffset } },
-			{ KeySection::CapsuleOffset, {}, { OffsetTranslate, OffsetRotate } },
 			{ KeySection::PoseSolver, { Name, ConstraintDrivers, SolverTargets },
 				{ SolverMode, SolverKernel, SolverRadius, SolverMetric, SolverTranslationScale, SolverPoseFile, Mirror } },
 			{ KeySection::PoseSolverDriver, { SolverDriverSource }, { DriverWeight, SolverDriverSpace } },
@@ -1257,82 +1120,6 @@ namespace RigTemplateValidation
 			return false;
 		}
 		return true;
-	}
-
-	// The collisions list's keys, the same shape as the constraints' check in checkTemplateKeys, with the capsule object and
-	// its offset one level down. A number list that is not three numbers is reported here, with its path.
-	void checkCollisionKeys(const nlohmann::json& templateJson, ValidationReport& report)
-	{
-		using namespace TemplateKey;
-		if (!templateJson.is_object() || !templateJson.contains(Collisions))
-		{
-			return;
-		}
-		const nlohmann::json& collisions = templateJson.at(Collisions);
-		if (!collisions.is_array())
-		{
-			report.addError(Collisions, "must be a JSON array");
-			return;
-		}
-
-		const auto checkVector = [&report](const nlohmann::json& parent, const char* key, const std::string& where)
-		{
-			if (!parent.contains(key))
-			{
-				return;
-			}
-			const nlohmann::json& values = parent.at(key);
-			if (!values.is_array() || values.size() != 3 || !std::all_of(values.begin(), values.end(), [](const nlohmann::json& value)
-				{
-					return value.is_number();
-				}))
-			{
-				report.addError(where + "." + key, "must be three numbers, got " + values.dump());
-			}
-		};
-
-		for (std::size_t c = 0; c < collisions.size(); ++c)
-		{
-			const nlohmann::json& collision = collisions[c];
-			const std::string name = collision.is_object() ? collision.value(Name, std::string()) : std::string();
-			const std::string where = collisionPath(c, name);
-			checkKeySet(collision, KeySection::Collision, where, report);
-			if (!collision.is_object() || !collision.contains(CollisionCapsule))
-			{
-				continue;
-			}
-
-			const nlohmann::json& capsule = collision.at(CollisionCapsule);
-			const std::string capsulePath = where + "." + CollisionCapsule;
-			checkKeySet(capsule, KeySection::Capsule, capsulePath, report);
-			if (!capsule.is_object())
-			{
-				continue;
-			}
-			if (capsule.contains(CapsuleFollow))
-			{
-				JointSelector follow;
-				parseSelector(capsule.at(CapsuleFollow), capsulePath + "." + CapsuleFollow, follow, report);
-			}
-			if (capsule.contains(CapsuleOffset))
-			{
-				const nlohmann::json& offset = capsule.at(CapsuleOffset);
-				const std::string offsetPath = capsulePath + "." + CapsuleOffset;
-				checkKeySet(offset, KeySection::CapsuleOffset, offsetPath, report);
-				if (offset.is_object())
-				{
-					checkVector(offset, OffsetTranslate, offsetPath);
-					checkVector(offset, OffsetRotate, offsetPath);
-				}
-			}
-			for (const char* key : { CapsuleRadius, CapsuleHalfLength })
-			{
-				if (capsule.contains(key) && !capsule.at(key).is_number())
-				{
-					report.addError(capsulePath + "." + key, "must be a number, got " + capsule.at(key).dump());
-				}
-			}
-		}
 	}
 
 	// The poseSolvers list's keys and the type of every value, so a wrong one is named here with its path and not by nlohmann.
@@ -1511,7 +1298,6 @@ namespace RigTemplateValidation
 			return;
 		}
 
-		checkCollisionKeys(templateJson, report);
 		if (templateJson.contains(PoseSolvers))
 		{
 			checkPoseSolverList(templateJson.at(PoseSolvers), report);
@@ -1648,8 +1434,7 @@ namespace RigTemplateValidation
 		}
 	}
 
-	void validateConnections(const RigRootData& rigData, const ModuleInterfaceMap& interfaces, ValidationReport& report,
-		const std::vector<CollisionDependency>& collisionDependencies)
+	void validateConnections(const RigRootData& rigData, const ModuleInterfaceMap& interfaces, ValidationReport& report)
 	{
 		std::set<std::string> declaredModules;
 		for (const RigModuleData& module : rigData.rigModules)
@@ -1673,22 +1458,8 @@ namespace RigTemplateValidation
 		}
 
 		validateConstraints(rigData.rigConstraints, declaredModules, interfaces, graph, report);
-		validateCollisions(rigData.rigCollisions, rigData.rigConstraints, declaredModules, interfaces, report);
 		validatePoseSolvers(rigData, declaredModules, interfaces, graph, report);
-		validateRemaps(rigData.rigRemaps, rigData.rigConstraints, rigData.rigCollisions, declaredModules, report);
-
-		// The module that drives the capsule's joint is upstream of the collided module. The edge leaves by no socket
-		// in particular, so no plug is blind to it.
-		for (const CollisionDependency& dependency : collisionDependencies)
-		{
-			std::string targetModule;
-			std::string targetPlug;
-			if (!StringUtils::splitIdentifier(dependency.target, targetModule, targetPlug) || interfaces.find(targetModule) == interfaces.end())
-			{
-				continue;   // reported by validateCollisions
-			}
-			graph[dependency.driverModule].push_back({ targetModule, std::string(), targetPlug });
-		}
+		validateRemaps(rigData.rigRemaps, rigData.rigConstraints, declaredModules, report);
 
 		CycleFinder(graph, interfaces, report, "parentStructure, matrixParentStructure and constraint drivers").run();
 		CycleFinder(dagGraph, interfaces, report, "DAG parents (parentStructure)").run();

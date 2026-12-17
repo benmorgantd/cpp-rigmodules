@@ -1,6 +1,5 @@
 #include "maya/nodes/Fixup.h"
 #include "maya/nodes/Constraints.h"
-#include "maya/nodes/PushOut.h"
 #include "maya/shared/RigModule.h"
 #include "maya/shared/RigTraversal.h"
 #include "maya/shared/Utilities.h"
@@ -204,11 +203,7 @@ MStatus RigFixupNode::spliceOut(const MObject& oFixup, MDagModifier& dagMod)
 		MPlug pDestination = destinations[d];
 		MPlug pRest;
 		const MFnDependencyNode fnDestination(pDestination.node());
-		if (fnDestination.typeId() == RigPushOutNode::id)
-		{
-			pRest = MPlug(pDestination.node(), RigPushOutNode::aParentRest);
-		}
-		else if (pDestination.isChild() && pDestination.parent().isElement())
+		if (pDestination.isChild() && pDestination.parent().isElement())
 		{
 			// A module's child plug: the rest is its sibling in the same element.
 			MObject oRestAttr = fnDestination.attribute(RigAttr::ChildPlugParentRestMatrix, &status);

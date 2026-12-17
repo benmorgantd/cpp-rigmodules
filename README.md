@@ -125,7 +125,6 @@ Details, `moduleArgs` and behaviour are in [docs/modules.md](docs/modules.md).
 | [docs/skeletons.md](docs/skeletons.md) | Skeleton files and the skeleton hash: when two skeletons are the same |
 | [docs/guides.md](docs/guides.md) | Skeleton guides: placement rigs that make a skeleton and its markers, the guide file and presets |
 | [docs/markers.md](docs/markers.md) | Markers: placed points that follow a joint, their file, hash and commands |
-| [docs/push-out.md](docs/push-out.md) | Push out: a control kept out of a capsule, in the template's `collisions` list, and the temporary capsule display |
 | [docs/pose-solver.md](docs/pose-solver.md) | Pose solver: poses an artist authors correct a control through a fixup, in the template's `poseSolvers` list, and the pose file |
 | [docs/remap.md](docs/remap.md) | Remap: a number bent through a sculptable curve, in the template's `remaps` list, and `getRigRemap` |
 | [docs/library.md](docs/library.md) | The pose and animation library: ControlPose and ControlAnim files, FBX, the folders |

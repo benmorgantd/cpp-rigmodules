@@ -49,9 +49,8 @@ Templates never name joints. Modules pick joints by their markup (`[side, usage]
 | `rigModules` | yes | Array of modules (below) |
 | `rigName` | no | Names the rig: its folder in the asset (`body`, `face`, `cine`), and with the asset's name the default namespace, `{asset name}_{rigName}` (D54). Lowercase letters, digits and `_`, because it names a folder in the asset: `Human` is an error, not converted. Defaults to `rigTemplateName` in snake_case (`HumanRigTest` becomes `human_rig_test`). A namespace holds one rig, whatever its name |
 | `constraints` | no | Array of constraints (below) |
-| `collisions` | no | Array of [push outs](push-out.md): a control kept out of a capsule. Built after every constraint, so each one runs after its target's constraint. The only `type` is `PushOut` |
-| `poseSolvers` | no | Array of [pose solvers](pose-solver.md) (below). Built after `constraints` and before `collisions` |
-| `remaps` | no | Array of [remaps](remap.md) (below). Built after `collisions` |
+| `poseSolvers` | no | Array of [pose solvers](pose-solver.md) (below). Built after `constraints` |
+| `remaps` | no | Array of [remaps](remap.md) (below). Built after `poseSolvers` |
 
 ## Markers
 
@@ -174,17 +173,13 @@ Changing the weights keeps the control in place whatever the type. On an `Orient
 
 A driver's `weight` takes a share of any type's effect, such as 20% of a wrist's twist: `"type": "Twist"` with one driver at `"weight": 0.2`. At 1 the control gets the full constraint from that driver. At 0 it gets none, and just follows its parent as if the constraint were not there, for every type, `Parent` included. In between, the pivot moves part of the way and the rotation turns part of the way (a slerp), so a `Twist` at 0.5 is close to half the twist. With several drivers each result is blended in driver order by the weights, and the control's own parent takes what is left under 1. With one driver the weight is rig data, set here or with `setRigConstraintWeights`, and is in no pose or animation. With two or more it is the control's `space_<label>` channel. A `Parent` constraint with weights under 1 reads its parent plug, so that plug needs a parent.
 
-## Collisions
-
-The `collisions` list holds [push outs](push-out.md): `{ "name": ..., "type": "PushOut", "target": "module.childPlug", "capsule": { ... } }`. It is a list of its own because collisions come after constraints: a push out on a plug runs after that plug's constraint. A plug takes at most one push out. `"mirror": true` copies it to the other side like a constraint (see [Mirroring](#mirroring)), with the capsule reflected across X for the copy. The keys, the capsule, the solve and the temporary display are on [push-out.md](push-out.md).
-
 ## Pose solvers
 
-The `poseSolvers` list holds [pose solvers](pose-solver.md): `{ "name": ..., "targets": [...], "drivers": [...] }`. It is built after `constraints` and before `collisions`, so a plug's chain runs constraint, fixup, push out. Every target plug gets one fixup, and a plug is the target of one solver at most.
+The `poseSolvers` list holds [pose solvers](pose-solver.md): `{ "name": ..., "targets": [...], "drivers": [...] }`. It is built after `constraints`, so a plug's chain runs constraint, then fixup. Every target plug gets one fixup, and a plug is the target of one solver at most.
 
 | Key | Required | Value |
 |---|---|---|
-| `name` | yes | The solver's node name, in the naming convention with the `_CON` kind. Unique among constraints, collisions and solvers |
+| `name` | yes | The solver's node name, in the naming convention with the `_CON` kind. Unique among constraints and solvers |
 | `targets` | yes | List of `module.childPlug` ids, each given one fixup. The plug needs a control and a module that lets a constraint feed it |
 | `drivers` | yes | List of drivers (below), at least one |
 | `mode` | no | `matrix` (default): drivers are socket or control world matrices. `float`: drivers are control channels |
@@ -199,11 +194,11 @@ A driver is `{ "source": ..., "weight": ..., "space": ... }`. In `matrix` mode `
 
 ## Remaps
 
-The `remaps` list holds [remaps](remap.md): `{ "name": ..., "channels": [...] }`. It is built after `collisions`. A remap has no `mirror` key: list both sides.
+The `remaps` list holds [remaps](remap.md): `{ "name": ..., "channels": [...] }`. It is built after `poseSolvers`. A remap has no `mirror` key: list both sides.
 
 | Key | Required | Value |
 |---|---|---|
-| `name` | yes | The node's name, in the naming convention with the `_CON` kind. Unique among constraints, collisions, solvers and remaps |
+| `name` | yes | The node's name, in the naming convention with the `_CON` kind. Unique among constraints, solvers and remaps |
 | `channels` | yes | List of channels (below), at least one |
 
 A channel's keys:

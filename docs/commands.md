@@ -3,7 +3,7 @@
 Every command:
 
 - Takes the nodes it acts on **by name**. None of them reads the selection, except `setRigMeshId`, `pruneToMaxInfluences`, `smoothSkinWeights` and `bakeDeltaMushToSkinCluster` when nothing is named.
-- Is undoable, apart from the queries `getRigControls`, `getRigControlInfo`, `getRigControlChannels`, `getRigControlSpace`, `getRigMirrorControl`, `getRigKeys`, `getRigInfo`, `getRigMarkers`, `getRigPushOutCapsule`, `getRigGuides`, `getRigJointPlanarity`, `getRigPoseSolver`, `getRigPoseSolverCandidates`, `getRigRemap`, `getRigTemplateSchema` and `validateRigTemplate`, and `saveRigControlShapes`, `saveRigSkinWeights`, `saveRigSkeleton`, `saveRigMarkers`, `saveRigGuides` and `saveRigSolverPoses` (they write a file and change nothing in the scene).
+- Is undoable, apart from the queries `getRigControls`, `getRigControlInfo`, `getRigControlChannels`, `getRigControlSpace`, `getRigMirrorControl`, `getRigKeys`, `getRigInfo`, `getRigMarkers`, `getRigGuides`, `getRigJointPlanarity`, `getRigPoseSolver`, `getRigPoseSolverCandidates`, `getRigRemap`, `getRigTemplateSchema` and `validateRigTemplate`, and `saveRigControlShapes`, `saveRigSkinWeights`, `saveRigSkeleton`, `saveRigMarkers`, `saveRigGuides` and `saveRigSolverPoses` (they write a file and change nothing in the scene).
 - Reports errors through `displayError`. From Python, the error text arrives as a `RuntimeError`.
 
 Examples use Python `maya.cmds` (`from maya import cmds`). Flags are keyword arguments named by their long flag name. A flag that can be given several times takes a list.
@@ -171,8 +171,8 @@ With no flag the result holds:
 |---|---|
 | `schemaVersion` | `1`. A tool that reads a newer one should say so |
 | `modules` | Each buildable module type: its `moduleVersion`, `portsComplete` (false when its sockets depend on the skeleton, so the list names only the ones always there) and its `args`. An arg has `key`, `kind` (`joint`, `joints`, `bool`, `int`, `float`, `choice`, `vector3`, `name`, `names`, `json`), `required`, and when they apply `default`, `minimum`, `maximum`, `choices`, `tip`, `needsAny`, `forbiddenWith` and `rangesWhenPresent` |
-| `keySets` | The keys each section of a template takes, as `required` and `optional` lists: `template`, `module`, `constraint`, `constraintDriver`, `collision`, `capsule`, `capsuleOffset`, `poseSolver`, `poseSolverDriver`, `remap` and `remapChannel` |
-| `controlShapes`, `constraintTypes`, `collisionTypes`, `sides`, `remapInterps` | The allowed values. The first constraint type is the default, and so is the first of `remapInterps` (`linear`, which a template leaves out) |
+| `keySets` | The keys each section of a template takes, as `required` and `optional` lists: `template`, `module`, `constraint`, `constraintDriver`, `poseSolver`, `poseSolverDriver`, `remap` and `remapChannel` |
+| `controlShapes`, `constraintTypes`, `sides`, `remapInterps` | The allowed values. The first constraint type is the default, and so is the first of `remapInterps` (`linear`, which a template leaves out) |
 | `poseSolver` | `modes`, `kernels` and `metrics`. The first of each is the default |
 | `naming` | `form`, `pattern` (a regular expression for a joint, control, module or constraint name) and `remapChannelPattern` |
 | `layoutModule`, `parentPrefix` | `layout_00_M_MOD` and `parent:` |
@@ -198,7 +198,7 @@ report["warnings"]
 |---|---|
 | `template` | The template's text. Required |
 
-It checks the keys, the header, the names, each module's type, version, `moduleArgs` and its child plugs and sockets, and every `parentStructure` and `matrixParentStructure` entry against the declared ports. It does not resolve joints, and it does not run the constraint, collision or loop checks, so an empty `errors` list is not a promise that `createRigFromTemplate` succeeds.
+It checks the keys, the header, the names, each module's type, version, `moduleArgs` and its child plugs and sockets, and every `parentStructure` and `matrixParentStructure` entry against the declared ports. It does not resolve joints, and it does not run the constraint or loop checks, so an empty `errors` list is not a promise that `createRigFromTemplate` succeeds.
 
 ## createRigConstraint
 
@@ -1487,46 +1487,6 @@ cmds.getRigJointPlanarity("skel:thigh_00_L_JNT", "skel:shin_00_L_JNT")
 # Returns [0.0, 0.0, 0.0, 0.0]
 ```
 
-## showRigPushOuts
-
-Makes a temporary capsule display for each [push out](push-out.md) of a rig, and returns the display nodes.
-
-```python
-cmds.showRigPushOuts(namespace="skel")
-# Returns ["skel:collarPush_00_L_CON_display"]
-```
-
-| Flag | Type | Meaning |
-|---|---|---|
-| `namespace` | string | The rig's namespace. Defaults to the current one |
-
-Each display is a blue `rigControlNode` named `<push out name>_display`, drawn as the capsule the solve uses, at the push out's stored offset, following the capsule's joint live. It has `radius` and `halfLength` attributes in the channel box. Move, rotate and resize it as you like: nothing here changes the rig. It uses two utility nodes (`multMatrix`, `composeMatrix`, from Maya's `matrixNodes` plugin, which it loads if needed). A namespace with no push outs warns and returns an empty list. It fails when a display is already there: hide them first. Undoable.
-
-## hideRigPushOuts
-
-Deletes the push-out displays of a namespace and the utility nodes behind them, and returns the names it deleted.
-
-```python
-cmds.hideRigPushOuts(namespace="skel")
-```
-
-| Flag | Type | Meaning |
-|---|---|---|
-| `namespace` | string | The rig's namespace. Defaults to the current one |
-
-Undoable.
-
-## getRigPushOutCapsule
-
-Returns the template's `capsule` object for a display, as JSON text.
-
-```python
-cmds.getRigPushOutCapsule("skel:collarPush_00_L_CON_display")
-# Returns '{"follow":["Center","head"],"radius":2.0,"halfLength":1.0,"offset":{"translate":[0.0,0.5,0.0],"rotate":[0.0,0.0,0.0]}}'
-```
-
-Object: a display node. `follow` is the markup of the joint the display follows, `radius` and `halfLength` its attributes, and `offset` its world matrix relative to that joint's, as translate and rotate in degrees (XYZ), rounded to 6 places. Paste the text into the `capsule` key of the collision and rebuild. A display with a scale is an error: change `radius` and `halfLength`, a capsule has no scale. Not undoable.
-
 ## setRigPose
 
 Adds a pose to a [pose solver](pose-solver.md), and returns its name. Without `capture` the pose is undefined: its weight is held at 0 and its fixups are the identity, so a rig can have the slot before anyone authors it.
@@ -1694,7 +1654,7 @@ cmds.createRigPoseSolvers(
 
 ## deleteRigPoseSolver
 
-Deletes a pose solver, its fixups, its ghosts and its draw, and returns the names of the nodes deleted. Each corrected plug goes back to what fed the fixup, with the rest it had, so the chain is the constraint then the push out again.
+Deletes a pose solver, its fixups, its ghosts and its draw, and returns the names of the nodes deleted. Each corrected plug goes back to what fed the fixup, with the rest it had, so the chain is the constraint again.
 
 ```python
 cmds.deleteRigPoseSolver("hero_body:shoulderFix_00_L_CON")

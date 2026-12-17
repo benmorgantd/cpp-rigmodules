@@ -12,7 +12,7 @@ Run it with mayapy (set nothing else up: it loads a copy of the plugin and the p
 
 human    imports the asset's skeleton `--count` times, builds the asset's template on each, and keys every
          control on every frame through a cycle of load, mirror, flip and zero poses.
-complex  generates a 420 joint skeleton and a template with 103 constraints (Parent, Orient, Point, Swing and Twist), 16 push outs (D79), Aim modules,
+complex  generates a 420 joint skeleton and a template with 103 constraints (Parent, Orient, Point, Swing and Twist), Aim modules,
          TwoBoneIk limbs, split limbs (a TwoBoneIk and an anchored Ribbon, D80) and Ribbons, builds it `--count` times, and keys a -90 to 90 range of motion on every control's rotate X, Y
          and Z, plus the limbs' handles, poles, roll and settings (blend, stretch, soft, pin) through every branch.
 
@@ -233,21 +233,9 @@ def aim_specs():
     ]
 
 
-def collision_specs():
-    """Push outs (D79), written for the side the chain is on: the Left ones are mirrored. `chain` is the module base the push out
-    is on (its start plug, which also has a space constraint, so the push out runs after one), `follow` the joint (side, base,
-    index) its capsule follows. The capes (Center) are pushed out of the spine, the pads and feathers (Left, and Right by
-    the mirror) out of the spine and the arm."""
-    specs = [{"chain": "cape%d" % (k + 1), "side": "Center", "follow": ("Center", "spine", 3)} for k in range(4)]
-    specs.append({"chain": "pad", "side": "Left", "follow": ("Center", "spine", 4)})
-    specs += [{"chain": "feather%d" % (k + 1), "side": "Left", "follow": ("Left", "arm", 1)} for k in range(5)]
-    return specs
-
-
 def pose_solver_specs():
     """Pose solvers (D98), written for the side the chains are on: the Left one is mirrored. `base` names the solver, `chains` are the
-    module bases whose start plugs get a fixup (they also have a space constraint and a push out, so the chain is the full
-    constraint, fixup, push out), `driver` the module id whose motion is measured, and `space` the module id whose frame it is
+    module bases whose start plugs get a fixup (they also have a space constraint, so the chain is constraint, fixup), `driver` the module id whose motion is measured, and `space` the module id whose frame it is
     measured in. The feathers are corrected by the arm, the capes by the neck."""
     return [
         {"base": "featherPose", "side": "Left", "chains": ["feather%d" % (k + 1) for k in range(5)], "driver": ("arm", "Left", "end"),
@@ -728,21 +716,6 @@ def build_template(fk_style=False, pose_dir=None):
         if side == "Left":
             module["mirror"] = True
         modules.append(module)
-    collisions = []
-    for spec in collision_specs():
-        side = spec["side"]
-        follow_side, follow_base, follow_index = spec["follow"]
-        entry = {
-            "name": constraint_name(spec["chain"] + "Push", side),
-            "type": "PushOut",
-            "target": "%s.start" % module_name(spec["chain"], side),
-            "capsule": {"follow": [follow_side, usage_name(follow_base, follow_index)], "radius": 0.25, "halfLength": 0.3,
-                        "offset": {"translate": [0, 0, 0.15], "rotate": [0, 0, 0]}},
-            "margin": 0.02,
-        }
-        if side == "Left":
-            entry["mirror"] = True
-        collisions.append(entry)
     pose_solvers = []
     pose_files = write_pose_files(pose_dir) if pose_dir else {}
     for spec in pose_solver_specs():
@@ -772,7 +745,6 @@ def build_template(fk_style=False, pose_dir=None):
         "rigModules": modules,
         "constraints": constraints,
         "poseSolvers": pose_solvers,
-        "collisions": collisions,
         "remaps": remaps,
     }
 
@@ -825,10 +797,6 @@ def attachment_template():
 
 def built_constraint_count(template):
     return sum(2 if entry.get("mirror") else 1 for entry in template["constraints"])
-
-
-def built_collision_count(template):
-    return sum(2 if entry.get("mirror") else 1 for entry in template.get("collisions", []))
 
 
 def built_fixup_count(template):
@@ -1094,7 +1062,6 @@ def make_complex(args):
     joints = joint_layout()
     assert len(joints) == 420, len(joints)
     assert constraints == 103, constraints
-    assert built_collision_count(template) == 16, built_collision_count(template)
     assert built_fixup_count(template) == 14, built_fixup_count(template)
     assert sum(len(remap["channels"]) for remap in template["remaps"]) == 18, "remap channels"
     template_file = os.path.join(out, "complex_template.json").replace("\\", "/")

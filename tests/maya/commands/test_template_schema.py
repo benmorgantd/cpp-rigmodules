@@ -55,7 +55,6 @@ class GetRigTemplateSchema(RigTestCase):
         schema = self.schema()
         self.assertIn("Box", schema["controlShapes"])
         self.assertEqual(schema["constraintTypes"][0], "Parent")
-        self.assertEqual(schema["collisionTypes"], ["PushOut"])
         self.assertEqual(schema["poseSolver"]["modes"], ["matrix", "float"])
         self.assertIn("gaussian", schema["poseSolver"]["kernels"])
         self.assertIn("rotation", schema["poseSolver"]["metrics"])
@@ -72,8 +71,8 @@ class GetRigTemplateSchema(RigTestCase):
 
     def test_key_sets_list_every_section(self):
         key_sets = self.schema()["keySets"]
-        self.assertEqual(set(key_sets), {"template", "module", "constraint", "constraintDriver", "collision", "capsule",
-                                         "capsuleOffset", "poseSolver", "poseSolverDriver", "remap", "remapChannel"})
+        self.assertEqual(set(key_sets), {"template", "module", "constraint", "constraintDriver",
+                                         "poseSolver", "poseSolverDriver", "remap", "remapChannel"})
         self.assertIn("rigModules", key_sets["template"]["required"])
         self.assertIn("matrixParentStructure", key_sets["module"]["optional"])
 

@@ -97,10 +97,6 @@ bool parseRigTemplate(const std::string& text, const std::string& filePath, RigR
         {
             rigData.rigConstraints = jsonData.at(TemplateKey::Constraints).get<std::vector<RigConstraintData>>();
         }
-        if (jsonData.contains(TemplateKey::Collisions))
-        {
-            rigData.rigCollisions = jsonData.at(TemplateKey::Collisions).get<std::vector<RigCollisionData>>();
-        }
         if (jsonData.contains(TemplateKey::PoseSolvers))
         {
             rigData.rigPoseSolvers = jsonData.at(TemplateKey::PoseSolvers).get<std::vector<RigPoseSolverData>>();
