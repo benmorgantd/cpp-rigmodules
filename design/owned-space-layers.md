@@ -1,6 +1,6 @@
 # A user space on a control whose module owns its space (proposal, extends D90, D91, D52)
 
-**Status:** phase 1 (the pole takes user drivers) built and committed 2026-12-16 on `unify-control-pipeline`, signed off with the rule that the pole refuses own-module drivers. The pole control has no rotate channels, so a driver that turns its frame turns the pole in the world, and only its position is held when drivers are made or switched. Phase 2 (settings) is written up in section 15 for sign-off (2026-12-16, nothing built): the settings control follows only what does not depend on the limb, as the pole does, with no node change. Following the limb's end or the `index_2` bind joint was dropped at the author's direction (2026-12-16): it needs three output splits behind the ik target. Phase 3 (`layers`, panel) is proposed, not built, not signed off. The rest of this page is the original proposal. Everything about the code is from reading `RigTemplateValidation.cpp`, `TwoBoneIkSolve.cpp`, `TwoBoneIkModule.cpp`, `SlotOverrideSolve.h` and the decision entries, not from running a scene. Section 9 (the Rig Template Editor) rests on one scratch probe of mayadev's `build_graph`, nothing kept. Section 10 answers the author's question about pose solvers.
+**Status:** phase 1 (the pole takes user drivers) built and committed 2026-12-16 on `unify-control-pipeline`, signed off with the rule that the pole refuses own-module drivers. The pole control has no rotate channels, so a driver that turns its frame turns the pole in the world, and only its position is held when drivers are made or switched. Phase 2 (settings) is signed off by the author (2026-12-16, section 15, nothing built yet): the settings control follows only what does not depend on the limb, as the pole does, with no node change. Following the limb's end or the `index_2` bind joint was dropped at the author's direction (2026-12-16): it needs three output splits behind the ik target. Phase 3 (`layers`, panel) is proposed, not built, not signed off. The rest of this page is the original proposal. Everything about the code is from reading `RigTemplateValidation.cpp`, `TwoBoneIkSolve.cpp`, `TwoBoneIkModule.cpp`, `SlotOverrideSolve.h` and the decision entries, not from running a scene. Section 9 (the Rig Template Editor) rests on one scratch probe of mayadev's `build_graph`, nothing kept. Section 10 answers the author's question about pose solvers.
 
 ## 1. Animator-facing problem
 
@@ -224,5 +224,7 @@ Added: `ownedControls` gains Settings and a per-control reason (both internal), 
 
 ### 15.8 Questions for the author
 
-1. **Is the one-line reason string per owned control in `ModuleInterface` acceptable?** Recommendation: yes, it is two lines and avoids a slot branch in the validator.
-2. **Accept that a locked, hidden settings control is not held when a driver changes.** Recommendation: yes, the animator never moves it.
+1. ~~A reason string per owned control in `ModuleInterface`?~~ Answered 2026-12-16 (author): yes.
+2. ~~Accept that a locked, hidden settings control is not held when a driver changes?~~ Answered 2026-12-16 (author): yes.
+
+Phase 2 is signed off as written. Its decision entry (a D90 amendment and an Index change) lands in the commit that builds it, as `design/CLAUDE.md` says.
