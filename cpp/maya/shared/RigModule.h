@@ -153,9 +153,11 @@ struct ModuleDescriptor
 	std::vector<ModuleInverseChannel> inverseChannels;
 	// Set only by a module whose inverse reads stored rests beyond its controls' (ReverseFoot's pivots and ankle).
 	ModuleInverseRestFn readInverseRest = nullptr;
-	// The slots of controls that sit on a child plug whose space the module owns and that still take slot drivers on top of it
-	// (TwoBoneIk's pole). A control with a child plug is otherwise not a slot target. Same list as ModuleInterface::ownedControls.
-	std::vector<std::size_t> ownedControls;
+	// The slots of controls that sit on a child plug and take slot drivers instead of a plug constraint (TwoBoneIk's pole and settings). A
+	// control with a child plug is otherwise not a slot target. Same list as ModuleInterface::slotPlugControls.
+	std::vector<std::size_t> slotPlugControls;
+	// Which controls of its own module a slot control may follow, as ModuleInterface::ownDriverLimits.
+	std::vector<OwnDriverLimit> ownDriverLimits;
 };
 
 // Result of solving one control step. Shared by every module that carries controls.

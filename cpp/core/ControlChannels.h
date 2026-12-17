@@ -30,19 +30,9 @@ using ControlChannelList = std::vector<std::pair<std::string, std::vector<Contro
 // One JSON object keyed by control name. Keys in ControlChannelKey, mirror names in ChannelMirror.
 std::string serializeControlChannels(const ControlChannelList& controls);
 
-// One layer of a control's space: a module-owned `space` enum (labels and `current`) or the user's drivers (labels and `weights`).
-struct ControlSpaceLayer
-{
-	std::string kind;   // ControlSpaceLayerKind
-	std::vector<std::string> labels;
-	std::vector<double> weights;   // drivers layer only
-	int current = -1;              // owned layer only
-};
-
-// A control's space switch: the rigConstraint node that holds its drivers (a constraint space) or the
-// module that reads the enum itself (a module-owned space, design/two-bone-ik.md section 4.4), one of the two and the other empty; the
-// labels in order. A constraint's drivers each have a weight (`weights`, one per label, `current` -1); a module-owned space has the
-// value its `space` enum is on now (`current`) and no weights.
+// A control's space switch: the rigConstraint node that holds its drivers, or empty for a slot override (the module holds them), and
+// the drivers' labels in order, each with a weight (`weights`, one per label). `module` and `current` are the keys of the shape from
+// when a module could own a space: they stay, always empty and -1, so a reader of that shape still works.
 struct ControlSpace
 {
 	std::string constraint;
@@ -50,9 +40,6 @@ struct ControlSpace
 	std::vector<std::string> labels;
 	std::vector<double> weights;
 	int current = -1;
-	// The same space by layer, owned first. The fields above describe the first layer (for a driven pole, the owned one), so a reader
-	// that does not know layers still works.
-	std::vector<ControlSpaceLayer> layers;
 };
 
 // The channel that holds a driver's weight on the control of a constraint with two or more drivers: "space_" and the driver's label,
@@ -61,7 +48,7 @@ struct ControlSpace
 std::string driverWeightChannelName(const std::string& label);
 
 // One JSON object: {"constraint": "hero:arm_00_L_CON", "module": "", "labels": ["World", "Chest"], "weights": [0.0, 1.0], "current": -1}.
-// Keys in ControlSpaceKey. Adds "layers": [{"kind": "owned", "labels": [...], "current": 0}, {"kind": "drivers", "labels": [...], "weights": [...]}].
+// Keys in ControlSpaceKey.
 std::string serializeControlSpace(const ControlSpace& space);
 
 // One constraint of a rig as getRigConstraints reports it. A driver's source is its id, "module.name", and its label is the name the

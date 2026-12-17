@@ -119,10 +119,10 @@ public:
 	// Keeps a control's world matrix through a change to what drives its space. The control hangs from its module's output
 	// (offsetParentMatrix, inheritsTransform off). This reads that output, runs `change`, reads it again (the module has
 	// re-evaluated), then queues the control's translate, rotate and scale as L' = L * OPM_old * OPM_new^-1 and runs the
-	// modifier. `change` queues what switches the space (a weight, an enum, a new driver) and must run dagMod.doIt() itself,
+	// modifier. `change` queues what switches the space (a weight, a new driver) and must run dagMod.doIt() itself,
 	// since the new output can only be read once it has. No module or constraint has to rebuild the blend by hand. A locked or
 	// driven channel keeps its value and warns. The one home of the formula, shared by the constraint and slot driver
-	// switches and by module-owned spaces (setRigControlSpace).
+	// switches (setRigControlSpace).
 	static MStatus matchControlAround(const MObject& oControl, MDagModifier& dagMod, const std::function<MStatus()>& change);
 
 	// Every channel of every control in the scope goes to its rest. outChangedNames lists the controls that moved.

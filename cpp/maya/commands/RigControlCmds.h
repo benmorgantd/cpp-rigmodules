@@ -97,8 +97,9 @@ public:
 
 // cmds.getRigControlSpace("rig:arm_00_L_CTRL")
 //   -> a JSON object {"constraint": ..., "module": ..., "labels": [...], "current": n}, keys in ControlSpaceKey,
-//   or an empty string for a control with no space switch. A constraint space names the constraint and a
-//   module-owned space (the TwoBoneIk pole's) names the module, the other being empty. Exactly one control, by name.
+//   or an empty string for a control with no space switch. A constraint space names the constraint, a slot override
+//   (a TwoBoneIk pole's drivers, an FkChain control's) names the control; "module" is empty and "current" is -1,
+//   the keys of the shape from when a module could own a space. Exactly one control, by name.
 //   Query only, so not undoable.
 class GetRigControlSpaceCmd : public MPxCommand
 {

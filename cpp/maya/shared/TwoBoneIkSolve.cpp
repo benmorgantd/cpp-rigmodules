@@ -116,10 +116,21 @@ void TwoBoneIkSolve::computeLimbFrames(const TwoBoneIkResult& solve, const MVect
 
 MMatrix TwoBoneIkSolve::poleDelta(const TwoBoneIkEval& eval, const MMatrix& mIkWorld)
 {
-	const MMatrix mOwned = eval.poleFollowsIk
-		? MathUtils::computeDeltaFromRest(eval.mRest[TwoBoneIkSlot::Ik], mIkWorld)
-		: eval.mPoleParentDelta;
-	return SlotOverrideSolve::apply(eval.slotDrivers, TwoBoneIkSlot::Pole, eval.mRest[TwoBoneIkSlot::Pole], mOwned);
+	const bool followsHandle = std::any_of(eval.slotDrivers.begin(), eval.slotDrivers.end(), [](const SlotDriverInput& driver)
+		{
+			return driver.slot == TwoBoneIkSlot::Pole && driver.internal >= 0 && driver.weight > 0.0;
+		});
+	if (!followsHandle)
+	{
+		return SlotOverrideSolve::apply(eval.slotDrivers, TwoBoneIkSlot::Pole, eval.mRest[TwoBoneIkSlot::Pole], eval.mPoleParentDelta);
+	}
+	// The driver follows the handle's catalog entry: the only own-module control the pole may follow (the template refuses the others).
+	// The handle's solved motion is filled in here because it is solved in evaluate, after the controls before it.
+	std::vector<SlotDriverInput> drivers = eval.slotDrivers;
+	std::vector<MMatrix> motions(TwoBoneIkSlot::Ik + 1, MMatrix::identity);
+	motions[TwoBoneIkSlot::Ik] = MathUtils::computeDeltaFromRest(eval.mRest[TwoBoneIkSlot::Ik], mIkWorld);
+	SlotOverrideSolve::setInternalMotion(drivers, TwoBoneIkSlot::Pole, motions);
+	return SlotOverrideSolve::apply(drivers, TwoBoneIkSlot::Pole, eval.mRest[TwoBoneIkSlot::Pole], eval.mPoleParentDelta);
 }
 
 MMatrix TwoBoneIkSolve::settingsDelta(const TwoBoneIkEval& eval)
@@ -346,10 +357,15 @@ ModuleInterface TwoBoneIkSolve::makeInterface()
 	moduleInterface.blendSource = RigAttr::IkFkBlend;
 	moduleInterface.takesSlotDrivers = true;   // the FK lower and end controls have no child plug
 	moduleInterface.plugControls = { TwoBoneIkSlot::Ik, TwoBoneIkSlot::Pole, TwoBoneIkSlot::Settings, TwoBoneIkSlot::IkStart };
-	// The pole keeps its Parent and Ik space and takes the user's drivers on top of it. The settings control feeds no joint, and it
-	// follows nothing in its limb: the end joint is the solve's result, which depends on the ik target.
-	moduleInterface.ownedControls = { TwoBoneIkSlot::Pole, TwoBoneIkSlot::Settings };
-	moduleInterface.ownedReasons = { ModuleArgSchema::OwnedReason::TwoBoneIkPole, ModuleArgSchema::OwnedReason::TwoBoneIkSettings };
+	// The pole and settings controls take slot drivers and refuse a plug constraint (the module reads their plugs itself). The pole may
+	// follow the IK handle, which the solve has before the pole, and no other control of the limb: the joints are solved from the pole.
+	// The settings control feeds no joint, and follows nothing in its limb: the end joint is the solve's result, which depends on the ik target.
+	moduleInterface.slotPlugControls = { TwoBoneIkSlot::Pole, TwoBoneIkSlot::Settings };
+	moduleInterface.ownDriverLimits =
+	{
+		{ TwoBoneIkSlot::Pole, { TwoBoneIkSlot::Ik }, ModuleArgSchema::OwnDriverReason::TwoBoneIkPole },
+		{ TwoBoneIkSlot::Settings, {}, ModuleArgSchema::OwnDriverReason::TwoBoneIkSettings },
+	};
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Start, true, true, "" });
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Ik, true, true, "" });
 	moduleInterface.childPlugs.push_back(ModulePlugInfo{ PlugAndSocketNames::Pole, true, false, "" });
@@ -372,9 +388,8 @@ bool TwoBoneIkSolve::planSlots(const TwoBoneIkArgs& ikArgs, PlanContext& ctx, st
 {
 	const std::string argsPath = ctx.where + "." + TemplateKey::ModuleArgs;
 	bool valid = true;
-	// The schema has already checked the arguments' own values: ikFkBlend's range, poleParentDefault's choices, that ikAlignToPole has
+	// The schema has already checked the arguments' own values: ikFkBlend's range, that ikAlignToPole has
 	// ikOrientToWorld, the three joints and that an offset is empty or [x, y, z].
-	const bool poleInIk = ikArgs.poleParentDefault == PoleParentDefault::Ik;
 
 	// An offset is empty (the default) or three numbers. The other side of a mirrored module is the reflection across the YZ plane
 	//, so a world offset's X is negated there.
@@ -491,7 +506,6 @@ bool TwoBoneIkSolve::planSlots(const TwoBoneIkArgs& ikArgs, PlanContext& ctx, st
 		restWorlds[slot] = slots[slot].mRestWorld;
 	}
 	outRest = computeRest(restWorlds);
-	outRest.poleSpace = poleInIk ? PoleSpaceLabels::IkIndex : PoleSpaceLabels::ParentIndex;
 	return true;
 }
 

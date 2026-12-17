@@ -167,11 +167,11 @@ ports = json.loads(cmds.getRigTemplateSchema(moduleType="Ribbon", moduleArgs=jso
 # The controls and driver names of a module with these arguments
 arm = {"controlName": "arm", "joints": [["Left", "upperArm"], ["Left", "lowerArm"], ["Left", "hand"]]}
 result = json.loads(cmds.getRigTemplateSchema(moduleType="TwoBoneIk", moduleArgs=json.dumps(arm)))
-result["controls"][4]   # {"side": "Left", "usage": "armPole", "kind": "owned", "plug": "pole", "driver": "armPole_00_L", "driverFromJoint": False}
+result["controls"][4]   # {"side": "Left", "usage": "armPole", "kind": "slot", "plug": "pole", "driver": "armPole_00_L", "driverFromJoint": False}
 result["drivers"]       # ["upperArm_00_L", ..., "armPole_00_L", ..., "start", "end", "index_0", ...]
 ```
 
-With `moduleType`, the result holds `ports`, `controls`, `controlsComplete` and `drivers`. A control has `side` and `usage` (its control markup), `kind`, `plug` (for a `plug` or `owned` control), `driver` (its name in the module's driver catalog, so `module.driver` is a constraint driver) and `driverFromJoint`. The `kind` says how a constraint reaches it: `plug` (a child plug of its own: the constraint's `target`), `slot` (no child plug: its `targetControl`), `owned` (a plug whose space the module owns: its `targetControl`, layered on that space) or `derived` (a driver only, such as a Ribbon's ik controls and tweakers). `driverFromJoint` is true for a control that drives a joint: the build names it from the joint's name in the skeleton, which the template alone cannot say, so `driver` is the name its usage gives and is right when the joint follows the naming convention. `controlsComplete` is false when the module has controls the list leaves out (an FkHierarchy has one per joint under its root, so only its root is listed). `drivers` is every control's `driver`, then every socket.
+With `moduleType`, the result holds `ports`, `controls`, `controlsComplete` and `drivers`. A control has `side` and `usage` (its control markup), `kind`, `plug` (for a `plug` control, and for a `slot` control that sits on a child plug), `driver` (its name in the module's driver catalog, so `module.driver` is a constraint driver) and `driverFromJoint`. The `kind` says how a constraint reaches it: `plug` (a child plug of its own: the constraint's `target`), `slot` (its `targetControl`: a control with no child plug, or one on a child plug that takes slot drivers and refuses a plug constraint, the TwoBoneIk pole and settings control) or `derived` (a driver only, such as a Ribbon's ik controls and tweakers). `driverFromJoint` is true for a control that drives a joint: the build names it from the joint's name in the skeleton, which the template alone cannot say, so `driver` is the name its usage gives and is right when the joint follows the naming convention. `controlsComplete` is false when the module has controls the list leaves out (an FkHierarchy has one per joint under its root, so only its root is listed). `drivers` is every control's `driver`, then every socket.
 
 With no flag the result holds:
 
@@ -187,10 +187,10 @@ With no flag the result holds:
 
 | Flag | Meaning |
 |---|---|
-| `moduleType` | Returns `{"ports": [...], "controls": [...], "controlsComplete": bool, "drivers": [...]}` for this module type instead. A port whose control has a module-owned space (the TwoBoneIk `pole` and `settings`) has an `owned` key: why a constraint on the plug is refused and the control's `targetControl` is used instead. An unknown type is an error |
+| `moduleType` | Returns `{"ports": [...], "controls": [...], "controlsComplete": bool, "drivers": [...]}` for this module type instead. A port whose control takes slot drivers and refuses a plug constraint (the TwoBoneIk `pole` and `settings`) has `"slotOnly": true`: use the control's `targetControl` instead. An unknown type is an error |
 | `moduleArgs` | JSON text of the module's `moduleArgs`, an object. Needs `moduleType`. Without it the ports are those of a module with no arguments |
 
-A port is `{"name", "side", "role", "tag", "matrixOnly"}`. `side` is `plug` (a child plug) or `socket`. `role` is `chain`, `control`, `bind`, `ik`, `aim` or `matrix`, for colouring. `tag` is a word or two for what it is (`ik control`, `bind joint 3`). `matrixOnly` marks a child plug with no control, which can only name where its matrix comes from (`matrixParentStructure`). Plugs come first, then sockets, in the module's own order.
+A port is `{"name", "side", "role", "tag", "matrixOnly"}`, plus `slotOnly` where it is true. `side` is `plug` (a child plug) or `socket`. `role` is `chain`, `control`, `bind`, `ik`, `aim` or `matrix`, for colouring. `tag` is a word or two for what it is (`ik control`, `bind joint 3`). `matrixOnly` marks a child plug with no control, which can only name where its matrix comes from (`matrixParentStructure`). Plugs come first, then sockets, in the module's own order.
 
 ## validateRigTemplate
 
@@ -210,7 +210,7 @@ It checks the keys, the header, the names, each module's type, version, `moduleA
 
 ## createRigConstraint
 
-Adds a weighted space switch to a rig control after the build. Templates can declare the same thing in `constraints` ([templates.md](templates.md#constraints)). The TwoBoneIk's pole and settings control take it too: their drivers sit on top of the module's own space ([modules.md](modules.md#twoboneik)), and [`getRigControlSpace`](#getrigcontrolspace) reports both layers.
+Adds a weighted space switch to a rig control after the build. Templates can declare the same thing in `constraints` ([templates.md](templates.md#constraints)). The TwoBoneIk's pole and settings control take it too, as slot drivers ([modules.md](modules.md#twoboneik)): the pole may follow its own limb's IK control.
 
 ```python
 cmds.createRigConstraint("hero_body:arm_00_L_CTRL", driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"], weight=[0.0, 1.0])
@@ -241,7 +241,7 @@ cmds.createRigConstraint("hero_body:forearmTwist_00_L_CTRL", driver=["arm_00_L_M
 - An Orient, Point, Swing or Twist constraint fails on a child plug with no parent connected. A built rig always has one, `layout_00_M_MOD.end` by default.
 - A Parent constraint with weights under 1 also reads the child plug's parent, so it fails on a plug with none.
 - The node is a `rigConstraint`, and its `constraintType` attribute holds the type.
-- **Weights.** With one driver its weight stays on the constraint, not keyable. With two or more, each weight is a keyable 0 to 1 channel on the control, `space_<label>` (rest 0, `mirrorCopy`). There is no `space` enum.
+- **Weights.** With one driver its weight stays on the constraint, not keyable. With two or more, each weight is a keyable 0 to 1 channel on the control, `space_<label>` (rest 0, `mirrorCopy`).
 - The control does not move. On a posed rig its translate, rotate and scale are changed to keep it in place, the same match `setRigConstraintWeights` does. At rest nothing changes.
 
 ## setRigConstraintWeights
@@ -334,7 +334,7 @@ cmds.setRigIkFkBlend("hero_body:arm_00_L_MOD", blend=1)                   # to I
 Object: one of the limb's seven controls, or its module node. A joint is not accepted.
 
 - **What it writes.** The FK start, lower and end controls from the limb's three joints, and the IK handle and pole from the same joints, each in the control's own rotate order and as the euler nearest its current rotation. Both sides are written every time, so the side you switch away from is also current. The values are the ones [`poseRigFromJointPose`](#poserigfromjointpose) writes for the same pose (the module's [inverse](modules.md#restoring-a-limb-from-joints)), and the limb's `stretch`, `soft`, `pin`, `roll` and pole `space` are the scene's current ones.
-- **No pop at blend 0 and 1.** The joints are where they were after the switch, in either direction, with a space switch on the IK handle, the pole in `Ik` space, and stretch, soft, pin and roll set.
+- **No pop at blend 0 and 1.** The joints are where they were after the switch, in either direction, with a space switch on the IK handle, the pole following the handle, and stretch, soft, pin and roll set.
 - **With a [ReverseFoot](modules.md#reversefoot) on the limb.** The foot is matched with the limb, both sides every time, in the same undo step. The toe FK control is written so the FK toe is where the toe is, and `toeTap` so the IK toe is there too. The handle is placed so the foot's channels land the ankle where it is, and the foot's other channels are kept. So neither the ankle nor the toe pops in either direction. One exception: `toeTap` is a pitch, so from FK to IK a toe FK control turned in roll or swivel can't be held. The toe gets the pitch, and the command warns.
 - **Warnings.** A pose IK can't make (bone lengths other than the rig's with `stretch` and `pin` off, or a limb past its reach) warns: IK is as near as the limb gets, and FK matches exactly. A current `ikFkBlend` between 0 and 1 warns that the IK side is approximate. A locked or driven channel keeps its value and warns when that value isn't the match's. A locked or driven `ikFkBlend` is left alone and warned about.
 - Sets values and keys nothing: a keyed switch is a tool built on this command. Undoable as one step. Everything is checked before anything is written.
@@ -479,42 +479,35 @@ Objects: one or more rig controls. Returns a JSON object keyed by control name. 
 
 ## getRigControlSpace
 
-Reports a control's space switch: who owns it, the space labels and the space the control is in now. It reports both kinds of space: a [constraint](#createrigconstraint) space (a `rigConstraint` holds the drivers) and a [module-owned](controls.md#channels) space (the [TwoBoneIk](modules.md#twoboneik) pole's `Parent` and `Ik`). Switch either kind with [`setRigControlSpace`](#setrigcontrolspace).
+Reports a control's space switch: the space labels and each driver's weight. A control's space is its drivers: a [constraint](#createrigconstraint) (a `rigConstraint` holds them) or slot drivers (the module holds them). Switch it with [`setRigControlSpace`](#setrigcontrolspace).
 
 ```python
 import json
 text = cmds.getRigControlSpace("hero_body:arm_00_L_CTRL")
 json.loads(text)
-# {"constraint": "hero_body:arm_00_L_CON", "module": "", "labels": ["World", "Chest"], "weights": [0.0, 1.0], "current": -1,
-#  "layers": [{"kind": "drivers", "labels": ["World", "Chest"], "weights": [0.0, 1.0]}]}
-text = cmds.getRigControlSpace("hero_body:armPole_00_L_CTRL")
-json.loads(text)
-# {"constraint": "", "module": "hero_body:arm_00_L_MOD", "labels": ["Parent", "Ik"], "weights": [], "current": 0,
-#  "layers": [{"kind": "owned", "labels": ["Parent", "Ik"], "current": 0}]}
+# {"constraint": "hero_body:arm_00_L_CON", "module": "", "labels": ["World", "Chest"], "weights": [0.0, 1.0], "current": -1}
+cmds.getRigControlSpace("hero_body:armPole_00_L_CTRL")   # "": the pole has no drivers
 ```
 
-Object: exactly one rig control. Returns a JSON string, or an empty string for a control that has no space switch. A control built with a single driver has none: the weights are a switch only for two or more drivers. A control with a module-owned space that also has user drivers (the pole) reports even one driver, as its second layer. From Python, [`rigmodules.query.find_control_space`](python.md#rigmodulesquery) wraps it.
-
-A control can have two layers of space (the pole: its module's own `Parent` and `Ik`, with the user's drivers on top). `layers` lists them, owned first. The other keys keep their meaning and describe the first layer, so a reader that does not know `layers` still sees the owned space of a pole.
+Object: exactly one rig control. Returns a JSON string, or an empty string for a control that has no space switch. A control built with a single driver has none: the weights are a switch only for two or more drivers. From Python, [`rigmodules.query.find_control_space`](python.md#rigmodulesquery) wraps it.
 
 | Key | Meaning |
 |---|---|
-| `constraint` | The `rigConstraint` node of a constraint space, which `setRigConstraintWeights` takes. Empty for a module-owned space, and for a control that took its drivers on its module. |
-| `module` | The module node of a module-owned space. Empty for a constraint space. |
-| `labels` | The space labels in order. For a constraint, the drivers' labels in driver order. For a module-owned space, the order of its `space` enum. |
-| `weights` | A constraint space: each driver's weight, in the order of `labels`. Empty for a module-owned space. |
-| `current` | A module-owned space: the index into `labels` that the control is in now. A constraint space: -1, since the weights say where the control is. |
-| `layers` | A list of `{kind, labels, ...}`, owned layer first. `kind` `"owned"` (a module's `space` enum) has `labels` and `current`, and only a control whose module owns its space (the pole) has one. `kind` `"drivers"` (the user's drivers) has `labels` and `weights` in the same order, and a control that has drivers has one, the settings control's only layer. Switch the owned layer with `setRigControlSpace`, and set the drivers' weights with `setRigConstraintWeights` on the control's name: neither changes the other's values. |
+| `constraint` | The `rigConstraint` node of a constraint space, which `setRigConstraintWeights` takes. For slot drivers, the control's own name. |
+| `module` | Always empty. |
+| `labels` | The space labels in order: the drivers' labels in driver order. |
+| `weights` | Each driver's weight, in the order of `labels`. |
+| `current` | Always -1: the weights say where the control is. |
 
 - Not undoable: it changes nothing.
 
 ## setRigControlSpace
 
-Switches a control to another space and keeps the control where it is in the world. One command for both kinds of space: a [constraint](#createrigconstraint) space and a module-owned space (the [TwoBoneIk](modules.md#twoboneik) pole's `Parent` and `Ik`). It names the control, so a tool needs no constraint or module name: [`getRigControlSpace`](#getrigcontrolspace) lists the labels.
+Switches a control to another space and keeps the control where it is in the world. It names the control, so a tool needs no constraint or module name: [`getRigControlSpace`](#getrigcontrolspace) lists the labels.
 
 ```python
 cmds.setRigControlSpace("hero_body:arm_00_L_CTRL", label="Chest")
-cmds.setRigControlSpace("hero_body:armPole_00_L_CTRL", space=1)    # the pole follows the IK handle
+cmds.setRigControlSpace("hero_body:armPole_00_L_CTRL", label="Ik")   # a pole with two drivers, one of them the IK handle
 ```
 
 | Flag | Type | Meaning |
@@ -524,11 +517,11 @@ cmds.setRigControlSpace("hero_body:armPole_00_L_CTRL", space=1)    # the pole fo
 
 Object: exactly one rig control, by name. Give exactly one of `space` or `label`.
 
-- **Keeps the control's world matrix.** The control's translate, rotate and scale are rewritten by the same formula as [`setRigConstraintWeights`](#setrigconstraintweights). For a constraint space the new space is that driver at weight 1 and the others at 0, and the command does what `setRigConstraintWeights` does. For a module-owned space it reads the delta of the space the control is in now and of the new one from the module.
-- **The current space** of a module-owned space is the control's `space` enum, so a space set by hand, or keyed, switches from where it is. A constraint space has no enum: the weights are the state, and a blend of two spaces is set with `setRigConstraintWeights`.
-- A locked or driven channel keeps its value and warns, and the control moves. Sets no keys: key the changed channels and the enum or weights yourself on an animated control.
+- **Keeps the control's world matrix.** The control's translate, rotate and scale are rewritten by the same formula as [`setRigConstraintWeights`](#setrigconstraintweights). The new space is that driver at weight 1 and the others at 0, and the command does what `setRigConstraintWeights` does (for slot drivers, on the control's own weights).
+- **The weights are the state**, so a blend of two spaces is set with `setRigConstraintWeights`.
+- A locked or driven channel keeps its value and warns, and the control moves. Sets no keys: key the changed channels and the weights yourself on an animated control.
 - A control with no space switch, a bad index, an unknown label, both or neither of `space` and `label` are errors, and nothing changes.
-- Setting the `space` enum or a weight channel directly (`setAttr`, a key, a loaded pose) does no match, so the control moves.
+- Setting a weight channel directly (`setAttr`, a key, a loaded pose) does no match, so the control moves.
 - Undoable as one step.
 
 ## getRigControlChannels
@@ -839,7 +832,7 @@ Objects: the rig root node, or one or more controls of one rig. Flags:
 - The rig's modules are solved parents first, so every module's child plugs see where its parents' sockets are. The [Layout](modules.md) has no joints, so its controls come only from the sidecar (at rest without one) and everything below it hangs from them. A rig whose layout was moved but whose sidecar doesn't say so still matches the joints: the controls below the layout take up the difference.
 - An [FkChain](modules.md) gets every control's translate, rotate and scale from its joints. An Aim gets its target and up controls from their joints, and its aim joint follows from them. A source aim joint that doesn't sit where its target and up aim it is a warning. A [TwoBoneIk](modules.md#twoboneik) gets its FK controls from its three joints, and its IK handle and pole from the same joints, so the IK side matches the FK side and the blend can be switched without a pop (see [Restoring a limb](modules.md#restoring-a-limb-from-joints)). Its `ikFkBlend`, `stretch`, `soft`, `pin`, `roll` and the pole's `space` are never read from joints: they come from the sidecar, else the rig's current value, because the inverse has to use the value the rig will evaluate with.
 - A [ReverseFoot](modules.md#reversefoot) gets `footRoll` and `bank` from the ankle (its TwoBoneIk's end joint) and `toeTap` and the toe FK control from the toe joint, and its TwoBoneIk's IK handle is placed so the raised foot lands the ankle on the joint. `footRoll` and `bank` take the pitch and roll the foot's other channels (the sidecar's, else the rig's) don't already make, so a sidecar's `ballRaise` is not counted again. They are read in the space the Limb's handle hangs in, so a turned or scaled Layout stays in the Layout; a turn of the handle itself in pitch or roll comes back in `footRoll` and `bank`, with the handle level. The ankle always comes back exactly, and the toe whenever the channels can make its pose. The other eight channels come from the sidecar, else the rig's current value.
-- A control with a [space switch](commands.md#createrigconstraint) is solved with the weights the sidecar's `space_<label>` channels give (a TwoBoneIk pole, the `space` enum). Without them, it is solved with the constraint's current weights. Its values are relative to that space, so they differ from space to space while the joints match. A driver that is a control of the same module, or a catalog entry of another, is followed. A TwoBoneIk's FK control entry and a plain or fkStyle Ribbon's end entry read as no motion, with a warning, because their joints do not move with the entry.
+- A control with a [space switch](commands.md#createrigconstraint) is solved with the weights the sidecar's `space_<label>` channels give (a TwoBoneIk pole with two drivers). Without them, it is solved with the constraint's current weights. Its values are relative to that space, so they differ from space to space while the joints match. A driver that is a control of the same module, or a catalog entry of another, is followed. A TwoBoneIk's FK control entry and a plain or fkStyle Ribbon's end entry read as no motion, with a warning, because their joints do not move with the entry.
 - Per channel, the value comes from the joints, else the sidecar, else rest. A control's transform channels always get a value. A custom channel, the `space_<label>` weights included, is set only when the sidecar has it: nothing derives it, so a missing one keeps its value.
 - A rotation is the euler nearest the control's current value (nearest the previous frame for a clip), in the control's own rotate order. Shear the channels can't hold, and locked or driven channels, are warnings.
 - The source's rest is compared with the rig's. If a joint is more than 0.01 cm out, the source has other proportions: the command warns that the result won't reproduce the source's pose, and a retarget is needed.
@@ -862,7 +855,7 @@ Objects: the rig root node, or one or more controls of one rig. Flags:
 | `mode` | string | `match`, the only mode. Optional. |
 | `startFrame`, `endFrame` | int | The part of the clip to write, the whole clip by default. Both must be inside the clip's frames, and `startFrame` can't be after `endFrame`. |
 
-- **What is keyed.** A channel the joints gave (FkChain and Aim transforms) gets a key on every frame of the range, with auto tangents (`space` and other enums step). Nothing is simplified: that is a separate tool on the animation. A channel only the sidecar gave gets the sidecar's own keys, tangents and curve flags, the ones inside the range, not a baked key on every frame. A channel nothing gave is not keyed, so a control with no joints and no sidecar entry keeps its keys. The whole call is written through [`setRigKeys`](#setrigkeys)'s path, so it is one undo.
+- **What is keyed.** A channel the joints gave (FkChain and Aim transforms) gets a key on every frame of the range, with auto tangents (an enum channel steps). Nothing is simplified: that is a separate tool on the animation. A channel only the sidecar gave gets the sidecar's own keys, tangents and curve flags, the ones inside the range, not a baked key on every frame. A channel nothing gave is not keyed, so a control with no joints and no sidecar entry keeps its keys. The whole call is written through [`setRigKeys`](#setrigkeys)'s path, so it is one undo.
 - **The joints win.** A channel the joints give and the sidecar also has comes from the joints.
 - **How the sidecar feeds the solve.** Its curves are evaluated on every frame of the range (on scratch animation curves that are deleted afterwards, so the scene and the undo queue are untouched) and the solve reads the values, the `space_<label>` weights first, because they decide which drivers feed each constrained control. Outside the sidecar's own range its curves hold their first and last values, with a warning.
 - The keys land on the clip's own frame numbers (`startFrame` in the file), which the sidecar shares. Keys the animator set outside the range stay, and the keys inside it are replaced.

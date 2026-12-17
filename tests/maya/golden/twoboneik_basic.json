@@ -25,9 +25,8 @@
         "markup": ["Left", "armIkStart"]
       },
       "armPole_00_L_CTRL": {
-        "keyable": ["translateX", "translateY", "translateZ", "pin", "space"],
-        "markup": ["Left", "armPole"],
-        "spaces": ["Parent", "Ik"]
+        "keyable": ["translateX", "translateY", "translateZ", "pin"],
+        "markup": ["Left", "armPole"]
       },
       "armSettings_00_L_CTRL": {
         "keyable": ["visibility", "ikFkBlend", "stretch", "soft"],

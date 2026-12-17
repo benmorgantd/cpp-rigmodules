@@ -415,14 +415,18 @@ class MirrorOnLoad(AnimTestCase):
 
 
 class LoadEnumFormat(AnimTestCase):
-    """The pole's `space` is an enum, so it is the one channel here that keys stepped."""
+    """No module has an enum channel now, so the test adds one by hand: it is the one kind of channel that keys stepped."""
 
     RIG = "twoboneik_basic"
     POLE = rig_name("armPole_00_L_CTRL")
 
+    def setUp(self):
+        super().setUp()
+        cmds.addAttr(self.POLE, longName="mode", attributeType="enum", enumName="A:B", keyable=True, category="mirrorCopy")
+
     def test_an_enum_channel_keys_stepped_whatever_the_tangents_say(self):
         usage = rigmodules.query.get_control(self.POLE).usage
-        self.load(anim({"Left": {usage: {"space": curve([[1, 0, "linear", "linear"], [10, 1, "spline", "spline"]])}}}))
-        self.assertEqual((self.tangent(self.POLE + ".space", 1, "out"), self.tangent(self.POLE + ".space", 10, "out")), ("step", "step"))
+        self.load(anim({"Left": {usage: {"mode": curve([[1, 0, "linear", "linear"], [10, 1, "spline", "spline"]])}}}))
+        self.assertEqual((self.tangent(self.POLE + ".mode", 1, "out"), self.tangent(self.POLE + ".mode", 10, "out")), ("step", "step"))
         cmds.currentTime(9)
-        self.assertEqual(cmds.getAttr(self.POLE + ".space"), 0)
+        self.assertEqual(cmds.getAttr(self.POLE + ".mode"), 0)

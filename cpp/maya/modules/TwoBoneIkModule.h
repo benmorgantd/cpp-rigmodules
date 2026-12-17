@@ -44,7 +44,6 @@ public:
 	static MObject aSoft;
 	static MObject aPin;
 	static MObject aRoll;        // an angle
-	static MObject aPoleSpace;   // PoleSpaceLabels: 0 Parent, 1 Ik
 
 	// Stored at build (section 3.4).
 	static MObject aIkRestOffset;      // matrix array, one per limb joint

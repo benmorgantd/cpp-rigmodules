@@ -1,5 +1,5 @@
 {
-  "description": "A constraint on the pole is an error: the module owns its space (D52)",
+  "description": "A plug constraint on the pole is an error: the module reads the plug's parent itself, so the pole takes targetControl with slot drivers",
   "base": "twoboneik_basic",
   "skeleton": "twoboneik_basic",
   "edits": [

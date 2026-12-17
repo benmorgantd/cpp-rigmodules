@@ -192,7 +192,7 @@ class ComplexRig(RigTestCase):
             self.assertEqual(sorted(limb), sorted(perf_scenes.LIMB_ROLES))
             self.assertEqual(len(set(limb.values())), 6)
             self.assertEqual(cmds.getAttr(limb["settings"] + ".ikFkBlend"), 1.0)
-            self.assertEqual(cmds.attributeQuery("space", node=limb["pole"], listEnum=True)[0], "Parent:Ik")
+            self.assertFalse(cmds.attributeQuery("space", node=limb["pole"], exists=True))
 
     def test_every_split_limb_is_built_with_six_roles_and_the_hosted_ribbon_channels(self):
         limbs = self.instances[0].split_limbs
@@ -244,9 +244,7 @@ class ComplexRig(RigTestCase):
             self.assertTrue(on, plug)
             self.assertTrue(all(cmds.getAttr(blend, time=f) > 0 for f in on), plug)
             self.assertEqual(cmds.getAttr(plug, time=121), 0.0, plug)
-        # The pole steps from Parent to Ik. Keys on locked channels would fail, so the pole and settings have no rotation keys.
-        self.assertEqual(cmds.getAttr(limb["pole"] + ".space", time=61), 1)
-        self.assertEqual(cmds.getAttr(limb["pole"] + ".space", time=121), 0)
+        # Keys on locked channels would fail, so the pole and settings have no rotation keys.
         self.assertFalse(cmds.keyframe(limb["pole"], query=True, attribute="rotateX"))
         self.assertFalse(cmds.keyframe(limb["settings"], query=True, attribute="rotateX"))
         # The handle goes past the limb's full reach (about 3.3): the soft zone and stretch have something to do.

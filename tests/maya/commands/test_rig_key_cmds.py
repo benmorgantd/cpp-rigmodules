@@ -138,9 +138,10 @@ class SteppedChannels(RigTestCase):
 
     def test_an_enum_keys_stepped(self):
         self.build_standard("twoboneik_basic", "twoboneik_basic")
-        plug = rig_name("armPole_00_L_CTRL.space")
+        plug = rig_name("armPole_00_L_CTRL.mode")
+        cmds.addAttr(plug.split(".")[0], longName="mode", attributeType="enum", enumName="A:B", keyable=True, category="mirrorCopy")   # no module has an enum channel now
         usage = rigmodules.query.get_control(plug.split(".")[0]).usage
-        cmds.setRigKeys(rig_root(), keys=json.dumps({"Left": {usage: {"space": [[1, 0], [10, 1]]}}}))
+        cmds.setRigKeys(rig_root(), keys=json.dumps({"Left": {usage: {"mode": [[1, 0], [10, 1]]}}}))
         self.assertEqual(cmds.keyTangent(plug, query=True, outTangentType=True), ["step", "step"])
         self.assertEqual(cmds.keyframe(plug, query=True, valueChange=True), [0, 1])
 

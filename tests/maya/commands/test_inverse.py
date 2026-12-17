@@ -1018,17 +1018,25 @@ class TwoBoneIkInverse(SolveTestCase):
         self.assertAlmostEqual(cmds.getAttr(rig_name(SETTINGS + ".soft")), 1.0 / 7.0, places=5)
         self.assertJointsAt(self.limb(posed))
 
-    # ---- the pole's space -----------------------------------------------------------------------
+    # ---- the pole on the handle -----------------------------------------------------------------
 
-    def test_a_pole_in_ik_space_is_placed_against_the_matched_handle(self):
-        # Handle moved -1 in x, pole in Ik space so it rides along: the mid joint is at x = 1.125 (law of cosines at
-        # distance 4: (16+9-16)/8). The pole is at its rest height above that, world (1.125,5,0). Its Ik space moved
+    def test_a_pole_following_the_handle_is_placed_against_the_matched_handle(self):
+        # The pole's one driver is the handle. Handle moved -1 in x, so the pole rides along: the mid joint is at x = 1.125 (law of
+        # cosines at distance 4: (16+9-16)/8). The pole is at its rest height above that, world (1.125,5,0). Its driver moved
         # by (-1,0,0), so its local is 1.125 - (2.5 - 1) = -0.375.
-        rest, posed = self.pose({POLE + ".space": 1, HANDLE + ".translateX": -1})
-        self.restore(rest, posed, self.left(POLE_USAGE, space=1))
+        cmds.createRigConstraint(rig_name(POLE), driver=["arm_01_L_MOD.armIK_00_L"], label=["Ik"])
+        rest, posed = self.pose({HANDLE + ".translateX": -1})
+        self.restore(rest, posed)
         self.assertValues(rig_name(HANDLE), {"translateX": -1})
         self.assertValues(rig_name(POLE), {"translateX": -0.375, "translateY": 0, "translateZ": 0})
-        self.assertEqual(cmds.getAttr(rig_name(POLE + ".space")), 1)
+        self.assertJointsAt(self.limb(posed))
+
+    def test_a_pole_following_the_handle_reproduces_the_old_ik_space_with_a_turned_handle(self):
+        # The handle turns 30 degrees and moves: the pole carried by that motion is placed against the matched handle, so the joints come back.
+        cmds.createRigConstraint(rig_name(POLE), driver=["arm_01_L_MOD.armIK_00_L"], label=["Ik"])
+        rest, posed = self.pose({HANDLE + ".translateX": -1, HANDLE + ".translateY": 1, HANDLE + ".rotateZ": 30})
+        self.restore(rest, posed)
+        self.assertValues(rig_name(HANDLE), {"translateX": -1, "translateY": 1, "rotateZ": 30})
         self.assertJointsAt(self.limb(posed))
 
     # ---- FK and the blend -----------------------------------------------------------------------

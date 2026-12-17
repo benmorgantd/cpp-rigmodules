@@ -61,7 +61,7 @@ const std::vector<ModuleDescriptor>& ModuleRegistry::all()
             "twoBoneIkModule", "TwoBoneIk", TwoBoneIkNode::id,
             TwoBoneIkNode::creator, TwoBoneIkNode::initialize,
             TwoBoneIkNode::argUpdateTable(), TwoBoneIkNode::planFromJson, TwoBoneIkNode::inverse, true, TwoBoneIkNode::inverseChannels(),
-            nullptr, TwoBoneIkSolve::makeInterface().ownedControls
+            nullptr, TwoBoneIkSolve::makeInterface().slotPlugControls, TwoBoneIkSolve::makeInterface().ownDriverLimits
         },
         {
             "ribbonModule", "Ribbon", RibbonModuleNode::id,

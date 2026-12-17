@@ -96,12 +96,13 @@ class GetRigTemplateSchema(RigTestCase):
         self.assertEqual(ports["ik"]["role"], "ik")
         self.assertTrue(ports["ik"]["tag"])
 
-    def test_a_plug_whose_control_has_its_modules_own_space_says_why_it_takes_no_own_module_driver(self):
+    def test_a_plug_whose_control_takes_slot_drivers_only_is_marked_slot_only(self):
         ports = {port["name"]: port for port in self.ports("TwoBoneIk", {}) if port["side"] == "plug"}
-        self.assertIn("Ik space", ports["pole"]["owned"])
-        self.assertTrue(ports["settings"]["owned"])
-        self.assertNotIn("owned", ports["ik"])
-        self.assertTrue(all("owned" not in port for port in self.ports("FkChain", {})))
+        self.assertIs(ports["pole"]["slotOnly"], True)
+        self.assertIs(ports["settings"]["slotOnly"], True)
+        self.assertNotIn("slotOnly", ports["ik"])
+        self.assertTrue(all("slotOnly" not in port and "owned" not in port for port in self.ports("FkChain", {})))
+        self.assertTrue(all("owned" not in port for port in ports.values()))
 
     def module_result(self, module_type, args):
         return json.loads(cmds.getRigTemplateSchema(moduleType=module_type, moduleArgs=json.dumps(args)))
@@ -111,7 +112,7 @@ class GetRigTemplateSchema(RigTestCase):
         result = self.module_result("TwoBoneIk", arm)
         self.assertTrue(result["controlsComplete"])
         by_usage = {control["usage"]: control for control in result["controls"]}
-        self.assertEqual(by_usage["armPole"]["kind"], "owned")
+        self.assertEqual(by_usage["armPole"]["kind"], "slot")
         self.assertEqual(by_usage["armPole"]["plug"], "pole")
         self.assertEqual(by_usage["armIK"]["kind"], "plug")
         self.assertEqual(by_usage["lowerArm"]["kind"], "slot")

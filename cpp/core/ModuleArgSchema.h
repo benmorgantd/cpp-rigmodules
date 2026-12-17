@@ -73,15 +73,16 @@ namespace ModuleArgSchema
 		bool matrixOnly = false;           // a plug with no control, or a socket with no control transform: it only carries a matrix
 		std::vector<std::string> needs;    // the port exists only when all of these args are present (and not false)
 		std::vector<std::string> without;  // ... and none of these is
-		// Not empty for a plug whose control has its module's own space: why it takes no driver from its own module. The control still takes
-		// the user's drivers on top of that space (targetControl), so the editor says so beside it.
-		std::string owned;
+		// True for a plug whose control takes slot drivers and refuses a plug constraint (the pole and settings of a TwoBoneIk): the
+		// control is reached with a constraint's targetControl, never as a target plug.
+		bool slotOnly = false;
 	};
 
-	// The reasons an owned control gives, once: the schema's ports and the module's interface (ModuleInterface::ownedReasons) both read them.
-	namespace OwnedReason
+	// Why a TwoBoneIk control may follow only some controls of its own module, once: the module's interface (ModuleInterface::ownDriverLimits)
+	// says it in the template error.
+	namespace OwnDriverReason
 	{
-		inline constexpr const char* TwoBoneIkPole = "the pole's Ik space already follows the handle";
+		inline constexpr const char* TwoBoneIkPole = "the pole may follow the IK handle only: the limb's joints are solved from the pole";
 		inline constexpr const char* TwoBoneIkSettings = "the settings control follows nothing in its limb module: follow a control of another module";
 	}
 
@@ -108,7 +109,7 @@ namespace ModuleArgSchema
 		std::string role;
 		std::string tag;
 		bool matrixOnly = false;
-		std::string owned;
+		bool slotOnly = false;
 	};
 
 	struct ModuleSchema
@@ -148,8 +149,7 @@ namespace ModuleArgSchema
 	enum class ControlKind
 	{
 		Plug,      // on a child plug of its own: a constraint's target is that plug
-		Slot,      // no child plug, and takes drivers on the module itself: a constraint's targetControl
-		Owned,     // on a child plug whose space the module owns: a constraint's targetControl layers on that space
+		Slot,      // takes drivers on the module itself: a constraint's targetControl. It may sit on a child plug of its own that refuses a constraint (a TwoBoneIk's pole and settings)
 		Derived,   // a driver only: a constraint can follow it, not move it
 	};
 
@@ -162,7 +162,7 @@ namespace ModuleArgSchema
 		std::string side;
 		std::string usage;
 		ControlKind kind = ControlKind::Derived;
-		std::string plug;                  // the child plug of a Plug or Owned control
+		std::string plug;                  // the child plug of a Plug control, or of a Slot control that has one
 		std::string driver;
 		bool driverFromJoint = false;
 	};
@@ -172,7 +172,7 @@ namespace ModuleArgSchema
 	std::vector<Control> controlsFor(const std::string& moduleType, const nlohmann::json& args);
 
 	// Reports an internal error when the controls a module's plan step built are not the ones controlsFor gives for the same args (side and
-	// usage, and which are owned), so the editor's list cannot drift from the module.
+	// usage, and which sit on a plug and take slot drivers), so the editor's list cannot drift from the module.
 	bool checkControls(const std::string& moduleType, const nlohmann::json& args, const ModuleInterface& moduleInterface, const std::string& where,
 		ValidationReport& report);
 

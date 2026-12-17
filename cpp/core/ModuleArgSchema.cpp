@@ -168,11 +168,11 @@ namespace ModuleArgSchema
 			{
 				if (port.side == PortSide::Plug && port.name == Names::Pole)
 				{
-					port.owned = OwnedReason::TwoBoneIkPole;
+					port.slotOnly = true;
 				}
 				else if (port.side == PortSide::Plug && port.name == Names::Settings)
 				{
-					port.owned = OwnedReason::TwoBoneIkSettings;
+					port.slotOnly = true;
 				}
 			}
 
@@ -241,7 +241,6 @@ namespace ModuleArgSchema
 				withRange(withDefault(makeArg(RigAttr::IkFkBlend, ArgKind::Float, "0 is FK, 1 is IK. An arm usually wants 0."), 1.0), 0.0, 1.0),
 				withDefault(makeArg("ikOrientToWorld", ArgKind::Bool, "Puts the IK handle on world axes."), false),
 				withNeeds(withDefault(makeArg("ikAlignToPole", ArgKind::Bool, "For feet."), false), { "ikOrientToWorld" }),
-				withChoices(withDefault(makeArg("poleParentDefault", ArgKind::Choice, "A leg usually wants ik."), PoleParentDefault::Parent), { PoleParentDefault::Parent, PoleParentDefault::Ik }),
 			} });
 			table.push_back({ "Ribbon",
 			{
@@ -495,7 +494,19 @@ namespace ModuleArgSchema
 	bool check(const nlohmann::json& args, const ModuleSchema& schema, const std::string& where, ValidationReport& report)
 	{
 		const std::size_t errorCount = report.errors.size();
-		RigTemplateValidation::checkKeyLists(args, schema.requiredKeys(), schema.optionalKeys(), where, report);
+		if (schema.moduleType == "TwoBoneIk" && args.is_object() && args.contains(RemovedKey::PoleParentDefault))
+		{
+			// The pole's Ik space is a constraint now, so a template written before still names the key: say how to say it again.
+			report.addError(where, std::string("the key '") + RemovedKey::PoleParentDefault + "' is gone: the pole follows the IK handle through a constraint. Remove the key and, for the old \"ik\", add a constraint "
+				"{\"name\": \"<module>PoleSpace_00_<L|R|M>_CON\", \"targetControl\": [<side>, \"<controlName>Pole\"], \"drivers\": [{\"driver\": \"<module>.<controlName>IK_00_<L|R|M>\", \"label\": \"Ik\"}]}");
+		}
+		// The removed key has its own error above: without it the key list check would say "unknown key" a second time.
+		nlohmann::json keysToCheck = args;
+		if (schema.moduleType == "TwoBoneIk" && keysToCheck.is_object())
+		{
+			keysToCheck.erase(RemovedKey::PoleParentDefault);
+		}
+		RigTemplateValidation::checkKeyLists(keysToCheck, schema.requiredKeys(), schema.optionalKeys(), where, report);
 		if (report.errors.size() != errorCount)
 		{
 			return false;
@@ -596,7 +607,7 @@ namespace ModuleArgSchema
 		{
 			if (allPresent(given, def.needs) && nonePresent(given, def.without))
 			{
-				ports.push_back(Port{ def.name, def.side, def.role, def.tag, def.matrixOnly, def.owned });
+				ports.push_back(Port{ def.name, def.side, def.role, def.tag, def.matrixOnly, def.slotOnly });
 			}
 		}
 		for (const PortFamily& group : pSchema->families)
@@ -775,8 +786,8 @@ namespace ModuleArgSchema
 			controls.push_back(makeControl(joints[2].side, joints[2].usage, ControlKind::Slot, "", true));
 			const std::string base = derivedBase(args, joints[0]);
 			controls.push_back(makeControl(joints[0].side, base + "IK", ControlKind::Plug, PlugAndSocketNames::Ik));
-			controls.push_back(makeControl(joints[0].side, base + "Pole", ControlKind::Owned, PlugAndSocketNames::Pole));
-			controls.push_back(makeControl(joints[0].side, base + "Settings", ControlKind::Owned, PlugAndSocketNames::Settings));
+			controls.push_back(makeControl(joints[0].side, base + "Pole", ControlKind::Slot, PlugAndSocketNames::Pole));
+			controls.push_back(makeControl(joints[0].side, base + "Settings", ControlKind::Slot, PlugAndSocketNames::Settings));
 			controls.push_back(makeControl(joints[0].side, base + "IkStart", ControlKind::Plug, PlugAndSocketNames::IkStart));
 		}
 
@@ -921,12 +932,12 @@ namespace ModuleArgSchema
 			std::vector<std::size_t> owned;
 			for (std::size_t i = 0; i < declared.size(); ++i)
 			{
-				if (declared[i].kind == ControlKind::Owned)
+				if (declared[i].kind == ControlKind::Slot && !declared[i].plug.empty())
 				{
 					owned.push_back(i);
 				}
 			}
-			matches = owned == moduleInterface.ownedControls;
+			matches = owned == moduleInterface.slotPlugControls;
 		}
 		if (!matches)
 		{
@@ -957,7 +968,7 @@ namespace ModuleArgSchema
 
 	nlohmann::json controlsToJson(const std::string& moduleType, const nlohmann::json& args)
 	{
-		static const char* const kindNames[] = { "plug", "slot", "owned", "derived" };
+		static const char* const kindNames[] = { "plug", "slot", "derived" };
 		nlohmann::json list = nlohmann::json::array();
 		for (const Control& control : controlsFor(moduleType, args))
 		{
@@ -980,9 +991,9 @@ namespace ModuleArgSchema
 		{
 			nlohmann::json entry = { { "name", port.name }, { "side", port.side == PortSide::Plug ? "plug" : "socket" }, { "role", port.role },
 				{ "tag", port.tag }, { "matrixOnly", port.matrixOnly } };
-			if (!port.owned.empty())
+			if (port.slotOnly)
 			{
-				entry["owned"] = port.owned;
+				entry["slotOnly"] = true;
 			}
 			list.push_back(entry);
 		}

@@ -32,8 +32,8 @@ struct ModulePlugInfo
 {
 	std::string name;
 	bool hasControl = true;   // A constraint needs a control on its target child plug to host the space attribute.
-	// False for a plug whose input the module owns (a pole's module-owned space, an internal plug): a constraint would
-	// take the input over, so a template constraint on it is a read-phase error (design/two-bone-ik.md).
+	// False for a plug whose input the module reads itself (the pole's and settings', which take slot drivers; an internal plug): a
+	// constraint would take the input over, so a template constraint on it is a read-phase error (design/two-bone-ik.md).
 	bool allowsConstraint = true;
 	// Not empty for an internal plug: the name of the module's own child plug whose parentStructure parent it takes.
 	// The template can't name a parent for it, so a parentStructure entry for it is an error too.
@@ -54,6 +54,17 @@ struct ModulePlugInfo
 	// True for a plug that names the control which holds the module's channels (the anchored Ribbon's settings, D80): its socket must
 	// carry a control, though the plug has none of its own.
 	bool hostsChannels = false;
+};
+
+// Which controls of its own module a control with no plug constraint may follow as drivers. `allowedSlots` are indices into the module's
+// controls (its driver catalog). `reason` says why the others are refused, in the template error.
+struct OwnDriverLimit
+{
+	std::size_t slot = 0;
+	std::vector<std::size_t> allowedSlots;
+	std::string reason;
+
+	bool allows(int driverSlot) const;   // false for -1, a socket
 };
 
 // The child plug and socket names a module will create, known before anything is built.
@@ -77,11 +88,12 @@ struct ModuleInterface
 	// The indices into `controls` of the controls after the first that are on a child plug of their own (TwoBoneIk's handle, pole and
 	// settings). Those take a plug constraint, not a slot override.
 	std::vector<std::size_t> plugControls;
-	// The indices into `controls` of controls on a child plug whose module owns the plug's space (TwoBoneIk's pole). They refuse a
-	// plug constraint, which would replace the module's space, and take a slot override on top of it. Not in plugControls' error.
-	std::vector<std::size_t> ownedControls;
-	// Why an owned control takes no driver from its own module, one text per entry of ownedControls, said in the template error.
-	std::vector<std::string> ownedReasons;
+	// The indices into `controls` of controls on a child plug that refuse a plug constraint and take a slot override instead (TwoBoneIk's
+	// pole and settings): the module reads their parent itself, so a constraint node on the plug would loop through the module. Not in
+	// plugControls' error.
+	std::vector<std::size_t> slotPlugControls;
+	// Controls that may follow only some controls of their own module. A control with no entry follows any control before it.
+	std::vector<OwnDriverLimit> ownDriverLimits;
 	// The module's attribute that carries its ik/fk blend, which another module can follow (TwoBoneIk: "ikFkBlend"), or empty for a
 	// module with none. The default is no blend to follow.
 	std::string blendSource;
@@ -97,6 +109,7 @@ struct ModuleInterface
 	bool hasDriver(const std::string& name) const;   // a catalog name or a socket
 	int driverIndex(const std::string& name) const;   // the catalog entry's index (its control's slot), -1 for a socket or no such name
 	bool isMatrixOnly(const std::string& socketName) const;
+	const OwnDriverLimit* findOwnDriverLimit(std::size_t slot) const;   // null when the control has none
 };
 
 // Module name -> interface. Includes the layout module.

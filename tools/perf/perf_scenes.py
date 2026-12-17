@@ -1033,13 +1033,10 @@ SPLIT_RIBBON_CURVES = {
     # D88: walks 1 (the old path), a blend, 0 (the full stretched branch) and back, so the bench does not flatter the branch on the value.
     ("settings", "ribbonStretch"): [(0, 1), (0.15, 1), (0.35, 0.5), (0.55, 0), (0.80, 0), (0.90, 0.5), (1, 1)],
 }
-# The pole's space is an enum, so it steps: Parent, then Ik, then Parent.
-LIMB_SPACE_KEYS = [(0, 0), (0.5, 1), (0.8, 0)]
 
 
 def key_limbs(instances, last):
-    """Keys every limb's channels (LIMB_CURVES and the pole's space) from frame 1 to `last`."""
-    from maya import cmds
+    """Keys every limb's channels (LIMB_CURVES and, on a split limb, SPLIT_RIBBON_CURVES) from frame 1 to `last`."""
     span = last - 1
     for instance in instances:
         for limb in instance.limbs + instance.split_limbs:
@@ -1048,9 +1045,6 @@ def key_limbs(instances, last):
                 curves.update(SPLIT_RIBBON_CURVES)
             for (role, channel), keys in curves.items():
                 _key_curve(["%s.%s" % (limb[role], channel)], [(1 + round(f * span), v) for f, v in keys])
-            plug = "%s.%s" % (limb["pole"], "space")
-            for f, value in LIMB_SPACE_KEYS:
-                cmds.setKeyframe(plug, time=1 + round(f * span), value=value, outTangentType="step")
 
 
 def make_complex(args):
@@ -1148,7 +1142,6 @@ def build_floor_instance(joints, namespace):
         for role, attributes in (("settings", ("ikFkBlend", "stretch", "soft")), ("ik", ("roll",)), ("pole", ("pin",))):
             for attribute in attributes:
                 cmds.addAttr(limb[role], longName=attribute, attributeType="double", keyable=True)
-        cmds.addAttr(limb["pole"], longName="space", attributeType="enum", enumName="Parent:Ik", keyable=True)
     return RigInstance(namespace, None, controls, limbs.values(), split_limbs.values())
 
 

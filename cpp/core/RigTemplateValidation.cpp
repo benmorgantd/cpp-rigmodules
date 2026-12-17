@@ -67,6 +67,20 @@ bool ModuleInterface::isMatrixOnly(const std::string& socketName) const
 	return std::find(matrixOnlySockets.begin(), matrixOnlySockets.end(), socketName) != matrixOnlySockets.end();
 }
 
+bool OwnDriverLimit::allows(int driverSlot) const
+{
+	return driverSlot >= 0 && std::find(allowedSlots.begin(), allowedSlots.end(), static_cast<std::size_t>(driverSlot)) != allowedSlots.end();
+}
+
+const OwnDriverLimit* ModuleInterface::findOwnDriverLimit(std::size_t slot) const
+{
+	const auto it = std::find_if(ownDriverLimits.begin(), ownDriverLimits.end(), [slot](const OwnDriverLimit& limit)
+		{
+			return limit.slot == slot;
+		});
+	return it == ownDriverLimits.end() ? nullptr : &*it;
+}
+
 namespace
 {
 	// Directed edges parent module -> child module, in the order they were found. An edge remembers the socket it leaves the parent by and
@@ -469,8 +483,8 @@ namespace
 					report.addError(path, "the control is on '" + moduleName + ".start': use target '" + moduleName + ".start'");
 					return false;
 				}
-				const bool isOwned = std::find(moduleInterface.ownedControls.begin(), moduleInterface.ownedControls.end(), i) != moduleInterface.ownedControls.end();
-				if (!isOwned && std::find(moduleInterface.plugControls.begin(), moduleInterface.plugControls.end(), i) != moduleInterface.plugControls.end())
+				const bool isSlotPlugControl = std::find(moduleInterface.slotPlugControls.begin(), moduleInterface.slotPlugControls.end(), i) != moduleInterface.slotPlugControls.end();
+				if (!isSlotPlugControl && std::find(moduleInterface.plugControls.begin(), moduleInterface.plugControls.end(), i) != moduleInterface.plugControls.end())
 				{
 					report.addError(path, "the control is on a child plug of '" + moduleName + "': use target '" + moduleName + ".<childPlug>'");
 					return false;
@@ -555,7 +569,7 @@ namespace
 				}
 				else if (!pPlugInfo->allowsConstraint)
 				{
-					report.addError(targetPath, "child plug '" + constraint.target + "' does not take a constraint: its module owns its space. Use targetControl with the control's side and usage, which layers your drivers on that space");
+					report.addError(targetPath, "child plug '" + constraint.target + "' does not take a constraint: its module reads the plug's parent itself. Use targetControl with the control's side and usage");
 				}
 				else if (!constrainedPlugs.emplace(constraint.target, constraint.name).second)
 				{
@@ -638,11 +652,9 @@ namespace
 						{
 							report.addError(socketPath, "a module cannot drive its own child plug, it makes a DG cycle");
 						}
-						else if (const auto ownedIt = std::find(pTargetInterface->ownedControls.begin(), pTargetInterface->ownedControls.end(), targetSlot); ownedIt != pTargetInterface->ownedControls.end())
+						else if (const OwnDriverLimit* pLimit = pTargetInterface->findOwnDriverLimit(targetSlot); pLimit != nullptr && !pLimit->allows(driverSlot))
 						{
-							const std::size_t ownedIndex = static_cast<std::size_t>(ownedIt - pTargetInterface->ownedControls.begin());
-							const std::string reason = ownedIndex < pTargetInterface->ownedReasons.size() ? pTargetInterface->ownedReasons[ownedIndex] : "its module owns its space";
-							report.addError(socketPath, "the control takes no control or socket of its own module as a driver (" + reason + ")");
+							report.addError(socketPath, "'" + socketName + "' is not a driver this control may take from its own module (" + pLimit->reason + ")");
 						}
 						else if (driverSlot < 0)
 						{
@@ -747,8 +759,8 @@ namespace
 				}
 				else if (!pPlugInfo->allowsConstraint)
 				{
-					// The same rule as a constraint: a plug whose input the module owns cannot take the feed over.
-					report.addError(targetPath, "child plug '" + target + "' does not take a fixup: its module owns its space");
+					// The same rule as a constraint: a plug whose input the module reads itself cannot take the feed over.
+					report.addError(targetPath, "child plug '" + target + "' does not take a fixup: its module reads the plug's parent itself");
 				}
 				else if (!fixedUpPlugs.emplace(target, solver.name).second)
 				{

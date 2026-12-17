@@ -93,9 +93,8 @@ namespace TwoBoneIkInverseChannel
 	inline constexpr unsigned int Stretch{ 1 };
 	inline constexpr unsigned int Pin{ 2 };
 	inline constexpr unsigned int Roll{ 3 };
-	inline constexpr unsigned int Space{ 4 };
-	inline constexpr unsigned int IkFkBlend{ 5 };
-	inline constexpr unsigned int Count{ 6 };
+	inline constexpr unsigned int IkFkBlend{ 4 };
+	inline constexpr unsigned int Count{ 5 };
 }
 
 struct TwoBoneIkSlotInput
@@ -111,7 +110,7 @@ struct TwoBoneIkSlotInput
 // and <base>IkStart.
 // "poleOffset" and "settingsOffset" (optional, [x, y, z] in world space, left out or empty for the default): the pole's offset from
 // the mid joint and the settings control's from the end joint. The other side of a mirrored module gets X negated.
-// "poleParentDefault" (optional, PoleParentDefault: "parent", the default, or "ik"): the space the pole is built in, and its rest.
+// The pole sits under its DAG parent. A pole that follows the IK handle is a constraint on the pole with the handle as its driver.
 struct TwoBoneIkArgs
 {
 	std::vector<JointSelector> joints;
@@ -121,9 +120,8 @@ struct TwoBoneIkArgs
 	double ikFkBlend{ 1.0 };
 	bool ikOrientToWorld{ false };
 	bool ikAlignToPole{ false };
-	std::string poleParentDefault{ PoleParentDefault::Parent };
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TwoBoneIkArgs, joints, controlName, poleOffset, settingsOffset, ikFkBlend, ikOrientToWorld, ikAlignToPole, poleParentDefault)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TwoBoneIkArgs, joints, controlName, poleOffset, settingsOffset, ikFkBlend, ikOrientToWorld, ikAlignToPole)
 
 // What the plan step works out from the rest pose, stored on the node by createModule.
 struct TwoBoneIkRest
@@ -133,7 +131,6 @@ struct TwoBoneIkRest
 	double restPlaneAngle = 0.0;    // radians. See TwoBoneIkInput::restPlaneAngle.
 	MVector restBendNormal;
 	std::array<MMatrix, TwoBoneIkSlot::LimbCount> ikRestOffset;   // jointRest * frameAtRest^-1, per limb joint
-	short poleSpace = PoleSpaceLabels::ParentIndex;              // the pole's build value and rest, from poleParentDefault
 };
 
 struct TwoBoneIkSolveResult
@@ -151,7 +148,7 @@ struct TwoBoneIkEval
 	MMatrix mUpperDelta;         // the child plugs' parent motion
 	MMatrix mIkStartDelta;       // the ikStart plug's: the IK root's parent
 	MMatrix mIkDelta;
-	MMatrix mPoleParentDelta;    // used when the pole's space is Parent
+	MMatrix mPoleParentDelta;    // the pole plug's parent motion: what the pole follows with no driver
 	MMatrix mSettingsDelta;
 	// The drivers given to the FK lower and end controls, which have no child plug. They move the FK pose only: the IK solve reads the
 	// start control's position and the handle and pole, and the lower and end FK controls are hidden at full IK.
@@ -161,7 +158,6 @@ struct TwoBoneIkEval
 	// parent's motion are not applied again. The pole and the ik socket still follow the handle, and never read the target.
 	bool hasTarget = false;
 	MMatrix mTargetDelta;
-	bool poleFollowsIk = false;
 	double blend = 1.0;
 	double stretch = 0.0;
 	double soft = 0.0;
@@ -213,9 +209,9 @@ namespace TwoBoneIkSolve
 	// The FK chain is always solved (the controls' offsets stay current), the IK above blend 0.
 	void evaluate(const TwoBoneIkEval& eval, TwoBoneIkSolveResult& outResult);
 
-	// The parent motion the pole's control gets: its module's own space (the child plug's parent for Parent, the handle's motion since
-	// rest for Ik, read from mIkWorld) with the user's drivers for the pole slot applied on top. With none, or every weight 0, it is
-	// the module's own space unchanged. One home for evaluate, the handle sockets and the inverse, so they cannot drift.
+	// The parent motion the pole's control gets: the pole plug's parent motion with the user's drivers for the pole slot applied. A driver
+	// that is the IK handle's catalog entry reads the handle's motion since rest from mIkWorld. With none, or every weight 0, it is the
+	// plug's parent unchanged. One home for evaluate, the handle sockets and the inverse, so they cannot drift.
 	MMatrix poleDelta(const TwoBoneIkEval& eval, const MMatrix& mIkWorld);
 
 	// The parent motion the settings control gets: the settings plug's parent with the user's drivers for the settings slot applied on

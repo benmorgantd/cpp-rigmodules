@@ -228,7 +228,7 @@ parentDelta      = motion of control i since rest, for control i + 1
 
 - The control's `matrix` goes in, and `offsetParentMatrix` comes out, so the control's own transform is purely its local channels. That is why animation lives on control channels only (D27, D34).
 - Rests are stored at build time (`controlRestWorld`, `childPlugParentRestMatrix`, `jointRestWorld`) and never change. Skin weight loading binds new influences at `jointRestWorld` (D35).
-- `TwoBoneIkNode::compute` solves the FK chain, the IK handle, the pole (reading the handle's solved world in `Ik` space) and the settings control. It then builds the three IK joints from `TwoBoneIkSolve::computeTwoBoneIk` and a frame per joint times a stored rest offset (`ikRestOffset`), and blends each with its FK joint (`MathUtils::blendMatrices`). The FK chain is solved at every blend, so each control's offset stays current. The IK solve is skipped at blend 0.
+- `TwoBoneIkNode::compute` solves the FK chain, the IK handle, the pole (its drivers, which may include the handle's solved world) and the settings control. It then builds the three IK joints from `TwoBoneIkSolve::computeTwoBoneIk` and a frame per joint times a stored rest offset (`ikRestOffset`), and blends each with its FK joint (`MathUtils::blendMatrices`). The FK chain is solved at every blend, so each control's offset stays current. The IK solve is skipped at blend 0.
 - `TwoBoneIkNode::computeMatch` is the one branch of `compute` that allocates. It runs only when a tool pulls `fkMatchLocal`, `ikMatchLocal` or `matchWarnings` (never in playback), evaluates the limb as usual and runs `TwoBoneIkNode::inverse` on the blended joints, so the match is what a restore of the same pose gives ([The inverse solve](#the-inverse-solve)). `readEval` reads the settings at every blend for it.
 - `compute` is kept free of allocations and string lookups. One solve per evaluation writes every output array and marks them clean. Performance goals and the measuring tools are in D36 and [`../tests/README.md`](../tests/README.md#performance-scenes).
 
@@ -331,12 +331,6 @@ The reverse of a rig's evaluation: from joint world matrices to control values (
 2. Add it with `RigPoseScene::addEnumChannel` through the build's `MDagModifier`: it sets keyable and storable, declares the mirror mode (copy or negate, D34) and adds the attribute, so undo and redo replay it. A double or angle channel gets a sibling function when its first caller needs one. The default is the channel's rest.
 3. A control that keeps a transform channel keyable passes it in `DagUtils::queueLockAndHideTransform`'s `keepChannels`.
 4. `getRigControlChannels` fails on a channel with no mirror mode, so `ModuleContract` catches a missed one. The golden snapshots record the channels.
-
-**A module-owned space** (a `space` enum on a control that the module reads itself, D52 section 4.4; the TwoBoneIk pole is the first)
-
-1. Add the enum as a channel (the recipe above), with static labels, append-only (D34). Wire it to a module input attribute in `createModule`, and give that input an `attributeAffects` to every output the space changes.
-2. Nothing else: `ControlSpaceScene` finds the space by the enum's connection into a rig module, so `getRigControlSpace` reports it and `setRigControlSpace` switches it through `RigPoseScene::matchControlAround`, the one home of D27's formula that the constraint and slot-driver switches also call. It reads the control's offset parent matrix before and after the switch (the module re-evaluates), so the module gives no per-space delta.
-3. Tests: the switch keeps the control's world matrix in both directions with the driver of the other space moved, undoes, and every error.
 
 **A change to saved data**: raise the format's version and add an update step. Never change the meaning of an existing version.
 

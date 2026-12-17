@@ -46,10 +46,9 @@ namespace SlotOverrideScene
 	// One weight per driver, in order. The control keeps its world matrix. Sets no keys.
 	MStatus matchToWeights(const MObject& oControl, const std::vector<double>& weights, MDagModifier& dagMod);
 
-	// The labels and weights, for a control with `minDrivers` or more drivers (two: one driver is the rig-builder's weight, not a switch;
-	// one for a control that also has a module-owned space, whose user layer has no other way to be seen). constraint holds the control's
-	// name: a slot driver has no node.
-	bool getControlSpace(const MObject& oControl, ControlSpace& outSpace, std::size_t minDrivers = 2);
+	// The labels and weights, for a control with two or more drivers (one driver is the rig builder's weight, not a switch). constraint
+	// holds the control's name: a slot driver has no node.
+	bool getControlSpace(const MObject& oControl, ControlSpace& outSpace);
 
 	// A control's drivers, for getRigConstraints. constraint and control both hold the control's name.
 	bool getReport(const MObject& oControl, ConstraintReport& outReport);

@@ -47,7 +47,6 @@ MObject TwoBoneIkNode::aStretch;
 MObject TwoBoneIkNode::aSoft;
 MObject TwoBoneIkNode::aPin;
 MObject TwoBoneIkNode::aRoll;
-MObject TwoBoneIkNode::aPoleSpace;
 MObject TwoBoneIkNode::aIkRestOffset;
 MObject TwoBoneIkNode::aRestBendNormal;
 MObject TwoBoneIkNode::aRestPlaneAngle;
@@ -141,13 +140,6 @@ namespace Part
 		CHECK_MSTATUS_AND_RETURN_IT(uAttr.setStorable(true));
 		CHECK_MSTATUS_AND_RETURN_IT(MPxNode::addAttribute(TwoBoneIkNode::aRoll));
 
-		TwoBoneIkNode::aPoleSpace = nAttr.create(RigAttr::PoleSpace, RigAttr::PoleSpace, MFnNumericData::kShort, PoleSpaceLabels::ParentIndex, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		CHECK_MSTATUS_AND_RETURN_IT(nAttr.setMin(0));
-		CHECK_MSTATUS_AND_RETURN_IT(nAttr.setMax(1));
-		CHECK_MSTATUS_AND_RETURN_IT(nAttr.setStorable(true));
-		CHECK_MSTATUS_AND_RETURN_IT(MPxNode::addAttribute(TwoBoneIkNode::aPoleSpace));
-
 		// Stored at build, like Aim's aimRestOffset.
 		TwoBoneIkNode::aIkRestOffset = mAttr.create(RigAttr::IkRestOffset, RigAttr::IkRestOffset, MFnMatrixAttribute::kDouble, &status);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -207,21 +199,17 @@ namespace Part
 	// The half's attributeAffects, after TwoBoneIkNode::declareStandardAffects().
 	void declareAffects()
 	{
-		// Every setting changes the solved joints and the sockets that carry them. The pole's space also moves the pole control.
-		for (const MObject& oInput : { TwoBoneIkNode::aIkFkBlend, TwoBoneIkNode::aStretch, TwoBoneIkNode::aSoft, TwoBoneIkNode::aPin, TwoBoneIkNode::aRoll, TwoBoneIkNode::aPoleSpace, TwoBoneIkNode::aIkRestOffset,
+		// Every setting changes the solved joints and the sockets that carry them.
+		for (const MObject& oInput : { TwoBoneIkNode::aIkFkBlend, TwoBoneIkNode::aStretch, TwoBoneIkNode::aSoft, TwoBoneIkNode::aPin, TwoBoneIkNode::aRoll, TwoBoneIkNode::aIkRestOffset,
 			TwoBoneIkNode::aRestBendNormal, TwoBoneIkNode::aRestPlaneAngle, TwoBoneIkNode::aLimbLengths, TwoBoneIkNode::aIkTargetConnected, TwoBoneIkNode::aIkTargetMatrix, TwoBoneIkNode::aIkTargetRestMatrix })
 		{
 			MPxNode::attributeAffects(oInput, TwoBoneIkNode::aJointOPM);
 			MPxNode::attributeAffects(oInput, TwoBoneIkNode::aOutputSocketMatrix);		}
 		// The handle's sockets follow the controls and the plugs they hang from, and nothing the target moves.
-		for (const MObject& oInput : { TwoBoneIkNode::aControlMatrix, TwoBoneIkNode::aControlRestWorld, TwoBoneIkNode::aChildPlugParentMatrix, TwoBoneIkNode::aChildPlugParentRestMatrix, TwoBoneIkNode::aPoleSpace })
+		for (const MObject& oInput : { TwoBoneIkNode::aControlMatrix, TwoBoneIkNode::aControlRestWorld, TwoBoneIkNode::aChildPlugParentMatrix, TwoBoneIkNode::aChildPlugParentRestMatrix })
 		{
 			MPxNode::attributeAffects(oInput, TwoBoneIkNode::aHandleSocketMatrix);
 		}
-		MPxNode::attributeAffects(TwoBoneIkNode::aPoleSpace, TwoBoneIkNode::aControlOPM);
-			// The catalog holds the controls' own worlds, which no setting but the pole's space changes (the pole follows the handle in Ik space).
-			MPxNode::attributeAffects(TwoBoneIkNode::aPoleSpace, TwoBoneIkNode::aDriverWorld);
-			MPxNode::attributeAffects(TwoBoneIkNode::aPoleSpace, TwoBoneIkNode::aDriverRest);
 		MPxNode::attributeAffects(TwoBoneIkNode::aIkFkBlend, TwoBoneIkNode::aFkVisible);
 		MPxNode::attributeAffects(TwoBoneIkNode::aIkFkBlend, TwoBoneIkNode::aIkVisible);
 	}
@@ -260,7 +248,7 @@ namespace Part
 	void declareMatchAffects()
 	{
 		for (const MObject& oInput : { TwoBoneIkNode::aControlMatrix, TwoBoneIkNode::aControlRestWorld, TwoBoneIkNode::aChildPlugParentMatrix, TwoBoneIkNode::aChildPlugParentRestMatrix,
-			TwoBoneIkNode::aIkFkBlend, TwoBoneIkNode::aStretch, TwoBoneIkNode::aSoft, TwoBoneIkNode::aPin, TwoBoneIkNode::aRoll, TwoBoneIkNode::aPoleSpace, TwoBoneIkNode::aIkRestOffset, TwoBoneIkNode::aRestBendNormal,
+			TwoBoneIkNode::aIkFkBlend, TwoBoneIkNode::aStretch, TwoBoneIkNode::aSoft, TwoBoneIkNode::aPin, TwoBoneIkNode::aRoll, TwoBoneIkNode::aIkRestOffset, TwoBoneIkNode::aRestBendNormal,
 			TwoBoneIkNode::aRestPlaneAngle, TwoBoneIkNode::aLimbLengths, TwoBoneIkNode::aIkTargetConnected, TwoBoneIkNode::aIkTargetMatrix, TwoBoneIkNode::aIkTargetRestMatrix })
 		{
 			MPxNode::attributeAffects(oInput, TwoBoneIkNode::aFkMatchLocal);
@@ -303,7 +291,7 @@ namespace Part
 				input.jointWorld.emplace_back();
 			}
 		}
-		// The inverse reads the start, IK handle, pole (in Parent space) and settings deltas, and no other.
+		// The inverse reads the start, IK handle, pole and settings deltas, and no other.
 		input.parentDelta.assign(TwoBoneIkSlot::Count, MMatrix::identity);
 		input.parentDelta[TwoBoneIkSlot::Upper] = eval.mUpperDelta;
 		input.parentDelta[TwoBoneIkSlot::IkStart] = eval.mIkStartDelta;
@@ -313,7 +301,6 @@ namespace Part
 		input.channels =
 		{
 			eval.soft, eval.stretch, eval.pin, eval.rollRadians,
-			eval.poleFollowsIk ? 1.0 : 0.0,
 			eval.blend
 		};
 		if (mTargetDelta.has_value())
@@ -369,11 +356,7 @@ namespace Part
 		eval.mIkStartDelta = TwoBoneIkNode::readChildPlugParentDelta(hChildPlugs, TwoBoneIkSlot::IkStart);
 		eval.mIkDelta = TwoBoneIkNode::readChildPlugParentDelta(hChildPlugs, TwoBoneIkSlot::Ik);
 		eval.mSettingsDelta = TwoBoneIkNode::readChildPlugParentDelta(hChildPlugs, TwoBoneIkSlot::Settings);
-		eval.poleFollowsIk = data.inputValue(TwoBoneIkNode::aPoleSpace).asShort() == 1;
-		if (!eval.poleFollowsIk)
-		{
-			eval.mPoleParentDelta = TwoBoneIkNode::readChildPlugParentDelta(hChildPlugs, TwoBoneIkSlot::Pole);
-		}
+		eval.mPoleParentDelta = TwoBoneIkNode::readChildPlugParentDelta(hChildPlugs, TwoBoneIkSlot::Pole);
 
 		// The settings are read at every blend: the match outputs run the inverse at blend 0 too, with these values.
 		eval.blend = data.inputValue(TwoBoneIkNode::aIkFkBlend).asDouble();
@@ -572,9 +555,7 @@ namespace Part
 
 	// Queues the half's channels on its controls. The controls must exist before an attribute can be added to them, and the attributes
 	// before they can be wired, as in RigConstraintTwoBoneIkNode::createConstraint, so the build runs the modifier between this and wireChannels.
-	// The pole's space is built at rest.poleSpace, the template's poleParentDefault. The channel's default is that value, so zeroing
-	// the controls returns the pole to the space it was built in.
-	MStatus queueChannels(const MObject (&oControls)[TwoBoneIkSlot::Count], double ikFkBlend, const TwoBoneIkRest& rest, MDagModifier& dagMod)
+	MStatus queueChannels(const MObject (&oControls)[TwoBoneIkSlot::Count], double ikFkBlend, MDagModifier& dagMod)
 	{
 		MStatus status = RigPoseScene::addDoubleChannel(oControls[TwoBoneIkSlot::Settings], RigAttr::IkFkBlend, ikFkBlend, 0.0, 1.0, false, dagMod);
 		CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -584,10 +565,7 @@ namespace Part
 		CHECK_MSTATUS_AND_RETURN_IT(status);
 		status = RigPoseScene::addAngleChannel(oControls[TwoBoneIkSlot::Ik], RigAttr::Roll, true, dagMod);   // a reflection reverses a roll's sense
 		CHECK_MSTATUS_AND_RETURN_IT(status);
-		status = RigPoseScene::addDoubleChannel(oControls[TwoBoneIkSlot::Pole], RigAttr::Pin, 0.0, 0.0, 1.0, false, dagMod);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		// The pole's module-owned space (D52 section 4.4): the module reads it, so it is wired here and not through a rigConstraint.
-		return RigPoseScene::addEnumChannel(oControls[TwoBoneIkSlot::Pole], RigAttr::ControlSpace, { PoleSpaceLabels::Parent, PoleSpaceLabels::Ik }, rest.poleSpace, false, dagMod);
+		return RigPoseScene::addDoubleChannel(oControls[TwoBoneIkSlot::Pole], RigAttr::Pin, 0.0, 0.0, 1.0, false, dagMod);
 	}
 
 	// Wires the channels queueChannels added to the module, drives the controls' visibility, and locks and hides the transform
@@ -607,8 +585,7 @@ namespace Part
 			{ TwoBoneIkSlot::Settings, RigAttr::Stretch, TwoBoneIkNode::aStretch },
 			{ TwoBoneIkSlot::Settings, RigAttr::Soft, TwoBoneIkNode::aSoft },
 			{ TwoBoneIkSlot::Ik, RigAttr::Roll, TwoBoneIkNode::aRoll },
-			{ TwoBoneIkSlot::Pole, RigAttr::Pin, TwoBoneIkNode::aPin },
-			{ TwoBoneIkSlot::Pole, RigAttr::ControlSpace, TwoBoneIkNode::aPoleSpace }
+			{ TwoBoneIkSlot::Pole, RigAttr::Pin, TwoBoneIkNode::aPin }
 		};
 		for (const ChannelWire& wire : wires)
 		{
@@ -746,7 +723,6 @@ std::vector<ModuleInverseChannel> TwoBoneIkNode::inverseChannels()
 		{ RigAttr::Stretch, TwoBoneIkSlot::Settings, 0.0 },
 		{ RigAttr::Pin, TwoBoneIkSlot::Pole, 0.0 },
 		{ RigAttr::Roll, TwoBoneIkSlot::Ik, 0.0 },
-		{ RigAttr::ControlSpace, TwoBoneIkSlot::Pole, static_cast<double>(PoleSpaceLabels::ParentIndex) },   // the rig's own value is always there
 		{ RigAttr::IkFkBlend, TwoBoneIkSlot::Settings, 1.0 }
 	};
 }
@@ -778,7 +754,6 @@ ModuleInverseResult TwoBoneIkNode::inverse(const ModuleInverseContext& context, 
 	eval.mIkDelta = input.parentDelta[TwoBoneIkSlot::Ik];
 	eval.mPoleParentDelta = input.parentDelta[TwoBoneIkSlot::Pole];
 	eval.mSettingsDelta = input.parentDelta[TwoBoneIkSlot::Settings];
-	eval.poleFollowsIk = std::lround(channel(TwoBoneIkInverseChannel::Space)) == 1;
 	eval.blend = channel(TwoBoneIkInverseChannel::IkFkBlend);
 	eval.stretch = channel(TwoBoneIkInverseChannel::Stretch);
 	eval.soft = channel(TwoBoneIkInverseChannel::Soft);
@@ -970,7 +945,7 @@ RigModuleBuildResult TwoBoneIkNode::createModule(
 		result.status = status;
 		return result;
 	}
-	status = Part::queueChannels(oControls, ikFkBlend, rest, dagMod);
+	status = Part::queueChannels(oControls, ikFkBlend, dagMod);
 	CHECK_MSTATUS_AND_RETURN(status, result);
 	status = dagMod.doIt();
 	if (!status)

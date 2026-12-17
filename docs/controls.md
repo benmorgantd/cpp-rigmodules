@@ -20,7 +20,7 @@ The attribute is `controlMarkup`, a JSON string: `{"markupVersion": 1, "side": "
 
 ## Channels
 
-A control's channels are its keyable attributes that aren't locked or driven: the transforms, plus anything a module or a [space switch](commands.md#createrigconstraint) adds (the `space_<label>` weights of a constraint, the `space` enum of a module-owned space). They are what an animator keys, and what the pose commands read and write.
+A control's channels are its keyable attributes that aren't locked or driven: the transforms, plus anything a module or a [space switch](commands.md#createrigconstraint) adds (the `space_<label>` weights of a constraint). They are what an animator keys, and what the pose commands read and write.
 
 - A channel's **rest** is its attribute default, so a build pose is every channel at rest. [`zeroRigControls`](commands.md#zerorigcontrols) goes there.
 - Its **mirror mode** is `copy` or `negate`. Transforms copy. A custom channel states its own as an attribute category (`mirrorCopy` or `mirrorNegate`), and the pose commands refuse a control that has a custom channel with neither.
@@ -30,7 +30,6 @@ A control's channels are its keyable attributes that aren't locked or driven: th
 - A control's **rotate order** is set by its module and locked, so it isn't a channel and can't be changed in the channel box. FkChain controls use XYZ: Y, the side swing, is the middle axis that gimbal locks at 90 degrees, Z is the bend and X the twist.
 - A control can carry custom channels and no transform channels: the [ReverseFoot](modules.md#reversefoot)'s 11 angle channels are added to its limb's IK handle, each with its rest and mirror mode (`copy` or `negate`). Its own control, the toe FK (`toeFK_00_L_CTRL`), is rotate only, and the blend hides it at blend 1.
 - A channel a module drives is not a channel. The TwoBoneIk module drives the `shown` attribute of its FK lower and end controls, IK handle and pole, and the ReverseFoot its toe FK control, from the ik/fk blend. `shown` is not keyable and not a channel. Those controls' `visibility` is locked and out of the channel box, so they have no `visibility` channel and the pose commands skip it. A control that is not `shown` draws nothing and cannot be picked, while its DAG children are unaffected (D78). The Ribbon's tweakers are not `shown` either.
-- A **module-owned space** is a `space` enum that the module itself reads (the TwoBoneIk pole's `Parent` and `Ik`), not a [constraint](commands.md#createrigconstraint). The labels are fixed by the module, so a template can't add one. [`getRigControlSpace`](commands.md#getrigcontrolspace) reports it with the `module` key set, and [`setRigControlSpace`](commands.md#setrigcontrolspace) switches it and keeps the control in place, as it does for a constraint space. Setting the enum directly moves the control without matching, like setting a constraint's `space` directly.
 - Channel names are public API, like markup: saved poses and animation depend on them. A rename needs an entry in the alias list (see D32).
 - Query them with [`getRigControlChannels`](commands.md#getrigcontrolchannels). [`getRigControlInfo`](commands.md#getrigcontrolinfo) gives a control's module, side, usage and mirror.
 

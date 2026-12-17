@@ -57,11 +57,26 @@ namespace
 		return MPlug(oModule, oArray).elementByLogicalIndex(static_cast<unsigned int>(index));
 	}
 
-	// Whether the module lists the slot as a control on a child plug whose space it owns, which takes drivers on top of that space.
-	bool isOwnedSlot(const MObject& oModule, unsigned int slot)
+	// Whether the module lists the slot as a control on a child plug that takes slot drivers instead of a plug constraint.
+	bool isSlotPlugControl(const MObject& oModule, unsigned int slot)
 	{
 		const ModuleDescriptor* pDescriptor = ModuleRegistry::find(RigTraversal::getModuleType(oModule));
-		return pDescriptor && std::find(pDescriptor->ownedControls.begin(), pDescriptor->ownedControls.end(), static_cast<std::size_t>(slot)) != pDescriptor->ownedControls.end();
+		return pDescriptor && std::find(pDescriptor->slotPlugControls.begin(), pDescriptor->slotPlugControls.end(), static_cast<std::size_t>(slot)) != pDescriptor->slotPlugControls.end();
+	}
+
+	// The limit the module puts on which of its own controls the slot may follow, or null.
+	const OwnDriverLimit* ownDriverLimitOf(const MObject& oModule, unsigned int slot)
+	{
+		const ModuleDescriptor* pDescriptor = ModuleRegistry::find(RigTraversal::getModuleType(oModule));
+		if (pDescriptor == nullptr)
+		{
+			return nullptr;
+		}
+		const auto it = std::find_if(pDescriptor->ownDriverLimits.begin(), pDescriptor->ownDriverLimits.end(), [slot](const OwnDriverLimit& limit)
+			{
+				return limit.slot == slot;
+			});
+		return it == pDescriptor->ownDriverLimits.end() ? nullptr : &*it;
 	}
 
 	// The first slot of a module whose controls can follow each other, and the first that can take a slot override after it. 0 for a module
@@ -89,9 +104,10 @@ namespace
 		{
 			return false;
 		}
-		if (isOwnedSlot(oModule, slot))
+		const OwnDriverLimit* pLimit = ownDriverLimitOf(oModule, slot);
+		if (pLimit != nullptr && !pLimit->allows(driver.fromCatalog ? static_cast<int>(driver.socketIndex) : -1))
 		{
-			MGlobal::displayError(MString("This control follows no control of its own module (its module places it, so a driver from the same module would loop), not ") + driver.label.c_str() + ".");
+			MGlobal::displayError(MString("This control may not follow ") + driver.label.c_str() + " from its own module (" + pLimit->reason.c_str() + ").");
 			return true;
 		}
 		if (driver.fromCatalog && driver.socketIndex < slot && driver.socketIndex >= slotChainFirst(oModule))
@@ -171,9 +187,8 @@ bool SlotOverrideScene::findSlotTarget(const MObject& oControl, MObject& oOutMod
 	{
 		return false;
 	}
-	// A control on a child plug is a plug constraint's, unless its module owns that plug's space and lists the control as one that
-	// takes drivers on top of it.
-	if (RigModuleNodeBase::hasChildPlug(pModuleSource.node(), pModuleSource.logicalIndex()) && !isOwnedSlot(pModuleSource.node(), pModuleSource.logicalIndex()))
+	// A control on a child plug is a plug constraint's, unless its module lists the control as one that takes slot drivers instead.
+	if (RigModuleNodeBase::hasChildPlug(pModuleSource.node(), pModuleSource.logicalIndex()) && !isSlotPlugControl(pModuleSource.node(), pModuleSource.logicalIndex()))
 	{
 		return false;
 	}
@@ -254,8 +269,7 @@ MStatus SlotOverrideScene::create(const SlotOverrideBuildArgs& args, MDagModifie
 	SlotAttrs attrs;
 	lookupAttrs(oModule, attrs);
 	MFnDependencyNode fnControl(args.oControl);
-	// An owned control's `space` enum is its module's own space, which the drivers sit on top of.
-	if (!slotElements(oModule, attrs, slot).empty() || (fnControl.hasAttribute(RigAttr::ControlSpace) && !isOwnedSlot(oModule, slot)))
+	if (!slotElements(oModule, attrs, slot).empty() || fnControl.hasAttribute(RigAttr::ControlSpace))
 	{
 		MGlobal::displayError(MString("Control already has drivers or a space attribute: ") + fnControl.name());
 		return MStatus::kFailure;
@@ -580,7 +594,7 @@ MStatus SlotOverrideScene::removeLastDriver(const MObject& oControl, MDagModifie
 // ------------------------------------------------------------------
 // Reading
 // ------------------------------------------------------------------
-bool SlotOverrideScene::getControlSpace(const MObject& oControl, ControlSpace& outSpace, std::size_t minDrivers)
+bool SlotOverrideScene::getControlSpace(const MObject& oControl, ControlSpace& outSpace)
 {
 	MObject oModule;
 	unsigned int slot = 0;
@@ -590,7 +604,7 @@ bool SlotOverrideScene::getControlSpace(const MObject& oControl, ControlSpace& o
 		return false;
 	}
 	std::vector<MPlug> elements = slotElements(oModule, attrs, slot);
-	if (elements.empty() || elements.size() < minDrivers)
+	if (elements.size() < 2)   // one driver is the rig builder's weight, not a switch
 	{
 		return false;
 	}

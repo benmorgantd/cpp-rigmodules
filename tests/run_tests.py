@@ -96,7 +96,7 @@ TIERS = [
         "commands.test_inverse",           # poseRigFromJointPose and animateRigFromJointClip: the readers, the solve's round trips, the TwoBoneIk inverse
         "commands.test_joint_clip_capture",  # rigmodules.jointclip.capture_joint_clip
         "commands.test_joint_clip_fbx",    # FBX joint files, bone maps and the skeleton export
-        "commands.test_two_bone_ik_cmds",  # setRigIkFkBlend, the matched IK/FK switch, and the pole's module-owned space switch: hand-worked values, no pop either way, warnings, undo
+        "commands.test_two_bone_ik_cmds",  # setRigIkFkBlend, the matched IK/FK switch, and the pole following the IK handle: hand-worked values, no pop either way, warnings, undo
         "commands.test_rig_key_cmds",      # getRigKeys and setRigKeys, and animateRigFromJointClip's keys
         "commands.test_rig_animation_cmds",  # saveRigAnimation, loadRigAnimation and the keys payload's tangents
         "commands.test_rig_data_files",     # library meta in both file formats, getRigDataFileInfo, setRigDataFileMeta, mirror on load

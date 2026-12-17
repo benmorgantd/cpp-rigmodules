@@ -3,6 +3,7 @@
 The pose cases hold hand-worked numbers (design/two-bone-ik.md sections 4.2 and 4.2a). Nothing here is recorded from the rig.
 """
 import copy
+import json
 import math
 import os
 import tempfile
@@ -251,10 +252,9 @@ class TwoBoneIkBehaviour(RigTestCase):
         set_attr(HANDLE, "space_Hips", 1)
         self.assertWorldTranslation(rig_name("hand_00_M_JNT"), [5, 0, 0])
 
-    def test_the_pole_owns_its_space_and_the_settings_control_has_none(self):
+    def test_no_control_has_a_space_channel_until_it_is_given_drivers(self):
         self.build_standard("twoboneik_basic", "twoboneik_basic")
-        self.assertEqual(cmds.attributeQuery("space", node=rig_name(POLE), listEnum=True)[0], "Parent:Ik")
-        for control in ARM + [HANDLE, SETTINGS]:
+        for control in ARM + [HANDLE, POLE, SETTINGS]:
             self.assertFalse(cmds.attributeQuery("space", node=rig_name(control), exists=True), control)
 
     def test_the_settings_and_pole_can_name_their_own_parent(self):
@@ -325,9 +325,8 @@ class TwoBoneIkBehaviour(RigTestCase):
         self.assertEqual({c.mirror for n, c in handle.items() if n != "roll"}, {"copy"})
 
         pole = channels(POLE)
-        self.assertEqual(sorted(pole), ["pin", "space", "translateX", "translateY", "translateZ"])
+        self.assertEqual(sorted(pole), ["pin", "translateX", "translateY", "translateZ"])
         self.assertEqual((pole["pin"].rest, pole["pin"].mirror), (0.0, "copy"))
-        self.assertEqual((pole["space"].type, pole["space"].rest, pole["space"].mirror), ("enum", 0, "copy"))
 
         # The IK root has only its translation.
         self.assertEqual(sorted(channels(IK_START)), ["translateX", "translateY", "translateZ"])
@@ -476,7 +475,7 @@ class TwoBoneIkDerivedControls(RigTestCase):
         self.assertWorldTranslation(rig_name(HANDLE), [5, 0, 0])
         self._assert_bind_pose_kept()
 
-    # ---- poleParentDefault (amended 2026-11-26) ---------------------------------------------
+    # ---- the pole's space is a constraint (poleParentDefault removed) ----------------------------
 
     def _move_handle_and_get_pole_motion(self):
         """Moves the handle by a pure translation and returns (the handle's world motion, the pole's). The handle takes the end
@@ -488,37 +487,47 @@ class TwoBoneIkDerivedControls(RigTestCase):
         self.assertGreater(sum(v * v for v in handle_motion), 1.0)
         return handle_motion, pole_motion
 
-    def test_left_out_the_pole_is_built_in_parent_and_stays_when_the_handle_moves(self):
+    @staticmethod
+    def _pole_follows_handle(data, module="arm_01_L_MOD", mirror=False):
+        """The template's constraint that puts the pole on the IK handle: what poleParentDefault "ik" built."""
+        data["constraints"] = [{"name": "armPoleSpace_00_L_CON", "targetControl": ["Left", "armPole"], "mirror": mirror,
+                                "drivers": [{"driver": module + ".armIK_00_L", "label": "Ik", "weight": 1.0}]}]
+        return data
+
+    def test_left_out_the_pole_stays_when_the_handle_moves(self):
         self._build_basic(controlName="arm")
-        self.assertEqual(attr(POLE, "space"), 0)
+        self.assertFalse(cmds.attributeQuery("space", node=rig_name(POLE), exists=True))
         _, pole_motion = self._move_handle_and_get_pole_motion()
         for value in pole_motion:
             self.assertAlmostEqual(value, 0.0, places=4)
 
-    def test_parent_is_the_same_as_left_out(self):
-        self._build_basic(controlName="arm", poleParentDefault="parent")
-        self.assertEqual(attr(POLE, "space"), 0)
-        self.assertEqual(rigmodules.query.find_control_space(rig_name(POLE)).current, 0)
+    def test_the_pole_has_no_space_channel(self):
+        self._build_basic(controlName="arm")
+        self.assertNotIn("space", [c.name for c in rigmodules.query.get_control_channels(rig_name(POLE))])
 
-    def test_ik_builds_the_pole_in_ik_as_its_rest_and_it_follows_the_handle(self):
-        self._build_basic(controlName="arm", poleParentDefault="ik")
-        self.assertEqual(attr(POLE, "space"), 1)
-        space = {c.name: c for c in rigmodules.query.get_control_channels(rig_name(POLE))}["space"]
-        self.assertEqual(space.rest, 1)   # zeroRigControls and a pose without space give Ik
+    def test_a_constraint_on_the_ik_handle_makes_the_pole_follow_it(self):
+        self.build(self._pole_follows_handle(self._template(controlName="arm")), self.make_skeleton("twoboneik_basic"), label="pole_on_handle")
         handle_motion, pole_motion = self._move_handle_and_get_pole_motion()
         for handle_value, pole_value in zip(handle_motion, pole_motion):
             self.assertAlmostEqual(pole_value, handle_value, places=4)
 
-    def test_ik_at_rest_puts_the_pole_where_parent_does(self):
-        self._build_basic(controlName="arm", poleOffset=[0, 2.6, 0], poleParentDefault="ik")
+    def test_the_constraint_at_rest_puts_the_pole_where_the_plug_does(self):
+        data = self._pole_follows_handle(self._template(controlName="arm", poleOffset=[0, 2.6, 0]))
+        self.build(data, self.make_skeleton("twoboneik_basic"), label="pole_on_handle")
         self.assertWorldTranslation(rig_name(POLE), [1.8, 5, 0])
         self._assert_bind_pose_kept()
 
-    def test_both_sides_of_a_mirrored_limb_take_it(self):
-        data = self._template("twoboneik_mirror", controlName="arm", poleParentDefault="ik")
+    def test_both_sides_of_a_mirrored_limb_take_the_constraint(self):
+        data = self._pole_follows_handle(self._template("twoboneik_mirror", controlName="arm"), module="arm_00_L_MOD", mirror=True)
         self.build_standard(data, "twoboneik_mirror")
-        self.assertEqual(cmds.getAttr(rig_name("armPole_00_L_CTRL.space")), 1)
-        self.assertEqual(cmds.getAttr(rig_name("armPole_00_R_CTRL.space")), 1)
+        for side in ("L", "R"):
+            pole = rig_name("armPole_00_%s_CTRL" % side)
+            self.assertEqual(len(json.loads(cmds.getRigConstraints(rigmodules.query.get_rig_info(pole).rig_root))["constraints"]), 2)
+
+    def test_the_removed_pole_parent_default_key_is_a_read_error_with_the_recipe(self):
+        for value in ("parent", "ik"):
+            with self.subTest(value=value):
+                self.assertMayaError(lambda: self._build_basic(controlName="arm", poleParentDefault=value), "poleParentDefault", "targetControl", "IK_00_")
 
     # ---- a straight limb -----------------------------------------------------------------------
 

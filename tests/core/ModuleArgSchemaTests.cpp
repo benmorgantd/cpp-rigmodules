@@ -97,16 +97,16 @@ CORE_TEST(aPlugWithNoControlIsMatrixOnly)
 	}
 }
 
-CORE_TEST(aTwoBoneIkPoleAndSettingsPlugsAreOwnedWithTheirReason)
+CORE_TEST(aTwoBoneIkPoleAndSettingsPlugsAreSlotOnly)
 {
 	for (const ModuleArgSchema::Port& port : ModuleArgSchema::portsFor("TwoBoneIk", nlohmann::json::object()))
 	{
-		const bool isOwnedPlug = port.side == ModuleArgSchema::PortSide::Plug && (port.name == "pole" || port.name == "settings");
-		CHECK(port.owned.empty() == !isOwnedPlug);
+		const bool isSlotOnlyPlug = port.side == ModuleArgSchema::PortSide::Plug && (port.name == "pole" || port.name == "settings");
+		CHECK(port.slotOnly == isSlotOnlyPlug);
 	}
 	for (const ModuleArgSchema::Port& port : ModuleArgSchema::portsFor("FkChain", nlohmann::json::object()))
 	{
-		CHECK(port.owned.empty());
+		CHECK(!port.slotOnly);
 	}
 }
 
@@ -135,14 +135,14 @@ CORE_TEST(aTwoBoneIkHasItsFkControlsThenTheDerivedOnesWithTheirKinds)
 	CHECK(pPole != nullptr);
 	if (pPole != nullptr)
 	{
-		CHECK(pPole->kind == ModuleArgSchema::ControlKind::Owned);
+		CHECK(pPole->kind == ModuleArgSchema::ControlKind::Slot);
 		CHECK(pPole->plug == "pole");
 		CHECK(pPole->side == "Left");
 		CHECK(pPole->driver == "armPole_00_L");
 		CHECK(!pPole->driverFromJoint);
 	}
 	const ModuleArgSchema::Control* pSettings = controlNamed(controls, "armSettings");
-	CHECK(pSettings != nullptr && pSettings->kind == ModuleArgSchema::ControlKind::Owned);
+	CHECK(pSettings != nullptr && pSettings->kind == ModuleArgSchema::ControlKind::Slot && pSettings->plug == "settings");
 	const ModuleArgSchema::Control* pLower = controlNamed(controls, "lowerArm");
 	CHECK(pLower != nullptr && pLower->kind == ModuleArgSchema::ControlKind::Slot && pLower->driverFromJoint);
 	const ModuleArgSchema::Control* pUpper = controlNamed(controls, "upperArm");
@@ -296,8 +296,20 @@ CORE_TEST(aValueOutsideItsRangeIsReported)
 
 CORE_TEST(aChoiceOutsideItsListIsReported)
 {
-	CHECK(!checkArgs("TwoBoneIk", { { "joints", joints(3) }, { "poleParentDefault", "ik" } }).hasErrors());
-	CHECK(checkArgs("TwoBoneIk", { { "joints", joints(3) }, { "poleParentDefault", "sideways" } }).hasErrors());
+	CHECK(!checkArgs("Ribbon", { { "joints", joints(6) }, { "anchorJoints", joints(3) }, { "startAnchorRotation", "swing" } }).hasErrors());
+	CHECK(checkArgs("Ribbon", { { "joints", joints(6) }, { "anchorJoints", joints(3) }, { "startAnchorRotation", "sideways" } }).hasErrors());
+}
+
+CORE_TEST(theRemovedPoleParentDefaultKeyIsReportedWithTheRecipe)
+{
+	const ValidationReport report = checkArgs("TwoBoneIk", { { "joints", joints(3) }, { "poleParentDefault", "ik" } });
+	CHECK(report.hasErrors());
+	CHECK(report.errors.size() == 1);
+	if (!report.errors.empty())
+	{
+		CHECK(report.errors[0].find("poleParentDefault") != std::string::npos);
+		CHECK(report.errors[0].find("constraint") != std::string::npos);
+	}
 }
 
 CORE_TEST(aKeyThatNeedsAnotherIsReportedWithoutIt)

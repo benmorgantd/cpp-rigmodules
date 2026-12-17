@@ -456,7 +456,6 @@ namespace RigAttr
 	inline constexpr const char* Soft{ "soft" };             // settings control
 	inline constexpr const char* Pin{ "pin" };               // pole control
 	inline constexpr const char* Roll{ "roll" };             // IK handle control
-	inline constexpr const char* PoleSpace{ "poleSpace" };   // module input, fed by the pole control's ControlSpace enum
 
 	// TwoBoneIk match outputs, pulled by setRigIkFkBlend: the control locals that reproduce the current
 	// pose on the FK side (slots 0 to 2) and the IK side (slots 3 and 4), and a JSON list of what the match can't do.
@@ -607,15 +606,6 @@ namespace MayaNodeType
 	inline constexpr const char* ComposeMatrix{ "composeMatrix" };
 }
 
-// Labels of the pole control's module-owned space enum. Append-only: the index is the value.
-namespace PoleSpaceLabels
-{
-	inline constexpr const char* Parent{ "Parent" };
-	inline constexpr const char* Ik{ "Ik" };
-	inline constexpr short ParentIndex{ 0 };
-	inline constexpr short IkIndex{ 1 };
-}
-
 // Keys of the Ribbon's moduleArgs that decide its form, and the values of its anchor rotation keys. The schema, the plan step and the
 // docs read them here so a rename cannot leave one behind.
 namespace RibbonArg
@@ -629,12 +619,10 @@ namespace RibbonArg
 	inline constexpr const char* Twist{ "twist" };
 }
 
-// Values of the TwoBoneIk moduleArgs key "poleParentDefault": the space the pole is built in, which is also its rest.
-// A template key, so a leg's pole can follow the foot while an arm's stays with its parent. Left out, it is Parent.
-namespace PoleParentDefault
+// A moduleArgs key that no longer exists. A template that still has it is a read-phase error that says how to replace it.
+namespace RemovedKey
 {
-	inline constexpr const char* Parent{ "parent" };
-	inline constexpr const char* Ik{ "ik" };
+	inline constexpr const char* PoleParentDefault{ "poleParentDefault" };   // the TwoBoneIk pole's build space: a constraint on the pole now
 }
 
 // Keys of getRigInfo's JSON result. Public API: mayadev reads them through the rigmodules Python package.
@@ -680,18 +668,8 @@ namespace ControlSpaceKey
 	inline constexpr const char* Constraint{ "constraint" };
 	inline constexpr const char* Module{ "module" };
 	inline constexpr const char* Labels{ "labels" };
-	inline constexpr const char* Current{ "current" };   // a module-owned space's enum value, -1 for a constraint
-	inline constexpr const char* Weights{ "weights" };   // a constraint's driver weights, in the order of labels. Empty for a module-owned space
-	inline constexpr const char* Layers{ "layers" };     // the control's spaces by layer: [{kind, labels, current | weights}]. The keys above describe the first layer
-	inline constexpr const char* Kind{ "kind" };         // a layer's kind, in ControlSpaceLayerKind
-}
-
-// A layer of a control's space. A control whose module owns its space (the TwoBoneIk pole) has an "owned" layer (a `space` enum:
-// labels and `current`) and, when the user drives it, a "drivers" layer on top (labels and `weights`). Public API.
-namespace ControlSpaceLayerKind
-{
-	inline constexpr const char* Owned{ "owned" };
-	inline constexpr const char* Drivers{ "drivers" };
+	inline constexpr const char* Current{ "current" };   // always -1 since no module owns a space any more: kept so a reader of the old shape works
+	inline constexpr const char* Weights{ "weights" };   // the driver weights, in the order of labels
 }
 
 // Keys of getRigConstraints' JSON result: {"constraints": [{constraint, control, type, drivers: [{label, source, weight}]}]}.

@@ -6,13 +6,12 @@
 #include <maya/MObject.h>
 #include <maya/MStatus.h>
 
-// A control's space switch, whichever kind it is: a rigConstraint space (its drivers are the
-// labels) or a module-owned space (the module reads the control's `space` enum itself, as TwoBoneIk does for its pole).
+// A control's space switch, whichever kind it is: a rigConstraint space or a slot override (the drivers are the labels).
 // getRigControlSpace and setRigControlSpace are thin commands over these two.
 class ControlSpaceScene
 {
 public:
-	// The control's space: the constraint or the module that owns it, the labels in order and the current one. False for
+	// The control's space: the constraint (or the control, for a slot override) and the labels with their weights. False for
 	// a control with no space switch. Read only.
 	static bool getControlSpace(const MObject& oControl, ControlSpace& outSpace);
 

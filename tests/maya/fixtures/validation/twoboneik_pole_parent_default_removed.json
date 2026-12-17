@@ -1,0 +1,19 @@
+{
+  "description": "poleParentDefault is gone: the pole follows the IK handle through a constraint now. A template that still has the key fails to read, and the error gives the recipe",
+  "base": "twoboneik_basic",
+  "skeleton": "twoboneik_basic",
+  "edits": [
+    {
+      "set": "/rigModules/0/moduleArgs/poleParentDefault",
+      "value": "ik"
+    }
+  ],
+  "expectErrors": [
+    {
+      "contains": "poleParentDefault"
+    },
+    {
+      "contains": "targetControl"
+    }
+  ]
+}
