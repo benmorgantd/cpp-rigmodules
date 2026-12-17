@@ -402,60 +402,6 @@ MPlug RigConstraintNode::getDriverMatrixPlug(const ConstraintDriverInfo& driver)
 
 namespace
 {
-	// The motion of a driver since its rest, from the plugs.
-	MMatrix readDriverDelta(const MPlug& pDriver)
-	{
-		return MathUtils::computeDeltaFromRest(
-			DagUtils::getMatrixFromPlug(pDriver.child(RigConstraintNode::aDriverRest)),
-			DagUtils::getMatrixFromPlug(pDriver.child(RigConstraintNode::aDriverMatrix)));
-	}
-
-	// The delta a constraint makes of the given weights (one per driver, in physical order), read from its plugs the way
-	// compute() reads them. The same ConstraintBlend, so matching a switch and evaluating it agree.
-	MMatrix blendFromPlugs(const MObject& oConstraint, const std::vector<double>& weights)
-	{
-		const MPlug pDrivers(oConstraint, RigConstraintNode::aDrivers);
-		double weightSum = 0.0;
-		for (const double weight : weights)
-		{
-			weightSum += weight;
-		}
-
-		const MMatrix mParentDelta = MathUtils::computeDeltaFromRest(
-			DagUtils::getMatrixFromPlug(MPlug(oConstraint, RigConstraintNode::aParentRest)),
-			DagUtils::getMatrixFromPlug(MPlug(oConstraint, RigConstraintNode::aParentMatrix)));
-		ConstraintBlend blend(MPlug(oConstraint, RigConstraintNode::aConstraintType).asShort(),
-			DagUtils::getMatrixFromPlug(MPlug(oConstraint, RigConstraintNode::aChildRest)), mParentDelta, weightSum);
-		for (unsigned int e = 0; e < weights.size() && e < pDrivers.numElements(); ++e)
-		{
-			if (weights[e] > 0.0)
-			{
-				blend.add(readDriverDelta(pDrivers.elementByPhysicalIndex(e)), weights[e]);
-			}
-		}
-		return blend.result();
-	}
-
-	// Queues the control's own values so it keeps its world matrix when the constraint's blend changes from what it outputs now to
-	// the blend of these weights. Writes no weight.
-	MStatus holdControl(const MObject& oConstraint, const std::vector<double>& weights, MDagModifier& dagMod)
-	{
-		const MMatrix mOld = DagUtils::getMatrixFromPlug(MPlug(oConstraint, RigConstraintNode::aOutParentMatrix));
-		const MMatrix mNew = blendFromPlugs(oConstraint, weights);
-
-		// The control that holds the constraint's plug keeps its world matrix through its own values.
-		MObject oControl;
-		if (RigConstraintNode::findConstraintControl(oConstraint, oControl))
-		{
-			return RigPoseScene::matchControlToNewDelta(oControl, mOld, mNew, dagMod);
-		}
-		if (!mOld.isEquivalent(mNew))
-		{
-			MGlobal::displayError("The constraint feeds no control's child plug, so the control to match can't be found.");
-			return MStatus::kFailure;
-		}
-		return MStatus::kSuccess;
-	}
 }
 
 // ------------------------------------------------------------------
@@ -711,114 +657,101 @@ MStatus RigConstraintNode::createConstraint(const ConstraintBuildArgs& args, MDa
 	status = RigTraversal::getControlRestWorld(args.oControl, mChildRest);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
-	// Before the constraint exists, the plug's delta is its parent's motion.
-	const MMatrix mCurrentDelta = MathUtils::computeDeltaFromRest(mParentRest, DagUtils::getMatrixFromPlug(pPlugParentMatrix));
-
-	// What the plug receives once the drivers are in, built the way compute builds it.
-	ConstraintBlend initialBlend(args.type, mChildRest, mCurrentDelta, weightSum);
-	for (const ConstraintDriverInfo& driver : args.drivers)
+	// On a posed rig the control would move to its new parent. The control keeps its world matrix through its own values: the module's
+	// output before and after is what the match reads. At rest both are the same and nothing is written.
+	MObject oConstraint;
+	status = RigPoseScene::matchControlAround(args.oControl, dagMod, [&]() -> MStatus
 	{
-		if (driver.weight > 0.0)
-		{
-			initialBlend.add(MathUtils::computeDeltaFromRest(driver.mRestWorld, DagUtils::getMatrixFromPlug(getDriverMatrixPlug(driver))), driver.weight);
-		}
-	}
-	const MMatrix mInitialDelta = initialBlend.result();
+		// STAGE 1: the constraint node and the control's weight channels. A channel must exist in the scene before it can be wired.
+		oConstraint = dagMod.MDGModifier::createNode(RigConstraintNode::id);
+		dagMod.renameNode(oConstraint, args.name.c_str());
 
-	// STAGE 1: the constraint node and the control's weight channels. A channel must exist in the scene before it can be wired.
-	MObject oConstraint = dagMod.MDGModifier::createNode(RigConstraintNode::id);
-	dagMod.renameNode(oConstraint, args.name.c_str());
-
-	if (createWeightChannels)
-	{
-		for (std::size_t i = 0; i < channelNames.size(); ++i)
-		{
-			// The rest is the weight the rig is built with, so zeroing the control returns it to its built space, as the
-			// old enum went to its first driver. A driver's weight copies across when mirrored.
-			status = RigPoseScene::addDoubleChannel(args.oControl, channelNames[i].c_str(), args.drivers[i].weight, 0.0, 1.0, false, dagMod);
-			CHECK_MSTATUS_AND_RETURN_IT(status);
-		}
-	}
-
-	status = dagMod.doIt();
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-
-	// STAGE 2: wiring and values
-	MPlug pDrivers(oConstraint, aDrivers);
-	for (unsigned int i = 0; i < args.drivers.size(); ++i)
-	{
-		const ConstraintDriverInfo& driver = args.drivers[i];
-		MPlug pDriver = pDrivers.elementByLogicalIndex(i, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-
-		MPlug pDriverMatrix = pDriver.child(aDriverMatrix);
-		MPlug pDriverRest = pDriver.child(aDriverRest);
-		MPlug pDriverLabel = pDriver.child(aDriverLabel);
-
-		status = dagMod.connect(getDriverMatrixPlug(driver), pDriverMatrix);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-
-		DagUtils::setMatrixPlug(pDriverRest, driver.mRestWorld, dagMod);
-		dagMod.newPlugValueString(pDriverLabel, MString(driver.label.c_str()));
-
-		// The weight is the control's channel when there are two or more drivers, so the channel carries the starting value and
-		// the node's own value is only its default. A single driver keeps the weight on the node.
-		MPlug pDriverWeight = pDriver.child(aDriverWeight);
 		if (createWeightChannels)
 		{
-			MPlug pChannel = fnControl.findPlug(channelNames[i].c_str(), false, &status);
-			CHECK_MSTATUS_AND_RETURN_IT(status);
-			dagMod.newPlugValueDouble(pChannel, driver.weight);
-			status = dagMod.connect(pChannel, pDriverWeight);
-			CHECK_MSTATUS_AND_RETURN_IT(status);
+			for (std::size_t i = 0; i < channelNames.size(); ++i)
+			{
+				// The rest is the weight the rig is built with, so zeroing the control returns it to its built space, as the
+				// old enum went to its first driver. A driver's weight copies across when mirrored.
+				status = RigPoseScene::addDoubleChannel(args.oControl, channelNames[i].c_str(), args.drivers[i].weight, 0.0, 1.0, false, dagMod);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+			}
 		}
-		else
-		{
-			dagMod.newPlugValueDouble(pDriverWeight, driver.weight);
-		}
-	}
 
-	// On a posed rig the control would move to its new parent. Keep it in place through its own values.
-	// At rest both deltas are identity and this writes nothing.
-	status = RigPoseScene::matchControlToNewDelta(args.oControl, mCurrentDelta, mInitialDelta, dagMod);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-
-	dagMod.newPlugValueShort(MPlug(oConstraint, aConstraintType), static_cast<short>(args.type));
-	MPlug pChildRest(oConstraint, aChildRest);
-	DagUtils::setMatrixPlug(pChildRest, mChildRest, dagMod);
-
-	// Move whatever the parenting pass connected to the child plug onto the constraint. Every type gets the same
-	// wiring, and Parent ignores it.
-	MPlug pConstraintParentMatrix(oConstraint, aParentMatrix);
-	MPlug pConstraintParentRest(oConstraint, aParentRest);
-	DagUtils::setMatrixPlug(pConstraintParentRest, mParentRest, dagMod);
-	if (!pParentSource.isNull())
-	{
-		dagMod.disconnect(pParentSource, pPlugParentMatrix);
-		status = dagMod.connect(pParentSource, pConstraintParentMatrix);
+		status = dagMod.doIt();
 		CHECK_MSTATUS_AND_RETURN_IT(status);
-	}
-	MPlug pOut(oConstraint, aOutParentMatrix);
-	status = dagMod.connect(pOut, pPlugParentMatrix);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
 
-	// The constraint output is already a delta, so the plug's rest is identity.
-	DagUtils::setMatrixPlug(pPlugParentRest, MMatrix::identity, dagMod);
-
-	// Network: rig root keeps a list of its constraints for traversal and baking.
-	if (!args.oRigRoot.isNull())
-	{
-		MFnDependencyNode fnRigRoot(args.oRigRoot);
-		MPlug pRigRootConstraints = fnRigRoot.findPlug(RigAttr::Constraints, false, &status);
-		if (status && !pRigRootConstraints.isNull())
+		// STAGE 2: wiring and values
+		MPlug pDrivers(oConstraint, aDrivers);
+		for (unsigned int i = 0; i < args.drivers.size(); ++i)
 		{
-			MPlug pSlot = pRigRootConstraints.elementByLogicalIndex(pRigRootConstraints.evaluateNumElements());
-			MPlug pConstraintRigRoot(oConstraint, aRigRoot);
-			dagMod.connect(pSlot, pConstraintRigRoot);
-		}
-	}
+			const ConstraintDriverInfo& driver = args.drivers[i];
+			MPlug pDriver = pDrivers.elementByLogicalIndex(i, &status);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
 
-	status = dagMod.doIt();
+			MPlug pDriverMatrix = pDriver.child(aDriverMatrix);
+			MPlug pDriverRest = pDriver.child(aDriverRest);
+			MPlug pDriverLabel = pDriver.child(aDriverLabel);
+
+			status = dagMod.connect(getDriverMatrixPlug(driver), pDriverMatrix);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+
+			DagUtils::setMatrixPlug(pDriverRest, driver.mRestWorld, dagMod);
+			dagMod.newPlugValueString(pDriverLabel, MString(driver.label.c_str()));
+
+			// The weight is the control's channel when there are two or more drivers, so the channel carries the starting value and
+			// the node's own value is only its default. A single driver keeps the weight on the node.
+			MPlug pDriverWeight = pDriver.child(aDriverWeight);
+			if (createWeightChannels)
+			{
+				MPlug pChannel = fnControl.findPlug(channelNames[i].c_str(), false, &status);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				dagMod.newPlugValueDouble(pChannel, driver.weight);
+				status = dagMod.connect(pChannel, pDriverWeight);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+			}
+			else
+			{
+				dagMod.newPlugValueDouble(pDriverWeight, driver.weight);
+			}
+		}
+
+		dagMod.newPlugValueShort(MPlug(oConstraint, aConstraintType), static_cast<short>(args.type));
+		MPlug pChildRest(oConstraint, aChildRest);
+		DagUtils::setMatrixPlug(pChildRest, mChildRest, dagMod);
+
+		// Move whatever the parenting pass connected to the child plug onto the constraint. Every type gets the same
+		// wiring, and Parent ignores it.
+		MPlug pConstraintParentMatrix(oConstraint, aParentMatrix);
+		MPlug pConstraintParentRest(oConstraint, aParentRest);
+		DagUtils::setMatrixPlug(pConstraintParentRest, mParentRest, dagMod);
+		if (!pParentSource.isNull())
+		{
+			dagMod.disconnect(pParentSource, pPlugParentMatrix);
+			status = dagMod.connect(pParentSource, pConstraintParentMatrix);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+		}
+		MPlug pOut(oConstraint, aOutParentMatrix);
+		status = dagMod.connect(pOut, pPlugParentMatrix);
+		CHECK_MSTATUS_AND_RETURN_IT(status);
+
+		// The constraint output is already a delta, so the plug's rest is identity.
+		DagUtils::setMatrixPlug(pPlugParentRest, MMatrix::identity, dagMod);
+
+		// Network: rig root keeps a list of its constraints for traversal and baking.
+		if (!args.oRigRoot.isNull())
+		{
+			MFnDependencyNode fnRigRoot(args.oRigRoot);
+			MPlug pRigRootConstraints = fnRigRoot.findPlug(RigAttr::Constraints, false, &status);
+			if (status && !pRigRootConstraints.isNull())
+			{
+				MPlug pSlot = pRigRootConstraints.elementByLogicalIndex(pRigRootConstraints.evaluateNumElements());
+				MPlug pConstraintRigRoot(oConstraint, aRigRoot);
+				dagMod.connect(pSlot, pConstraintRigRoot);
+			}
+		}
+
+		return dagMod.doIt();
+	});
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
 	oOutConstraint = oConstraint;
@@ -1077,19 +1010,25 @@ MStatus RigConstraintNode::matchToWeights(const MObject& oConstraint, const std:
 		}
 	}
 
-	status = holdControl(oConstraint, weights, dagMod);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-
-	// A weight driven by a control's channel is written on the channel, and a plain one on the node.
-	for (unsigned int e = 0; e < pDrivers.numElements(); ++e)
+	// The control that holds the constraint's plug keeps its world matrix through its own values.
+	MObject oControl;
+	if (!findConstraintControl(oConstraint, oControl))
 	{
-		MPlug pWeight = pDrivers.elementByPhysicalIndex(e).child(aDriverWeight);
-		const MPlug pSource = pWeight.source();
-		status = dagMod.newPlugValueDouble(pSource.isNull() ? pWeight : pSource, weights[e]);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
+		MGlobal::displayError("The constraint feeds no control's child plug, so the control to match can't be found.");
+		return MStatus::kFailure;
 	}
-
-	return dagMod.doIt();
+	return RigPoseScene::matchControlAround(oControl, dagMod, [&]()
+	{
+		// A weight driven by a control's channel is written on the channel, and a plain one on the node.
+		for (unsigned int e = 0; e < pDrivers.numElements(); ++e)
+		{
+			MPlug pWeight = pDrivers.elementByPhysicalIndex(e).child(aDriverWeight);
+			const MPlug pSource = pWeight.source();
+			const MStatus written = dagMod.newPlugValueDouble(pSource.isNull() ? pWeight : pSource, weights[e]);
+			CHECK_MSTATUS_AND_RETURN_IT(written);
+		}
+		return dagMod.doIt();
+	});
 }
 
 // ------------------------------------------------------------------
@@ -1222,20 +1161,10 @@ MStatus RigConstraintNode::removeLastDriver(const MObject& oConstraint, MDagModi
 		return MStatus::kFailure;
 	}
 
-	std::vector<double> weights;
-	for (unsigned int e = 0; e < count; ++e)
-	{
-		weights.push_back(pDrivers.elementByPhysicalIndex(e).child(aDriverWeight).asDouble());
-	}
-
-	// The control keeps its world matrix through the blend without the last driver, which is the blend with its weight at 0. That weight
-	// is not written: it goes with the driver, and an undo brings back the channel with the value it had.
-	const double keptWeight = weights.front();
-	weights.back() = 0.0;
-	status = holdControl(oConstraint, weights, dagMod);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-
 	// The channels to delete: the last driver's, and the first's too when one driver is left, since a single driver's weight is not keyable.
+	// The kept driver's weight stays as it was: the last driver's weight goes with it, and an undo brings back the channel with the value it had.
+	MPlug pKeptWeight = pDrivers.elementByPhysicalIndex(0).child(aDriverWeight);
+	const double keptWeight = pKeptWeight.asDouble();
 	std::vector<MPlug> channels;
 	const MPlug pLast = pDrivers.elementByPhysicalIndex(count - 1);
 	const MPlug pLastChannel = pLast.child(aDriverWeight).source();
@@ -1243,38 +1172,44 @@ MStatus RigConstraintNode::removeLastDriver(const MObject& oConstraint, MDagModi
 	{
 		channels.push_back(pLastChannel);
 	}
-	if (count == 2)
+	const MPlug pKeptChannel = pKeptWeight.source();
+	const bool unwireKept = count == 2 && !pKeptChannel.isNull();
+	if (unwireKept)
 	{
-		MPlug pKeptWeight = pDrivers.elementByPhysicalIndex(0).child(aDriverWeight);
-		const MPlug pKeptChannel = pKeptWeight.source();
-		if (!pKeptChannel.isNull())
-		{
-			status = dagMod.disconnect(pKeptChannel, pKeptWeight);
-			CHECK_MSTATUS_AND_RETURN_IT(status);
-			dagMod.newPlugValueDouble(pKeptWeight, keptWeight);
-			channels.push_back(pKeptChannel);
-		}
+		channels.push_back(pKeptChannel);
 	}
 
-	// The element goes with its connections. Its channel's keys are disconnected first so the attribute can be removed.
-	for (const MPlug& pChannel : channels)
+	// The control keeps its world matrix through the removal, which leaves the blend without the last driver.
+	return RigPoseScene::matchControlAround(oControl, dagMod, [&]()
 	{
-		const MPlug pKeys = pChannel.source();
-		if (!pKeys.isNull())
+		MStatus removed;
+		if (unwireKept)
 		{
-			status = dagMod.disconnect(pKeys, pChannel);
-			CHECK_MSTATUS_AND_RETURN_IT(status);
+			removed = dagMod.disconnect(pKeptChannel, pKeptWeight);
+			CHECK_MSTATUS_AND_RETURN_IT(removed);
+			dagMod.newPlugValueDouble(pKeptWeight, keptWeight);
 		}
-	}
-	status = dagMod.removeMultiInstance(pLast, true);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	for (const MPlug& pChannel : channels)
-	{
-		MObject oChannel = pChannel.attribute();
-		status = dagMod.removeAttribute(oControl, oChannel);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-	}
-	return dagMod.doIt();
+
+		// The element goes with its connections. Its channel's keys are disconnected first so the attribute can be removed.
+		for (const MPlug& pChannel : channels)
+		{
+			const MPlug pKeys = pChannel.source();
+			if (!pKeys.isNull())
+			{
+				removed = dagMod.disconnect(pKeys, pChannel);
+				CHECK_MSTATUS_AND_RETURN_IT(removed);
+			}
+		}
+		removed = dagMod.removeMultiInstance(pLast, true);
+		CHECK_MSTATUS_AND_RETURN_IT(removed);
+		for (const MPlug& pChannel : channels)
+		{
+			MObject oChannel = pChannel.attribute();
+			removed = dagMod.removeAttribute(oControl, oChannel);
+			CHECK_MSTATUS_AND_RETURN_IT(removed);
+		}
+		return dagMod.doIt();
+	});
 }
 
 // ------------------------------------------------------------------

@@ -673,19 +673,23 @@ RigPoseScene::LocalFit RigPoseScene::fitLocalToChannels(
 	return fit;
 }
 
-MStatus RigPoseScene::matchControlToNewDelta(const MObject& oControl, const MMatrix& mOldDelta, const MMatrix& mNewDelta, MDagModifier& dagMod)
+MStatus RigPoseScene::matchControlAround(const MObject& oControl, MDagModifier& dagMod, const std::function<MStatus()>& change)
 {
-	if (mOldDelta.isEquivalent(mNewDelta))
+	const MMatrix mLocal = DagUtils::getMatrixFromPlug(MPlug(oControl, MPxTransform::matrix));
+	const MMatrix mOldOPM = DagUtils::getMatrixFromPlug(MPlug(oControl, MPxTransform::offsetParentMatrix));
+
+	MStatus status = change();
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	const MMatrix mNewOPM = DagUtils::getMatrixFromPlug(MPlug(oControl, MPxTransform::offsetParentMatrix));
+	if (mOldOPM.isEquivalent(mNewOPM))
 	{
 		return MStatus::kSuccess;
 	}
-
-	const MMatrix mLocal = DagUtils::getMatrixFromPlug(MPlug(oControl, MPxTransform::matrix));
-	const MMatrix mOPM = DagUtils::getMatrixFromPlug(MPlug(oControl, MPxTransform::offsetParentMatrix));
-	const MMatrix mNewLocal = mLocal * mOPM * mNewDelta.inverse() * mOldDelta * mOPM.inverse();
+	const MMatrix mNewLocal = mLocal * mOldOPM * mNewOPM.inverse();
 
 	std::vector<Channel> channels;
-	MStatus status = getControlChannels(oControl, channels);
+	status = getControlChannels(oControl, channels);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
 	std::vector<double> values(channels.size(), 0.0);
@@ -707,7 +711,7 @@ MStatus RigPoseScene::matchControlToNewDelta(const MObject& oControl, const MMat
 	{
 		MGlobal::displayWarning(name + ": the new space needs shear, which the control's channels can't hold. Position and rotation match, the shape may not.");
 	}
-	return MStatus::kSuccess;
+	return dagMod.doIt();
 }
 
 MStatus RigPoseScene::zeroRigControls(const RigControlScope& scope, MDGModifier& dgMod, MStringArray& outChangedNames)

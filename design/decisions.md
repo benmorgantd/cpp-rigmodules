@@ -40,7 +40,7 @@ One line per decision, in number order. Read the entry itself before changing an
 | D24 | mayadev depends on RigModules, never the reverse | Decided | [foundations](decisions/foundations.md) |
 | D25 | Controls carry markup, and tools find them by traversal | Decided | [controls](decisions/controls.md) |
 | D26 | Every control shape is a fillable mesh, with one orientation convention, and per-rig shape files | Decided | [controls](decisions/controls.md) |
-| D27 | Space switches match through the control's values, with no stored offsets | Decided | [controls](decisions/controls.md) |
+| D27 | Space switches match through the control's values, with no stored offsets (amended 2026-12-16: the match reads the module's output before and after, so no `spaceDelta` and no copied blend maths) | Decided | [controls](decisions/controls.md) |
 | D28 | Modules and constraints mirror through the template, by side swap | Decided | [controls](decisions/controls.md) |
 | D29 | The asset owns its namespace, its rig variants and its files | Decided | [assets](decisions/assets.md) |
 | D30 | mayadev stays the pipeline repo, and rigs build anywhere before an asset exists | Decided | [assets](decisions/assets.md) |

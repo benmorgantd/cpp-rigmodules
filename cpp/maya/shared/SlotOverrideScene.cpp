@@ -15,7 +15,6 @@
 #include <maya/MObjectArray.h>
 #include <maya/MPlug.h>
 #include <maya/MPlugArray.h>
-#include <maya/MPxTransform.h>
 
 namespace
 {
@@ -55,19 +54,6 @@ namespace
 	{
 		MObject oArray = MFnDependencyNode(oModule).attribute(arrayName);
 		return MPlug(oModule, oArray).elementByLogicalIndex(static_cast<unsigned int>(index));
-	}
-
-	// An element's driver motion since rest: from its connected matrices, or for an internal driver from the module's own catalog entry.
-	MMatrix driverMotion(const MObject& oModule, MPlug& pElement, SlotAttrs& attrs)
-	{
-		const int internal = pElement.child(attrs.internal).asInt();
-		if (internal < 0)
-		{
-			return MathUtils::computeDeltaFromRest(DagUtils::getMatrixFromPlug(pElement.child(attrs.rest)), DagUtils::getMatrixFromPlug(pElement.child(attrs.matrix)));
-		}
-		return MathUtils::computeDeltaFromRest(
-			DagUtils::getMatrixFromPlug(internalCatalogPlug(oModule, RigAttr::DriverRest, internal)),
-			DagUtils::getMatrixFromPlug(internalCatalogPlug(oModule, RigAttr::DriverWorld, internal)));
 	}
 
 	// The first slot of a module whose controls can follow each other, and the first that can take a slot override after it. 0 for a module
@@ -134,77 +120,6 @@ namespace
 		return elements;
 	}
 
-	// The slot of a control's parent on its module, -1 for the root. A hierarchy names it, and a chain's is the control before.
-	int parentSlot(const MObject& oModule, unsigned int slot)
-	{
-		MStatus status;
-		const MPlug pParentIndex = MFnDependencyNode(oModule).findPlug(RigAttr::ControlParentIndex, false, &status);
-		if (!status)
-		{
-			return static_cast<int>(slot) - 1;
-		}
-		for (unsigned int e = 0; e < pParentIndex.numElements(); ++e)
-		{
-			const MPlug pElement = pParentIndex.elementByPhysicalIndex(e);
-			if (pElement.logicalIndex() == slot)
-			{
-				return pElement.asInt();
-			}
-		}
-		return -1;
-	}
-
-	// The motion the module hands control `slot` before any driver: its parent control's motion since rest, or its child plug's parent's for
-	// the root. Read from the plugs, so it is what compute reads. It does not depend on this control's own drivers.
-	MStatus naturalDelta(const MObject& oModule, unsigned int slot, MMatrix& outDelta)
-	{
-		outDelta = MMatrix::identity;
-		const int parent = parentSlot(oModule, slot);
-		if (parent < 0)
-		{
-			MPlug pParentMatrix;
-			MPlug pParentRest;
-			if (RigModuleNodeBase::getChildPlugMatrixPlugs(oModule, 0, pParentMatrix, pParentRest))
-			{
-				outDelta = MathUtils::computeDeltaFromRest(DagUtils::getMatrixFromPlug(pParentRest), DagUtils::getMatrixFromPlug(pParentMatrix));
-			}
-			return MStatus::kSuccess;
-		}
-
-		MObjectArray oControls;
-		if (!RigTraversal::getModuleControls(oModule, oControls) || static_cast<unsigned int>(parent) >= oControls.length())
-		{
-			MGlobal::displayError(MString("The control before slot ") + slot + " of " + MFnDependencyNode(oModule).name() + " was not found.");
-			return MStatus::kFailure;
-		}
-		MMatrix mRest;
-		MStatus status = RigTraversal::getControlRestWorld(oControls[static_cast<unsigned int>(parent)], mRest);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		const MPlug pWorld = MPlug(oControls[static_cast<unsigned int>(parent)], MPxTransform::worldMatrix).elementByLogicalIndex(0, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		outDelta = MathUtils::computeDeltaFromRest(mRest, DagUtils::getMatrixFromPlug(pWorld));
-		return MStatus::kSuccess;
-	}
-
-	// The delta the module makes of control `slot` for the given weights (one per element), built the way compute builds it.
-	MMatrix blendSlot(const MObject& oModule, std::vector<MPlug>& elements, SlotAttrs& attrs, const MMatrix& mRestWorld, const MMatrix& mNatural, const std::vector<double>& weights)
-	{
-		double weightSum = 0.0;
-		for (const double weight : weights)
-		{
-			weightSum += weight;
-		}
-		ConstraintBlend blend(elements.front().child(attrs.type).asShort(), mRestWorld, mNatural, weightSum);
-		for (std::size_t e = 0; e < elements.size(); ++e)
-		{
-			if (weights[e] > 0.0)
-			{
-				blend.add(driverMotion(oModule, elements[e], attrs), weights[e]);
-			}
-		}
-		return blend.result();
-	}
-
 	std::vector<double> currentWeights(std::vector<MPlug>& elements, SlotAttrs& attrs)
 	{
 		std::vector<double> weights;
@@ -213,23 +128,6 @@ namespace
 			weights.push_back(pElement.child(attrs.weight).asDouble());
 		}
 		return weights;
-	}
-
-	// Queues the control's own values so it keeps its world matrix when its drivers change from what they make now to the blend of these
-	// weights. With no driver yet (elements empty) the old delta is the natural one. Writes no weight.
-	MStatus holdControl(const MObject& oControl, const MObject& oModule, unsigned int slot, SlotAttrs& attrs, std::vector<MPlug>& elements,
-		const std::vector<double>& oldWeights, const std::vector<double>& newWeights, MDagModifier& dagMod)
-	{
-		MMatrix mNatural;
-		MStatus status = naturalDelta(oModule, slot, mNatural);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		MMatrix mRest;
-		status = RigTraversal::getControlRestWorld(oControl, mRest);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-
-		const MMatrix mOld = oldWeights.empty() ? mNatural : blendSlot(oModule, elements, attrs, mRest, mNatural, oldWeights);
-		const MMatrix mNew = blendSlot(oModule, elements, attrs, mRest, mNatural, newWeights);
-		return RigPoseScene::matchControlToNewDelta(oControl, mOld, mNew, dagMod);
 	}
 
 	unsigned int nextLogicalIndex(const MObject& oModule, const SlotAttrs& attrs)
@@ -385,78 +283,55 @@ MStatus SlotOverrideScene::create(const SlotOverrideBuildArgs& args, MDagModifie
 		}
 	}
 
-	MMatrix mNatural;
-	status = naturalDelta(oModule, slot, mNatural);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	MMatrix mRest;
-	status = RigTraversal::getControlRestWorld(args.oControl, mRest);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-
-	// What the control receives once the drivers are in, built the way compute builds it.
-	double weightSum = 0.0;
-	for (const ConstraintDriverInfo& driver : args.drivers)
+	// On a posed rig the control would move to its new parent motion. It keeps its world matrix through its own values: the module's
+	// output before and after is what the match reads.
+	return RigPoseScene::matchControlAround(args.oControl, dagMod, [&]() -> MStatus
 	{
-		weightSum += driver.weight;
-	}
-	ConstraintBlend initialBlend(args.type, mRest, mNatural, weightSum);
-	for (const ConstraintDriverInfo& driver : args.drivers)
-	{
-		if (driver.weight > 0.0)
+		// STAGE 1: the control's weight channels. A channel must exist in the scene before it can be wired.
+		for (std::size_t i = 0; i < channelNames.size(); ++i)
 		{
-			// An own-module driver's rest comes from the module's catalog, as compute reads it.
-			const MMatrix mDriverRest = driver.oModule == oModule
-				? DagUtils::getMatrixFromPlug(internalCatalogPlug(oModule, RigAttr::DriverRest, static_cast<int>(driver.socketIndex))) : driver.mRestWorld;
-			initialBlend.add(MathUtils::computeDeltaFromRest(mDriverRest, DagUtils::getMatrixFromPlug(RigConstraintNode::getDriverMatrixPlug(driver))), driver.weight);
-		}
-	}
-
-	// STAGE 1: the control's weight channels. A channel must exist in the scene before it can be wired.
-	for (std::size_t i = 0; i < channelNames.size(); ++i)
-	{
-		status = RigPoseScene::addDoubleChannel(args.oControl, channelNames[i].c_str(), args.drivers[i].weight, 0.0, 1.0, false, dagMod);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-	}
-	status = dagMod.doIt();
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-
-	// STAGE 2: the elements, wired and valued.
-	MPlug pDrivers(oModule, attrs.drivers);
-	unsigned int next = nextLogicalIndex(oModule, attrs);
-	for (std::size_t i = 0; i < args.drivers.size(); ++i)
-	{
-		const ConstraintDriverInfo& driver = args.drivers[i];
-		MPlug pElement = pDrivers.elementByLogicalIndex(next++, &status);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-
-		MPlug pSlot = pElement.child(attrs.slot);
-		MPlug pType = pElement.child(attrs.type);
-		MPlug pLabel = pElement.child(attrs.label);
-		MPlug pWeight = pElement.child(attrs.weight);
-
-		dagMod.newPlugValueInt(pSlot, static_cast<int>(slot));
-		dagMod.newPlugValueShort(pType, static_cast<short>(args.type));
-		status = connectDriver(oModule, driver, pElement, attrs, dagMod);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-		dagMod.newPlugValueString(pLabel, MString(driver.label.c_str()));
-
-		if (!channelNames.empty())
-		{
-			MPlug pChannel = fnControl.findPlug(channelNames[i].c_str(), false, &status);
-			CHECK_MSTATUS_AND_RETURN_IT(status);
-			dagMod.newPlugValueDouble(pChannel, driver.weight);
-			status = dagMod.connect(pChannel, pWeight);
+			status = RigPoseScene::addDoubleChannel(args.oControl, channelNames[i].c_str(), args.drivers[i].weight, 0.0, 1.0, false, dagMod);
 			CHECK_MSTATUS_AND_RETURN_IT(status);
 		}
-		else
-		{
-			dagMod.newPlugValueDouble(pWeight, driver.weight);
-		}
-	}
+		status = dagMod.doIt();
+		CHECK_MSTATUS_AND_RETURN_IT(status);
 
-	// On a posed rig the control would move to its new parent motion. Keep it in place through its own values.
-	status = RigPoseScene::matchControlToNewDelta(args.oControl, mNatural, initialBlend.result(), dagMod);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	return dagMod.doIt();
+		// STAGE 2: the elements, wired and valued.
+		MPlug pDrivers(oModule, attrs.drivers);
+		unsigned int next = nextLogicalIndex(oModule, attrs);
+		for (std::size_t i = 0; i < args.drivers.size(); ++i)
+		{
+			const ConstraintDriverInfo& driver = args.drivers[i];
+			MPlug pElement = pDrivers.elementByLogicalIndex(next++, &status);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+
+			MPlug pSlot = pElement.child(attrs.slot);
+			MPlug pType = pElement.child(attrs.type);
+			MPlug pLabel = pElement.child(attrs.label);
+			MPlug pWeight = pElement.child(attrs.weight);
+
+			dagMod.newPlugValueInt(pSlot, static_cast<int>(slot));
+			dagMod.newPlugValueShort(pType, static_cast<short>(args.type));
+			status = connectDriver(oModule, driver, pElement, attrs, dagMod);
+			CHECK_MSTATUS_AND_RETURN_IT(status);
+			dagMod.newPlugValueString(pLabel, MString(driver.label.c_str()));
+
+			if (!channelNames.empty())
+			{
+				MPlug pChannel = fnControl.findPlug(channelNames[i].c_str(), false, &status);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				dagMod.newPlugValueDouble(pChannel, driver.weight);
+				status = dagMod.connect(pChannel, pWeight);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+			}
+			else
+			{
+				dagMod.newPlugValueDouble(pWeight, driver.weight);
+			}
+		}
+
+		return dagMod.doIt();
+	});
 }
 
 // ------------------------------------------------------------------
@@ -488,18 +363,18 @@ MStatus SlotOverrideScene::matchToWeights(const MObject& oControl, const std::ve
 		}
 	}
 
-	MStatus status = holdControl(oControl, oModule, slot, attrs, elements, currentWeights(elements, attrs), weights, dagMod);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-
-	// A weight driven by a control's channel is written on the channel, and a plain one on the module.
-	for (std::size_t e = 0; e < elements.size(); ++e)
+	return RigPoseScene::matchControlAround(oControl, dagMod, [&]()
 	{
-		MPlug pWeight = elements[e].child(attrs.weight);
-		const MPlug pSource = pWeight.source();
-		status = dagMod.newPlugValueDouble(pSource.isNull() ? pWeight : pSource, weights[e]);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-	}
-	return dagMod.doIt();
+		// A weight driven by a control's channel is written on the channel, and a plain one on the module.
+		for (std::size_t e = 0; e < elements.size(); ++e)
+		{
+			MPlug pWeight = elements[e].child(attrs.weight);
+			const MPlug pSource = pWeight.source();
+			const MStatus written = dagMod.newPlugValueDouble(pSource.isNull() ? pWeight : pSource, weights[e]);
+			CHECK_MSTATUS_AND_RETURN_IT(written);
+		}
+		return dagMod.doIt();
+	});
 }
 
 // ------------------------------------------------------------------
@@ -631,16 +506,10 @@ MStatus SlotOverrideScene::removeLastDriver(const MObject& oControl, MDagModifie
 		return MStatus::kFailure;
 	}
 
-	// The control keeps its world matrix through the blend without the last driver, which is the blend with its weight at 0. That weight
-	// is not written: it goes with the driver, and an undo brings back the channel with the value it had.
-	const std::vector<double> oldWeights = currentWeights(elements, attrs);
-	std::vector<double> weights = oldWeights;
-	const double keptWeight = weights.front();
-	weights.back() = 0.0;
-	status = holdControl(oControl, oModule, slot, attrs, elements, oldWeights, weights, dagMod);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-
 	// The channels to delete: the last driver's, and the first's too when one driver is left, since a single driver's weight is not keyable.
+	// The kept driver's weight stays as it was: the last driver's weight goes with it, and an undo brings back the channel with the value it had.
+	MPlug pKeptWeight = elements.front().child(attrs.weight);
+	const double keptWeight = pKeptWeight.asDouble();
 	std::vector<MPlug> channels;
 	MPlug pLast = elements.back();
 	const MPlug pLastChannel = pLast.child(attrs.weight).source();
@@ -648,38 +517,44 @@ MStatus SlotOverrideScene::removeLastDriver(const MObject& oControl, MDagModifie
 	{
 		channels.push_back(pLastChannel);
 	}
-	if (count == 2)
+	const MPlug pKeptChannel = pKeptWeight.source();
+	const bool unwireKept = count == 2 && !pKeptChannel.isNull();
+	if (unwireKept)
 	{
-		MPlug pKeptWeight = elements.front().child(attrs.weight);
-		const MPlug pKeptChannel = pKeptWeight.source();
-		if (!pKeptChannel.isNull())
-		{
-			status = dagMod.disconnect(pKeptChannel, pKeptWeight);
-			CHECK_MSTATUS_AND_RETURN_IT(status);
-			dagMod.newPlugValueDouble(pKeptWeight, keptWeight);
-			channels.push_back(pKeptChannel);
-		}
+		channels.push_back(pKeptChannel);
 	}
 
-	// The element goes with its connections. Its channel's keys are disconnected first so the attribute can be removed.
-	for (const MPlug& pChannel : channels)
+	// The control keeps its world matrix through the removal, which leaves the blend without the last driver.
+	return RigPoseScene::matchControlAround(oControl, dagMod, [&]()
 	{
-		const MPlug pKeys = pChannel.source();
-		if (!pKeys.isNull())
+		MStatus removed;
+		if (unwireKept)
 		{
-			status = dagMod.disconnect(pKeys, pChannel);
-			CHECK_MSTATUS_AND_RETURN_IT(status);
+			removed = dagMod.disconnect(pKeptChannel, pKeptWeight);
+			CHECK_MSTATUS_AND_RETURN_IT(removed);
+			dagMod.newPlugValueDouble(pKeptWeight, keptWeight);
 		}
-	}
-	status = dagMod.removeMultiInstance(pLast, true);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	for (const MPlug& pChannel : channels)
-	{
-		MObject oChannel = pChannel.attribute();
-		status = dagMod.removeAttribute(oControl, oChannel);
-		CHECK_MSTATUS_AND_RETURN_IT(status);
-	}
-	return dagMod.doIt();
+
+		// The element goes with its connections. Its channel's keys are disconnected first so the attribute can be removed.
+		for (const MPlug& pChannel : channels)
+		{
+			const MPlug pKeys = pChannel.source();
+			if (!pKeys.isNull())
+			{
+				removed = dagMod.disconnect(pKeys, pChannel);
+				CHECK_MSTATUS_AND_RETURN_IT(removed);
+			}
+		}
+		removed = dagMod.removeMultiInstance(pLast, true);
+		CHECK_MSTATUS_AND_RETURN_IT(removed);
+		for (const MPlug& pChannel : channels)
+		{
+			MObject oChannel = pChannel.attribute();
+			removed = dagMod.removeAttribute(oControl, oChannel);
+			CHECK_MSTATUS_AND_RETURN_IT(removed);
+		}
+		return dagMod.doIt();
+	});
 }
 
 // ------------------------------------------------------------------

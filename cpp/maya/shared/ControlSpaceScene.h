@@ -16,8 +16,8 @@ public:
 	// a control with no space switch. Read only.
 	static bool getControlSpace(const MObject& oControl, ControlSpace& outSpace);
 
-	// Switches the control to the space at index newSpace and keeps its world matrix (the space-switch match formula, through
-	// RigPoseScene::matchControlToNewDelta). Queues into dagMod and runs it, so a command's redoIt can run it again.
+	// Switches the control to the space at index newSpace and keeps its world matrix (through
+	// RigPoseScene::matchControlAround). Queues into dagMod and runs it, so a command's redoIt can run it again.
 	// Reports and fails for a control with no space switch, or an index with no space.
 	static MStatus setControlSpace(const MObject& oControl, unsigned int newSpace, MDagModifier& dagMod);
 };

@@ -6,6 +6,7 @@
 #include "maya/shared/RigTraversal.h"
 
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -115,12 +116,14 @@ public:
 		MEulerRotation& inOutRotation,
 		std::vector<double>& values);
 
-	// The control hangs from its child plug delta (OPM = rest * delta, inheritsTransform off). When that delta changes
-	// from mOldDelta to mNewDelta, queues the control's translate, rotate and scale so its world matrix stays the same
-	//: L' = L * OPM * D_new^-1 * D_old * OPM^-1. Reads the live OPM and local, so the caller needs neither the module
-	// nor the control's index. A locked or driven channel keeps its value and warns. The one home of the formula, shared by
-	// the constraint's space switch and by module-owned spaces (setRigControlSpace).
-	static MStatus matchControlToNewDelta(const MObject& oControl, const MMatrix& mOldDelta, const MMatrix& mNewDelta, MDagModifier& dagMod);
+	// Keeps a control's world matrix through a change to what drives its space. The control hangs from its module's output
+	// (offsetParentMatrix, inheritsTransform off). This reads that output, runs `change`, reads it again (the module has
+	// re-evaluated), then queues the control's translate, rotate and scale as L' = L * OPM_old * OPM_new^-1 and runs the
+	// modifier. `change` queues what switches the space (a weight, an enum, a new driver) and must run dagMod.doIt() itself,
+	// since the new output can only be read once it has. No module or constraint has to rebuild the blend by hand. A locked or
+	// driven channel keeps its value and warns. The one home of the formula, shared by the constraint and slot driver
+	// switches and by module-owned spaces (setRigControlSpace).
+	static MStatus matchControlAround(const MObject& oControl, MDagModifier& dagMod, const std::function<MStatus()>& change);
 
 	// Every channel of every control in the scope goes to its rest. outChangedNames lists the controls that moved.
 	static MStatus zeroRigControls(const RigControlScope& scope, MDGModifier& dgMod, MStringArray& outChangedNames);

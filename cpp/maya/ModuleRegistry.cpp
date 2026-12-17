@@ -59,7 +59,7 @@ const std::vector<ModuleDescriptor>& ModuleRegistry::all()
         {
             "twoBoneIkModule", "TwoBoneIk", TwoBoneIkNode::id,
             TwoBoneIkNode::creator, TwoBoneIkNode::initialize,
-            TwoBoneIkNode::argUpdateTable(), TwoBoneIkNode::planFromJson, TwoBoneIkNode::inverse, true, TwoBoneIkNode::inverseChannels(), TwoBoneIkNode::spaceDelta
+            TwoBoneIkNode::argUpdateTable(), TwoBoneIkNode::planFromJson, TwoBoneIkNode::inverse, true, TwoBoneIkNode::inverseChannels()
         },
         {
             "ribbonModule", "Ribbon", RibbonModuleNode::id,
@@ -69,7 +69,7 @@ const std::vector<ModuleDescriptor>& ModuleRegistry::all()
         {
             "reverseFootModule", "ReverseFoot", ReverseFootModuleNode::id,
             ReverseFootModuleNode::creator, ReverseFootModuleNode::initialize,
-            {}, ReverseFootModuleNode::planFromJson, ReverseFootModuleNode::inverse, true, ReverseFootModuleNode::inverseChannels(), nullptr,
+            {}, ReverseFootModuleNode::planFromJson, ReverseFootModuleNode::inverse, true, ReverseFootModuleNode::inverseChannels(),
             ReverseFootModuleNode::readInverseRest
         },
         {

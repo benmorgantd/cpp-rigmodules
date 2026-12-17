@@ -335,9 +335,8 @@ The reverse of a rig's evaluation: from joint world matrices to control values (
 **A module-owned space** (a `space` enum on a control that the module reads itself, D52 section 4.4; the TwoBoneIk pole is the first)
 
 1. Add the enum as a channel (the recipe above), with static labels, append-only (D34). Wire it to a module input attribute in `createModule`, and give that input an `attributeAffects` to every output the space changes.
-2. Give the module a `spaceDelta` (`ModuleSpaceDeltaFn` in `RigModule.h`) and put it in its `ModuleDescriptor` row: for a control slot and a label index it returns the delta the control's offset parent matrix carries in that space, read from the module's plugs (D27's `D_old` and `D_new`). Read what `compute()` reads, and keep the two in step: `evaluate` and `spaceDelta` must agree on what each label means.
-3. Nothing else: `ControlSpaceScene` finds the space by the enum's connection into a module whose descriptor has a `spaceDelta`, so `getRigControlSpace` reports it and `setRigControlSpace` switches it through `RigPoseScene::matchControlToNewDelta`, the one home of D27's formula that the constraint's switch also calls.
-4. Tests: the switch keeps the control's world matrix in both directions with the driver of the other space moved, undoes, and every error.
+2. Nothing else: `ControlSpaceScene` finds the space by the enum's connection into a rig module, so `getRigControlSpace` reports it and `setRigControlSpace` switches it through `RigPoseScene::matchControlAround`, the one home of D27's formula that the constraint and slot-driver switches also call. It reads the control's offset parent matrix before and after the switch (the module re-evaluates), so the module gives no per-space delta.
+3. Tests: the switch keeps the control's world matrix in both directions with the driver of the other space moved, undoes, and every error.
 
 **A change to saved data**: raise the format's version and add an update step. Never change the meaning of an existing version.
 
