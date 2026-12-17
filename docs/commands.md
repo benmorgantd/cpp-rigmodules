@@ -187,7 +187,7 @@ With no flag the result holds:
 
 | Flag | Meaning |
 |---|---|
-| `moduleType` | Returns `{"ports": [...]}` for this module type instead. An unknown type is an error |
+| `moduleType` | Returns `{"ports": [...], "controls": [...], "controlsComplete": bool, "drivers": [...]}` for this module type instead. A port whose control has a module-owned space (the TwoBoneIk `pole` and `settings`) has an `owned` key: why a constraint on the plug is refused and the control's `targetControl` is used instead. An unknown type is an error |
 | `moduleArgs` | JSON text of the module's `moduleArgs`, an object. Needs `moduleType`. Without it the ports are those of a module with no arguments |
 
 A port is `{"name", "side", "role", "tag", "matrixOnly"}`. `side` is `plug` (a child plug) or `socket`. `role` is `chain`, `control`, `bind`, `ik`, `aim` or `matrix`, for colouring. `tag` is a word or two for what it is (`ik control`, `bind joint 3`). `matrixOnly` marks a child plug with no control, which can only name where its matrix comes from (`matrixParentStructure`). Plugs come first, then sockets, in the module's own order.

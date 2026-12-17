@@ -2453,3 +2453,61 @@ class BindJointDrivers(RigTestCase):
                     for slot, joint in self.joint_slots(module):
                         self.assertTrue(slot < len(names) or slot + shift in sockets, "{}: joint {} (slot {}) is neither in the catalog {} nor a socket".format(module, joint, slot, names))
 
+
+class TwoBoneIkOwnedDriversContract(SolveTestCase):
+    """What every module promises (rigtest.module_contract) with user drivers on the pole and the settings control, the two owned
+    controls: a driver at rest changes nothing at build, zeroRigControls returns to the build pose, one solve fills every output, and
+    undo and redo of the constraint round-trip. twoboneik_mirror's right arm is independent of the left, so its upper FK control is a
+    legal driver of the left arm's pole and settings."""
+
+    MODULE = "arm_00_L_MOD"
+
+    def setUp(self):
+        super().setUp()
+        self.build_standard("twoboneik_mirror", "twoboneik_mirror")
+        self.driver_id = "arm_00_R_MOD.upperArm_00_R"
+        self.joints = cmds.ls(rig_name("*"), type="joint")
+
+    def pose(self):
+        return {j: world_matrix(j) for j in self.joints}
+
+    def assertPose(self, expected, message):
+        for joint, matrix in expected.items():
+            self.assertTrue(world_matrix(joint).isEquivalent(matrix, 1e-4), "{} ({})".format(joint, message))
+
+    def drive(self):
+        cmds.createRigConstraint(ARM_POLE, driver=[self.driver_id], weight=[0.5])
+        cmds.createRigConstraint(ARM_SETTINGS, driver=[self.driver_id], weight=[0.5])
+
+    def test_a_driver_at_rest_leaves_every_joint_where_it_was_built(self):
+        built = self.pose()
+        self.drive()
+        self.assertPose(built, "a driver at rest moved a joint")
+
+    def test_zero_returns_to_the_build_pose_with_drivers_on(self):
+        built = self.pose()
+        self.drive()
+        cmds.setAttr(rig_name("upperArm_00_R_CTRL") + ".rotateZ", 35)
+        cmds.setAttr(ARM_POLE + ".translateY", 2)
+        cmds.zeroRigControls(cmds.ls(rig_name("*"), type="rigRootModule")[0])
+        self.assertPose(built, "after zeroRigControls")
+
+    def test_one_solve_fills_every_output_with_drivers_on(self):
+        from rigtest.module_contract import assert_one_solve_fills_every_output
+        self.drive()
+        assert_one_solve_fills_every_output(self, rig_name(self.MODULE))
+
+    def test_undo_and_redo_of_the_constraints_keep_the_pose(self):
+        built = self.pose()
+        self.drive()
+        cmds.setAttr(rig_name("upperArm_00_R_CTRL") + ".rotateZ", 20)
+        driven = self.pose()
+        cmds.undo()
+        cmds.undo()
+        cmds.undo()   # the rotate, then each createRigConstraint
+        self.assertPose(built, "after undo")
+        cmds.redo()
+        cmds.redo()
+        cmds.redo()
+        self.assertPose(driven, "after redo")
+

@@ -108,6 +108,7 @@ class ReadmeQuickStart(RigTestCase):
                           "layers": [{"kind": "drivers", "labels": ["World", "Chest"], "weights": [0.0, 1.0]}]})
         self.assertEqual(cmds.getRigControlSpace(SPINE3_CTRL), "")
 
+
     def test_set_rig_control_space_example(self):
         """The first example under '## setRigControlSpace' in docs/commands.md."""
         cmds.createRigConstraint(ARM_CTRL, driver=["layout_00_M_MOD.end", "spine_00_M_MOD.end"], label=["World", "Chest"])
@@ -140,6 +141,17 @@ class TemplateSchemaDocExamples(RigTestCase):
         args = json.dumps({"joints": [["Left", "a"], ["Left", "b"]], "fkStyle": True})
         ports = json.loads(cmds.getRigTemplateSchema(moduleType="Ribbon", moduleArgs=args))["ports"]
         self.assertIn("endFollow", [p["name"] for p in ports])
+
+    def test_controls_example(self):
+        """The controls and drivers example under '## getRigTemplateSchema' in docs/commands.md."""
+        arm = {"controlName": "arm", "joints": [["Left", "upperArm"], ["Left", "lowerArm"], ["Left", "hand"]]}
+        result = json.loads(cmds.getRigTemplateSchema(moduleType="TwoBoneIk", moduleArgs=json.dumps(arm)))
+        self.assertEqual(result["controls"][4], {"side": "Left", "usage": "armPole", "kind": "owned", "plug": "pole", "driver": "armPole_00_L", "driverFromJoint": False})
+        self.assertEqual(result["drivers"][:1], ["upperArm_00_L"])
+        self.assertIn("armPole_00_L", result["drivers"])
+        self.assertIn("end", result["drivers"])
+        pole = [p for p in result["ports"] if p["name"] == "pole"][0]
+        self.assertTrue(pole["owned"])
 
     def test_validate_example(self):
         report = json.loads(cmds.validateRigTemplate(template=json.dumps(readme_quick_start_template())))
@@ -591,6 +603,15 @@ class TwoBoneIkDocExamples(RigTestCase):
 
     def build_entry(self, template):
         self.build(template, self.make_skeleton("twoboneik_mirror"))
+
+    def test_get_rig_control_space_pole_example(self):
+        """The armPole example under '## getRigControlSpace' in docs/commands.md: the pole's own space, and nothing else without drivers.
+        The doc's namespace is hero_body, so the module name is compared without it."""
+        self.build_standard("twoboneik_mirror", "twoboneik_mirror")
+        space = json.loads(cmds.getRigControlSpace(rig_name("armPole_00_L_CTRL")))
+        self.assertEqual(space.pop("module").rpartition(":")[2], "arm_00_L_MOD")
+        self.assertEqual(space, {"constraint": "", "labels": ["Parent", "Ik"], "weights": [], "current": 0,
+                                 "layers": [{"kind": "owned", "labels": ["Parent", "Ik"], "current": 0}]})
 
     def test_modules_doc_entry_builds_a_mirrored_limb_at_rest(self):
         entry = json.loads(doc_code_block(MODULES_DOC, "## TwoBoneIk", "json"))
