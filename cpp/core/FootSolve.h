@@ -181,7 +181,8 @@ namespace FootSolve
 	// roll that reaches (that one swings wildly where the distance is flat and turns the foot oddly for a hip pulled back). The share is
 	// how much of what the roll can win the leg needs, times how much it can win against the foot's length, so a hip pulled straight
 	// back hardly turns the foot. The ankle may fall slightly short of the reach in between: the limb's stretch and the caller's carry
-	// take that up. The roll is capped where the ankle is 1% past the reach, so it never folds the knee. The ankle is where the channels put it, ankleRestPosition carried by the foot and then by `handleDelta`. A leg whose hip has
+	// take that up. The roll is capped where the ankle is 1% past the reach, so it never folds the knee. The ankle is where the
+	// channels put it, ankleRestPosition carried by the foot and then by `handleDelta`. A leg whose hip has
 	// risen past its reach lifts the heel about the ball, the toe planted, for as long as that brings the ankle closer (the ball regime runs
 	// past the break angle for it, so the result's breakAngle can be larger). Then the ball lifts about the toe tip, the tip planted, until
 	// that is as close as it gets, and as it does the foot relaxes: the ball's peel eases off (smoothstep, ballUnwind) until the ankle,
