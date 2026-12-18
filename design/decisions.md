@@ -49,7 +49,7 @@ One line per decision, in number order. Read the entry itself before changing an
 | D33 | The release version and format versions are separate, and updates never need a bake | Decided | [data](decisions/data.md) |
 | D34 | The animation interface is the keyable channels, with rests set by the build | Decided (amended 2026-12-17: the pole's `space` channel removed, D103) | [controls](decisions/controls.md) |
 | D35 | Weight files are keyed by joint markup, mesh id and topology hash | Decided | [data](decisions/data.md) |
-| D36 | Rigs are optimized for parallel evaluation, and the goal is set against Maya's native floor (amended 2026-12-10: no bench run for new modules, only on request) | Decided | [foundations](decisions/foundations.md) |
+| D36 | Rigs are optimized for parallel evaluation, and the goal is set against Maya's native floor (amended 2026-12-10: no bench run for new modules, only on request; amended 2026-12-18: computing nodes are scheduled Parallel, D105) | Decided | [foundations](decisions/foundations.md) |
 | D37 | Control drawing stays an MPxDrawOverride, with cached bounds and a callback-kept selection set (amended 2026-12-17: only for guide pins, markers and ghosts; rig controls are native curves, D104) | Decided | [controls](decisions/controls.md) |
 | D38 | The build makes three display layers, found by message attributes on the rig root | Decided | [assets](decisions/assets.md) |
 | D39 | The build makes selection set hierarchies for controls and skin joints, found by markup | Decided | [assets](decisions/assets.md) |
@@ -117,6 +117,7 @@ One line per decision, in number order. Read the entry itself before changing an
 | D102 | Push out is removed: the `rigPushOut` node, the `collisions` list and the capsule display commands. A plug's chain is the socket, the constraint, then the fixup. Reverses D79 | Decided (author, 2026-12-16) | [modules](decisions/modules.md) |
 | D103 | A control's space is its drivers only: the TwoBoneIk pole's module-owned `space` and `poleParentDefault` are removed, and the pole may follow its IK control through a constraint | Decided (author, 2026-12-17) | [modules](decisions/modules.md) |
 | D104 | Rig controls are native transforms with native degree-1 curve shapes drawn by Maya, replacing `rigControlNode` for rig controls (it stays for guide pins, markers and ghosts). No fill or xray; color, alpha and on-top are the shape's overrides. Shape file version 4 (amended 2026-12-18: the file holds `shapeType`, `shapeTransform`, `xray` and `wireframeAlpha`, never points; a `shapeState` attribute keeps the placement; control points are locked). Amends D26 and D37 | Decided (author, 2026-12-17) | [controls](decisions/controls.md) |
+| D105 | Every plugin node that computes returns `kParallel` from `schedulingType()` (the module base class, constraint, fixup, remap, pose solver), so the evaluation manager no longer fuses connected plugin nodes into serial groups. Guide, root, look root and draw nodes keep the default. Amends D36 | Decided (author, 2026-12-18) | [foundations](decisions/foundations.md) |
 
 ---
 

@@ -44,6 +44,11 @@ public:
 	virtual ~RigRemapNode() override;
 
 	MStatus compute(const MPlug& plug, MDataBlock& data) override;
+	// Keeps no state between evaluations, so it may run beside any other node (see RigModuleNodeBase::schedulingType).
+	SchedulingType schedulingType() const override
+	{
+		return kParallel;
+	}
 
 	static void* creator();
 	static MStatus initialize();

@@ -185,6 +185,14 @@ class RigModuleNodeBase : public MPxNode
 public:
 	RigModuleNodeBase();
 	virtual ~RigModuleNodeBase() override;
+
+	// Parallel, for every module type. The default (kSerial) fuses directly connected plugin nodes into one group that
+	// evaluates on one thread, so a rig's modules, constraints and fixups never overlap. A module's compute() reads only its own
+	// data block and writes only its own outputs, with no shared mutable state, so it may run beside any other node.
+	SchedulingType schedulingType() const override
+	{
+		return kParallel;
+	}
 public:
 	// Control rest carried by parent motion, then the control's local on top.
 	static ControlSolveStep solveControlStep(const MMatrix& mLocal, const MMatrix& mRestWorld, const MMatrix& mParentDelta);
