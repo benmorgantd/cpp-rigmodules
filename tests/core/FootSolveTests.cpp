@@ -455,19 +455,35 @@ CORE_TEST(footAutoRollAddsNothingWithinReach)
 	CHECK_CLOSE(FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), hip, 0.0).extraRoll, 0.0, 1.0e-12);
 }
 
-CORE_TEST(footAutoRollLiftsTheHeelUntilTheAnkleIsInReach)
+CORE_TEST(footAutoRollLiftsTheHeelTowardTheHipInTheBallRegime)
 {
-	// A reach of 8 puts the ankle 4 short. Worked by hand about the ball (z = 10): a roll of 18 leaves the ankle at (0, 12.5528, -2.7448),
-	// 8.128 from the hip, and a roll of 20 at (0, 12.989863, -2.298921), 7.93 from it, so the answer is between the two. Both are in the
-	// ball regime (below the break angle of 30), so the toe stays planted.
+	// A reach of 8 puts the ankle 4 short. The roll is a share of what the foot can win, not the one roll that reaches (a roll of 18 leaves
+	// the ankle 8.128 from the hip and 20 leaves it 7.93, worked by hand about the ball), so the ankle is brought closer, in the ball
+	// regime (below the break angle of 30, the toe planted), and the limb's stretch takes up what is left.
 	const std::vector<Pivot> chain = leftFoot();
 	const Frame frame = FootSolve::footFrame(chain);
 	const Vec3 hip{ 0.0, 20.0, -6.0 };
-	const double extra = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), hip, 8.0).extraRoll;
-	CHECK(extra > 18.0 && extra < 20.0);
+	const FootSolve::AutoRoll turn = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), hip, 8.0);
+	CHECK(turn.extraRoll > 5.0 && turn.extraRoll < 30.0);
+	CHECK_CLOSE(turn.ballUnwind, 0.0, 1.0e-12);
 	Channels turned;
-	turned.footRoll = extra;
-	CHECK_CLOSE(VectorMath::length(VectorMath::sub(ankleAt(turned), hip)), 8.0, 1.0e-4);
+	turned.footRoll = turn.extraRoll;
+	turned.breakAngle = turn.breakAngle;
+	const double after = VectorMath::length(VectorMath::sub(ankleAt(turned), hip));
+	CHECK(after < 12.0 - 2.0);
+	CHECK(after < 10.0);
+}
+
+CORE_TEST(footAutoRollDoesNotTurnTheFootForAHipPulledStraightBack)
+{
+	// The hip level with the ankle and pulled back out of reach: turning the foot only carries the ankle forward and up, away from it, so
+	// the foot stays as it was and the carry takes the shortfall. The same shortfall straight up turns it.
+	const std::vector<Pivot> chain = leftFoot();
+	const Frame frame = FootSolve::footFrame(chain);
+	const FootSolve::AutoRoll back = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), { 0.0, 8.0, -40.0 }, 30.0);
+	CHECK(back.extraRoll < 1.0);
+	const FootSolve::AutoRoll up = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), { 0.0, 8.0 + 34.0, -6.0 }, 30.0);
+	CHECK(up.extraRoll > 5.0);
 }
 
 CORE_TEST(footAutoRollStopsAtTheClosestApproachWhenReachIsOutOfRange)
@@ -606,6 +622,82 @@ CORE_TEST(footAutoRollRelaxesTheFootSmoothlyAndHangsItDownTheLeg)
 	// bend (measured 0.14), and the ease has no slope there, so the foot is straight to a fraction of a degree.
 	CHECK_CLOSE(sideAngle(tip, ball), sideAngle(tip, ankle), 0.5);
 	CHECK_CLOSE(sideAngle(tip, ankle), sideAngle(tip, hip), 0.1);
+}
+
+// The largest step of the leg's ankle (the foot's ankle, pulled onto the hip's reach when the foot can't get there) and of the extra roll, as
+// the hip rises in steps of 0.02 from `fromHeight` to 60, for a leg of reach 8. Returns { ankle step, height it is at, roll step }.
+static std::array<double, 3> anklePathSteps(double fromHeight)
+{
+	const std::vector<Pivot> chain = leftFoot();
+	const Frame frame = FootSolve::footFrame(chain);
+	Vec3 previous{};
+	std::array<double, 3> worst{};
+	double lastRoll = 0.0;
+	for (int i = 0; i <= 2000; ++i)
+	{
+		const double height = 20.0 + 0.02 * i;
+		const Vec3 hip{ 0.0, height, -6.0 };
+		const FootSolve::AutoRoll turn = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), hip, 8.0);
+		Channels channels;
+		channels.footRoll = turn.extraRoll;
+		channels.breakAngle = turn.breakAngle;
+		channels.ballUnwind = turn.ballUnwind;
+		Vec3 ankle = ankleAt(channels);
+		const Vec3 toAnkle = VectorMath::sub(ankle, hip);
+		const double distance = VectorMath::length(toAnkle);
+		if (distance > 8.0)
+		{
+			// The limb stops at its reach and the carry takes the rest.
+			ankle = VectorMath::add(hip, VectorMath::scale(toAnkle, 8.0 / distance));
+		}
+		if (i > 0 && height >= fromHeight)
+		{
+			const double step = VectorMath::length(VectorMath::sub(ankle, previous));
+			if (step > worst[0])
+			{
+				worst = { step, height, turn.extraRoll - lastRoll };
+			}
+		}
+		previous = ankle;
+		lastRoll = turn.extraRoll;
+	}
+	return worst;
+}
+
+CORE_TEST(footAutoRollHangArcHasNoCornerAsTheHipRises)
+{
+	// Once the foot has rolled up and relaxed (from a hip height of 25 here; the stretch before it is the steep first loss of reach, 0.073
+	// for a hip step of 0.02 at 21, see the test above) it hangs, and the ankle follows the hip one for one: 0.0197 for 0.02 (measured), and
+	// the roll changes by 0.012 degrees a step. The exact smallest roll that reaches swung faster and faster toward the hang and then
+	// stopped, a corner in the arc.
+	const std::array<double, 3> steps = anklePathSteps(25.0);
+	CHECK(steps[0] < 0.03);
+	CHECK(steps[2] < 0.1);
+}
+
+CORE_TEST(footAutoRollNeverPutsTheAnkleCloserToTheHipThanTheReach)
+{
+	// A roll past the one that just reaches lifts the ankle higher than the hip's rise needs, closer to the hip than the leg's reach, and
+	// the knee bends as the hips go up (measured before the cap: 0.4 of slack on a reach of 8, at a hip height of 18). The ankle is never
+	// closer than the reach, anywhere in the rise.
+	const std::vector<Pivot> chain = leftFoot();
+	const Frame frame = FootSolve::footFrame(chain);
+	for (int i = 0; i <= 1000; ++i)
+	{
+		const Vec3 hip{ 0.0, 12.0 + 0.05 * i, -6.0 };
+		const FootSolve::AutoRoll turn = FootSolve::autoRoll(chain, frame, Channels(), kAnkle, Mat4(), hip, 8.0);
+		Channels turned;
+		turned.footRoll = turn.extraRoll;
+		turned.breakAngle = turn.breakAngle;
+		turned.ballUnwind = turn.ballUnwind;
+		// Below a hip height of 16 the leg reaches with no roll and the ankle is as close as the animator put it.
+		if (turn.extraRoll > 0.0)
+		{
+			// The roll aims a hair past the reach (a share of it), so the flat bottom of the search near hip height 20.35, where the roll
+			// resolves only to about 0.002 of distance, stays clear of the reach itself.
+			CHECK(VectorMath::length(VectorMath::sub(ankleAt(turned), hip)) >= 8.0);
+		}
+	}
 }
 
 CORE_TEST(footFindPivot)

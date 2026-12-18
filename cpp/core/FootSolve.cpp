@@ -392,6 +392,26 @@ namespace FootSolve
 		return alignment(between) >= alignment(-between) ? between : -between;
 	}
 
+	// How far the foot reaches from the ankle: the distance to its farthest pivot, the size to judge what its roll can win against.
+	static double footLength(std::span<const Pivot> chain, const Vec3& ankleRestPosition)
+	{
+		double length = 0.0;
+		for (const Pivot& pivot : chain)
+		{
+			length = std::max(length, VectorMath::length(VectorMath::sub(pivot.position, ankleRestPosition)));
+		}
+		return length;
+	}
+
+	// The share of the foot's length that the roll must be able to win for the foot to turn the whole way. A roll that can win less
+	// than that (a hip pulled back, not up) turns the foot less, smoothly. Half the length is about what rolling up to the hang wins
+	// for a hip straight above.
+	static constexpr double kFootShareForFullRoll{ 0.5 };
+
+	// How far past the leg's reach the roll aims the ankle, as a share of the reach. The ankle at exactly the reach is where the knee
+	// begins to fold, and a roll that dips under it (the search is only so fine) bends it for a frame.
+	static constexpr double kReachMargin{ 1.01 };
+
 	AutoRoll autoRoll(std::span<const Pivot> chain, const Frame& frame, const Channels& channels, const Vec3& ankleRestPosition, const Mat4& handleDelta, const Vec3& hip, double reach)
 	{
 		constexpr double kBallOnlyBreak{ 1.0e6 };   // a break no roll reaches: the whole roll turns about the ball
@@ -406,36 +426,31 @@ namespace FootSolve
 			const Vec3 ankle = transformPoint(handleDelta, transformPoint(ankleMotion(chain, frame, turned), ankleRestPosition));
 			return VectorMath::length(VectorMath::sub(ankle, hip));
 		};
-		if (withinReach(distanceOf(channels), reach))
+		const double startDistance = distanceOf(channels);
+		if (withinReach(startDistance, reach))
 		{
 			return result;
 		}
+		// The foot has one way to lift, a single roll psi that runs through two regimes. First the heel lifts about the ball, the toe
+		// planted, for as long as that brings the ankle closer. That regime runs on past the break angle (the break is the animator's, the
+		// reach is the leg's), up to the roll where the ankle is closest to the hip.
 		Channels base = channels;
-		double used = 0.0;
-		// First the heel lifts about the ball, the toe planted, for as long as that brings the ankle closer. The ball regime runs on past the
-		// break angle for that (the break is the animator's, the reach is the leg's), up to the roll where the ankle is closest to the hip.
-		if (channels.footRoll < channels.breakAngle)
+		double ballMax = 0.0;
+		const bool hasBallRegime = channels.footRoll < channels.breakAngle;
+		Channels ballOnly = channels;
+		ballOnly.breakAngle = kBallOnlyBreak;
+		const auto ballDistanceAt = [&](double extra)
 		{
-			Channels ballOnly = channels;
-			ballOnly.breakAngle = kBallOnlyBreak;
-			const auto distanceAt = [&](double extra)
-			{
-				Channels turned = ballOnly;
-				turned.footRoll += extra;
-				return distanceOf(turned);
-			};
-			used = searchRoll(distanceAt, reach, kMaxAutoRoll);
-			base.footRoll += used;
-			base.breakAngle = std::max(channels.breakAngle, base.footRoll);
-			result.extraRoll = used;
-			result.breakAngle = base.breakAngle;
-			if (withinReach(distanceOf(base), reach))
-			{
-				return result;
-			}
-			// The ball can't lift the heel further: the ball itself lifts and the toe tip stays planted, so the toe tip regime starts here.
+			Channels turned = ballOnly;
+			turned.footRoll += extra;
+			return distanceOf(turned);
+		};
+		if (hasBallRegime)
+		{
+			ballMax = searchRoll(ballDistanceAt, -1.0, kMaxAutoRoll);
+			base.footRoll += ballMax;
+			// The ball itself lifts and the toe tip stays planted, so the toe tip regime starts where the ball regime ends.
 			base.breakAngle = base.footRoll;
-			result.breakAngle = base.breakAngle;
 		}
 		// Then the toe tip takes over, the ball lifting about it, up to the roll where the ankle is closest. As it does, the ball's peel
 		// eases off until the foot is straight: ankle, ball and tip in one line. The unwind is a smoothstep of the extra roll over the
@@ -452,7 +467,7 @@ namespace FootSolve
 			const double t = std::clamp(extra / span, 0.0, 1.0);
 			return span * t * t * (3.0 - 2.0 * t);
 		};
-		const auto distanceAt = [&](double extra)
+		const auto tipDistanceAt = [&](double extra)
 		{
 			Channels turned = base;
 			turned.footRoll += extra;
@@ -460,8 +475,55 @@ namespace FootSolve
 			return distanceOf(turned);
 		};
 		// The cap is on the foot's pitch, the roll less what the ball unwound, so the unwound span is room on top of it.
-		const double tipRoll = searchRoll(distanceAt, reach, std::max(kMaxAutoRoll - used, 0.0) + std::max(span, 0.0));
-		result.extraRoll = used + tipRoll;
+		const double tipMax = std::max(kMaxAutoRoll - ballMax, 0.0) + std::max(span, 0.0);
+		const double tipClosest = searchRoll(tipDistanceAt, -1.0, tipMax);
+		const double fullRoll = ballMax + tipClosest;
+
+		// How far to go along that roll is not found by solving for the roll that reaches: that roll swings wildly where the distance is
+		// flat (as the hip nears the hanging line, and wherever the reach is only just lost) and asks for a lot of turn for a hip pulled back,
+		// where turning barely helps. It is a share of the full roll instead, set by two smooth things. How much of what the roll can win the
+		// leg still needs (x, 1 once the hang can't win it) and how much it can win at all, against the size of the foot (w: a hip pulled
+		// straight back is won by almost nothing, so the foot hardly turns). Both are smooth in the hip, so the roll is too, and the ankle
+		// that falls short of the reach is the limb's stretch and the foot's carry to take up.
+		const double reduction = startDistance - tipDistanceAt(tipClosest);
+		const double footSize = footLength(chain, ankleRestPosition);
+		if (fullRoll <= VectorMath::kTiny || reduction <= VectorMath::kTiny || footSize <= VectorMath::kTiny)
+		{
+			return result;
+		}
+		const double needed = std::clamp((startDistance - reach) / reduction, 0.0, 1.0);
+		const double won = std::clamp(reduction / (kFootShareForFullRoll * footSize), 0.0, 1.0);
+		double roll = fullRoll * (needed + needed * needed * (1.0 - needed)) * won * won * (3.0 - 2.0 * won);
+		// The share is never more than the roll that just reaches. More lifts the ankle higher than the hip's rise needs, which puts it
+		// closer to the hip than the leg's reach and bends the knee as the hips go up. Less leaves the leg straight, and the carry takes
+		// up the shortfall. Where that exact roll swings wildly (the hang, the first loss of reach) the share is the smaller one.
+		// It aims a hair past the reach, not at it, so the leg stays fully extended with the ankle clear of where it would start to fold.
+		double reaching = fullRoll;
+		const double aim = reach * kReachMargin;
+		const double ballReaching = hasBallRegime ? searchRoll(ballDistanceAt, aim, kMaxAutoRoll) : 0.0;
+		if (hasBallRegime && withinReach(ballDistanceAt(ballReaching), aim))
+		{
+			reaching = ballReaching;
+		}
+		else
+		{
+			const double tipReaching = searchRoll(tipDistanceAt, aim, tipMax);
+			if (withinReach(tipDistanceAt(tipReaching), aim))
+			{
+				reaching = ballMax + tipReaching;
+			}
+		}
+		roll = std::min(roll, reaching);
+
+		if (roll <= ballMax)
+		{
+			result.extraRoll = roll;
+			result.breakAngle = std::max(channels.breakAngle, channels.footRoll + roll);
+			return result;
+		}
+		const double tipRoll = roll - ballMax;
+		result.extraRoll = roll;
+		result.breakAngle = base.breakAngle;
 		result.ballUnwind = unwindAt(tipRoll);
 		return result;
 	}
