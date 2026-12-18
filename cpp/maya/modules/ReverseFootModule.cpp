@@ -365,6 +365,7 @@ void ReverseFootModuleNode::addAutoRoll(MDataBlock& data, std::span<const FootSo
 	const FootSolve::AutoRoll turn = FootSolve::autoRoll(chain, frame, channels, { mAnkleRest(3, 0), mAnkleRest(3, 1), mAnkleRest(3, 2) }, MathUtils::toMat4(mHandleDelta),
 		{ mHip(3, 0), mHip(3, 1), mHip(3, 2) }, fullReach * (1.0 - soft));
 	channels.footRoll += turn.extraRoll * weight;
+	channels.ballUnwind = turn.ballUnwind * weight;
 	channels.breakAngle = channels.breakAngle + (turn.breakAngle - channels.breakAngle) * weight;
 }
 

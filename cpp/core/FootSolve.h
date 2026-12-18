@@ -83,6 +83,9 @@ namespace FootSolve
 		double toeRaise{ 0.0 };
 		double toeSwivel{ 0.0 };
 		double toeTap{ 0.0 };
+		// Set only by the auto roll, never by an animator channel: how far the ball's peel has been relaxed (see splitPeel). It is how
+		// the foot straightens as the hips rise past what the ball can reach.
+		double ballUnwind{ 0.0 };
 	};
 
 	struct Frame
@@ -106,7 +109,9 @@ namespace FootSolve
 	// footRoll split over the three pivots: heel = max(-footRoll, 0), ball = clamp(footRoll, 0, breakAngle), toeTip =
 	// max(footRoll - breakAngle, 0). They sum to footRoll when the break angle is 0 or more, and a break angle below 0 counts
 	// as 0. The raise channels are added after this, so raising the ball never starts the toe tip.
-	Peel splitPeel(double footRoll, double breakAngle);
+	// ballUnwind takes that many degrees off the ball (it may go below 0, a ball that bends the other way) and leaves the toe tip's
+	// share alone: the toe bone, which the toe tip carries, keeps turning with the tip while the foot's bend at the ball relaxes.
+	Peel splitPeel(double footRoll, double breakAngle, double ballUnwind = 0.0);
 
 	// The index in the chain of the pivot a signed bank turns about: for bank above 0 the bankOut or bankIn pivot with the
 	// larger lateral position, for bank below 0 the other, so a left foot's positive bank uses bankOut and a right foot's uses
@@ -160,21 +165,30 @@ namespace FootSolve
 	// pivots before the toe pivot are undone. toeIndex is the Toe pivot's index (findPivot). Only rotations are read.
 	double solveToeTap(std::span<const Pivot> chain, std::size_t toeIndex, const Frame& frame, const Channels& channels, const Mat4& toeMotionSinceRest);
 
-	// The most extra footRoll autoRoll will add, in degrees.
+	// The most extra footRoll autoRoll will add, in degrees, counting the ball's unwind against it (extraRoll less ballUnwind).
 	inline constexpr double kMaxAutoRoll{ 90.0 };
 
-	// What autoRoll adds: the extra footRoll (degrees, 0 or more) and the break angle to use with it (the channels' own or later).
+	// What autoRoll adds: the extra footRoll (degrees, 0 or more), the break angle to use with it (the channels' own or later) and the
+	// ballUnwind to set on the channels (0 or more).
 	struct AutoRoll
 	{
 		double extraRoll{ 0.0 };
 		double breakAngle{ 0.0 };
+		double ballUnwind{ 0.0 };
 	};
 
-	// The extra footRoll that keeps the ankle within `reach` of the hip: the smallest one that does, or the one that gets closest when none
-	// does. The ankle is where the channels put it, ankleRestPosition carried by the foot and then by `handleDelta`. A leg whose hip has
+	// The extra footRoll that brings the ankle toward `reach` of the hip: a share of the full roll to the closest approach, not the smallest
+	// roll that reaches (that one swings wildly where the distance is flat and turns the foot oddly for a hip pulled back). The share is
+	// how much of what the roll can win the leg needs, times how much it can win against the foot's length, so a hip pulled straight
+	// back hardly turns the foot. The ankle may fall slightly short of the reach in between: the limb's stretch and the caller's carry
+	// take that up. The roll is capped where the ankle is 1% past the reach, so it never folds the knee. The ankle is where the
+	// channels put it, ankleRestPosition carried by the foot and then by `handleDelta`. A leg whose hip has
 	// risen past its reach lifts the heel about the ball, the toe planted, for as long as that brings the ankle closer (the ball regime runs
 	// past the break angle for it, so the result's breakAngle can be larger). Then the ball lifts about the toe tip, the tip planted, until
-	// that is as close as it gets. Past that the whole foot is off the ground and the caller carries it with the ankle. extraRoll is 0
-	// and breakAngle the channels' own when the ankle is already within reach or reach is not positive.
+	// that is as close as it gets, and as it does the foot relaxes: the ball's peel eases off (smoothstep, ballUnwind) until the ankle,
+	// ball and toe tip are in one line. Rotating that straight foot about the tip until the ankle is as
+	// close to the hip as it gets leaves the hip, ankle and tip in one line too, so the foot hangs down the leg. Past that the whole foot
+	// is off the ground and the caller carries it with the ankle. extraRoll is 0 and breakAngle the channels' own when the ankle is
+	// already within reach or reach is not positive.
 	AutoRoll autoRoll(std::span<const Pivot> chain, const Frame& frame, const Channels& channels, const Vec3& ankleRestPosition, const Mat4& handleDelta, const Vec3& hip, double reach);
 }
