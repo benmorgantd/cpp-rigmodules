@@ -75,7 +75,7 @@ TIERS = [
         "concepts.test_naming",
         "concepts.test_undo_redo",
         "concepts.test_rig_scale",          # scaling a layout control scales every joint with it, per module type (D94)
-        "concepts.test_scheduling",       # every computing node type is scheduled Parallel, and parallel evaluation matches the plain DG (D105)
+        "concepts.test_scheduling",         # every computing node type is scheduled Parallel, and parallel evaluation matches the plain DG (D105)
         "concepts.test_save_reopen",      # a saved and reopened scene gives the same joint worlds, at rest and posed, per module type
         "commands.test_rig_control_cmds",   # control markup, traversal and shape files on a built rig
         "commands.test_rig_info",           # getRigInfo and the rigmodules Python query

@@ -61,7 +61,8 @@ public:
 
 	MStatus compute(const MPlug& plug, MDataBlock& data) override;
 	// Its solve state belongs to the instance and fMutex guards it, so two solvers never share anything and its two output plugs
-	// may be pulled from different threads. See RigModuleNodeBase::schedulingType.
+	// may be pulled from different threads. compute() holds the lock only for its own check, solve and writes and reads only its own
+	// data block meanwhile, so a waiting thread waits on this node's solve and nothing else. See RigModuleNodeBase::schedulingType.
 	SchedulingType schedulingType() const override
 	{
 		return kParallel;

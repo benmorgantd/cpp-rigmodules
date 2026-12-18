@@ -34,6 +34,8 @@ PARALLEL_TYPES = [
 # Left at the default on purpose: they compute nothing (rigRootModule, lookRoot, rigDraw) or compute only while a guide is being
 # authored, with allocations and a connection query (rigGuide), so Parallel buys nothing.
 SERIAL_TYPES = ["rigRootModule", "lookRoot", "rigDraw", "rigGuide"]
+# Registered, no rig control uses it since D104, and left at the default on purpose: its postEvaluation threading was never confirmed.
+UNSCHEDULED_TYPES = ["rigControlNode"]
 
 
 def _controls():
@@ -87,7 +89,7 @@ class Scheduling(RigTestCase):
         registered = {t for t in cmds.allNodeTypes() if t in PARALLEL_TYPES + SERIAL_TYPES}
         self.assertEqual(sorted(registered), sorted(PARALLEL_TYPES + SERIAL_TYPES))
         plugin_types = set(cmds.pluginInfo("RigModules", query=True, dependNode=True))
-        known = set(PARALLEL_TYPES + SERIAL_TYPES + ["rigControlNode"])
+        known = set(PARALLEL_TYPES + SERIAL_TYPES + UNSCHEDULED_TYPES)
         self.assertEqual(sorted(plugin_types - known), [], "decide Parallel or Serial for a new node type, and add it to a list")
 
 

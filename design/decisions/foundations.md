@@ -246,6 +246,7 @@ The author's Python pipeline repo, mayadev (package `bmaya`), has its own rig bu
 ### D36. Rigs are optimized for parallel evaluation, and the goal is set against Maya's native floor
 **Status:** Decided (author, 2026-11-10). The goal was amended on 2026-11-11 and the author signed the amendment off the same day. The original goal stays below as history.
 Animators play rigs back in Maya's parallel evaluation manager, so that is the mode we design, write and measure for.
+- **Amendment (2026-12-18):** the computing plugin nodes are now scheduled `kParallel`, which this decision assumed but had not done (D105).
 - **Original goal (superseded 2026-11-11):** 30 fps (1:1 playback) for a scene of 100 heavy rigs.
 - **Goal (author, 2026-11-11):**
   1. **Shot scale:** 20 of the complex rig run at 30 fps or better in parallel evaluation (a 33 ms frame, 1.7 ms per rig). The measured edge on the author's machine is about 25 rigs, so 20 leaves margin for the run-to-run noise (up to about 30% between sessions).
