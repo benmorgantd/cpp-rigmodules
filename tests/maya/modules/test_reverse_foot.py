@@ -591,6 +591,26 @@ class ReverseFootToes(RigTestCase):
         self.assertGreater(lifted_hand[1], plain_hand[1] + 0.01, "the heel lifted, so the hand ends higher than without the lift")
         self.assertAlmostEqual(math.dist(lifted_hand, lifted_toe), BONE, places=3)
 
+    def test_a_scaled_layout_lifts_the_heel_as_the_unscaled_one_does(self):
+        """The limb's lengths are rest lengths, but the hip and the handle are world positions: a reach left unscaled reads the ankle of a
+        layout scaled by 2 as out of reach and lifts the heel, folding the knee. The hip is raised past the reach as in the test above, once
+        at scale 1 (by 12) and once with the whole rig doubled (hip parent scaled by 2 and raised by 24): the toe and the hand must end at
+        twice the unscaled places."""
+        self._build()
+        foot = rig_name(FOOT_MODULE)
+        identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        cmds.disconnectAttr(cmds.listConnections(foot + ".limbHipParent", source=True, destination=False, plugs=True)[0], foot + ".limbHipParent")
+        cmds.disconnectAttr(cmds.listConnections(foot + ".limbHipParentRest", source=True, destination=False, plugs=True)[0], foot + ".limbHipParentRest")
+        cmds.setAttr(foot + ".limbHipParentRest", identity, type="matrix")
+        cmds.setAttr(foot + ".limbHipParent", identity[:12] + [0, 12.0, 0, 1], type="matrix")
+        unscaled = {joint: self.world(joint) for joint in (HAND, TOE)}
+
+        for axis in "XYZ":
+            cmds.setAttr(rig_name("layout_00_M_CTRL.scale" + axis), 2.0)
+        cmds.setAttr(foot + ".limbHipParent", [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 24.0, 0, 1], type="matrix")
+        for joint, position in unscaled.items():
+            self.assertWorld(joint, [2.0 * v for v in position], 1e-3)
+
     def test_the_blend_hides_the_controls_it_makes_useless(self):
         self._build()
 
