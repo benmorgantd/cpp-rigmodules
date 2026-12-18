@@ -4,7 +4,7 @@
 
 #include <string>
 
-#include <maya/MDGModifier.h>
+#include <maya/MDagModifier.h>
 #include <maya/MObject.h>
 #include <maya/MStatus.h>
 #include <maya/MStringArray.h>
@@ -16,17 +16,17 @@ class ControlShapeScene
 public:
 	static ControlShape getControlShape(const MObject& oControl);
 	// Queues the writes. The caller runs the modifier.
-	static MStatus setControlShape(const MObject& oControl, const ControlShape& shape, MDGModifier& dgMod);
+	static MStatus setControlShape(const MObject& oControl, const ControlShape& shape, MDagModifier& dgMod);
 
 	// Every control in the rig. outControlNames lists them in traversal order.
 	static MStatus getRigControlShapes(const MObject& oRigRoot, ControlShapeMap& outShapes, MStringArray& outControlNames);
 
 	// Queues a write for every control that has an entry in shapes. outAppliedNames lists them.
 	// Warns about entries with no control and controls with no entry, and applies the rest.
-	static MStatus setRigControlShapes(const MObject& oRigRoot, const ControlShapeMap& shapes, MDGModifier& dgMod, MStringArray& outAppliedNames);
+	static MStatus setRigControlShapes(const MObject& oRigRoot, const ControlShapeMap& shapes, MDagModifier& dgMod, MStringArray& outAppliedNames);
 
 	// Queues, for every sourceSide control, its shape reflected across world X = 0 onto the control with the same usage
-	// on the other side. Uses both controls' rest world matrices, so the pose doesn't matter. Copies shapeType and
-	// filled, leaves color alone. Warns about a source control with no mirror. outChangedNames lists the mirrors.
-	static MStatus mirrorRigControlShapes(const MObject& oRigRoot, const std::string& sourceSide, MDGModifier& dgMod, MStringArray& outChangedNames);
+	// on the other side. Uses both controls' rest world matrices, so the pose doesn't matter. Copies the curves, leaves color alone.
+	// Warns about a source control with no mirror. outChangedNames lists the mirrors.
+	static MStatus mirrorRigControlShapes(const MObject& oRigRoot, const std::string& sourceSide, MDagModifier& dgMod, MStringArray& outChangedNames);
 };

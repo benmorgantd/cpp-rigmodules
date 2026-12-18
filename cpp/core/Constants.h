@@ -62,6 +62,7 @@ namespace ControlShapeFileKey
 {
 	inline constexpr const char* FormatVersion{ "formatVersion" };
 	inline constexpr const char* Controls{ "controls" };
+	inline constexpr const char* Curves{ "curves" };
 }
 
 // Keys in a pose file, see PoseFile.h. Public API: saved poses depend on them.

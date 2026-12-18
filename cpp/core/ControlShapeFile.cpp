@@ -55,12 +55,88 @@ namespace
 	    }
     }
 
+	// Version 3 held a shapeTransform, filled and xray, and drew the library shape through them. Version 4 holds the curves.
+	// The library shape's wire through the old transform is the same wire the control drew, so the shape does not change. An
+	// entry the old checks would have rejected is left as it is, and the version 4 checks report it.
+	void convertToCurves(nlohmann::json& data)
+	{
+		if (!data.is_object() || !data.contains(ControlShapeFileKey::Controls) || !data.at(ControlShapeFileKey::Controls).is_object())
+		{
+			return;
+		}
+		for (auto& side : data.at(ControlShapeFileKey::Controls))
+		{
+			if (!side.is_object())
+			{
+				continue;
+			}
+			for (auto& entry : side)
+			{
+				if (!entry.is_object() || !entry.contains(RigControlNodeAttr::ShapeType) || !entry.contains(RigControlNodeAttr::ShapeTransform))
+				{
+					continue;
+				}
+				const nlohmann::json& shapeType = entry.at(RigControlNodeAttr::ShapeType);
+				const nlohmann::json& transform = entry.at(RigControlNodeAttr::ShapeTransform);
+				ShapeType parsedType = ShapeType::Box;
+				bool isMatrix = transform.is_array() && transform.size() == 16;
+				for (std::size_t i = 0; isMatrix && i < transform.size(); ++i)
+				{
+					isMatrix = transform[i].is_number();
+				}
+				if (!isMatrix || !shapeType.is_string() || !findShapeType(shapeType.get<std::string>(), parsedType))
+				{
+					continue;
+				}
+
+				std::array<double, 16> m;
+				transform.get_to(m);
+				nlohmann::json curves = nlohmann::json::array();
+				for (const ShapeCurve& curve : getShapeCurves(parsedType))
+				{
+					nlohmann::json points = nlohmann::json::array();
+					for (const ShapePoint& p : curve.points)
+					{
+						// A row vector through a row-major matrix, as Maya does it.
+						const double x = p.x * m[0] + p.y * m[4] + p.z * m[8] + m[12];
+						const double y = p.x * m[1] + p.y * m[5] + p.z * m[9] + m[13];
+						const double z = p.x * m[2] + p.y * m[6] + p.z * m[10] + m[14];
+						points.push_back(std::array<double, 3>{ x, y, z });
+					}
+					curves.push_back(points);
+				}
+				entry.erase(RigControlNodeAttr::ShapeTransform);
+				entry.erase(RigControlNodeAttr::Filled);
+				entry.erase(RigControlNodeAttr::Xray);
+				entry[ControlShapeFileKey::Curves] = curves;
+			}
+		}
+	}
+
+	// A curve is a list of at least two [x, y, z] points.
+	bool parseCurve(const nlohmann::json& curve, std::vector<std::array<double, 3>>& outPoints)
+	{
+		if (!curve.is_array() || curve.size() < 2)
+		{
+			return false;
+		}
+		for (const nlohmann::json& point : curve)
+		{
+			if (!point.is_array() || point.size() != 3 || !point[0].is_number() || !point[1].is_number() || !point[2].is_number())
+			{
+				return false;
+			}
+			outPoints.push_back({ point[0].get<double>(), point[1].get<double>(), point[2].get<double>() });
+		}
+		return true;
+	}
+
 	// One control's entry. Reports problems under where and returns false if any.
 	bool parseControlShape(const nlohmann::json& entry, const std::string& where, ControlShape& outShape, ValidationReport& report)
 	{
 		const std::size_t errorCount = report.errors.size();
 		RigTemplateValidation::checkKeys(entry,
-			{ RigControlNodeAttr::ShapeType, RigControlNodeAttr::ShapeTransform, RigControlNodeAttr::Filled, RigControlNodeAttr::WireframeAlpha, RigControlNodeAttr::Xray },
+			{ RigControlNodeAttr::ShapeType, ControlShapeFileKey::Curves, RigControlNodeAttr::WireframeAlpha },
 			{}, where, report);
 		if (report.errors.size() != errorCount)
 		{
@@ -74,27 +150,17 @@ namespace
 			report.addError(where + "." + RigControlNodeAttr::ShapeType, shapeType.dump() + " is not a shape type");
 		}
 
-		const nlohmann::json& shapeTransform = entry.at(RigControlNodeAttr::ShapeTransform);
-		bool isMatrix = shapeTransform.is_array() && shapeTransform.size() == outShape.shapeTransform.size();
-		for (std::size_t i = 0; isMatrix && i < shapeTransform.size(); ++i)
+		const nlohmann::json& curves = entry.at(ControlShapeFileKey::Curves);
+		std::vector<std::vector<std::array<double, 3>>> parsedCurves;
+		bool isCurves = curves.is_array() && !curves.empty();
+		for (std::size_t i = 0; isCurves && i < curves.size(); ++i)
 		{
-			isMatrix = shapeTransform[i].is_number();
+			parsedCurves.emplace_back();
+			isCurves = parseCurve(curves[i], parsedCurves.back());
 		}
-		if (!isMatrix)
+		if (!isCurves)
 		{
-			report.addError(where + "." + RigControlNodeAttr::ShapeTransform, "must be a list of 16 numbers");
-		}
-
-		const nlohmann::json& filled = entry.at(RigControlNodeAttr::Filled);
-		if (!filled.is_boolean())
-		{
-			report.addError(where + "." + RigControlNodeAttr::Filled, "must be true or false");
-		}
-
-		const nlohmann::json& xray = entry.at(RigControlNodeAttr::Xray);
-		if (!xray.is_boolean())
-		{
-		    report.addError(where + "." + RigControlNodeAttr::Xray, "must be true or false");
+			report.addError(where + "." + ControlShapeFileKey::Curves, "must be a list of curves, each a list of at least two [x, y, z] points");
 		}
 
 		const nlohmann::json& alpha = entry.at(RigControlNodeAttr::WireframeAlpha);
@@ -109,9 +175,7 @@ namespace
 		}
 
 		outShape.shapeType = shapeType.get<std::string>();
-		shapeTransform.get_to(outShape.shapeTransform);
-		outShape.filled = filled.get<bool>();
-	    outShape.xray = xray.get<bool>();  // TODO: we may need to make this optional
+		outShape.curves = std::move(parsedCurves);
 		outShape.wireframeAlpha = alpha.get<double>();
 		return true;
 	}
@@ -120,7 +184,7 @@ namespace
 const UpdateTable& controlShapeUpdateTable()
 {
 	// Add a step here, and nowhere else, when the shape file changes shape or meaning. Step 0 takes version 1 to 2.
-	static const UpdateTable table{ 1, { &addWireframeAlpha, &addXray } };
+	static const UpdateTable table{ 1, { &addWireframeAlpha, &addXray, &convertToCurves } };
 	return table;
 }
 
@@ -133,14 +197,10 @@ std::string serializeControlShapes(const ControlShapeMap& shapes)
 	{
 		return nlohmann::json(text).dump();
 	};
-	const auto matrixLine = [](const std::array<double, 16>& values)
+	// The points are floats in the scene, so four places keep the file readable and still exact to a ten thousandth.
+	const auto number = [](double value)
 	{
-		std::string line = "[";
-		for (std::size_t i = 0; i < values.size(); ++i)
-		{
-			line += (i == 0 ? "" : ", ") + nlohmann::json(values[i]).dump();
-		}
-		return line + "]";
+		return nlohmann::json(std::round(value * 1e4) / 1e4).dump();
 	};
 
 	std::string out = "{\n";
@@ -160,11 +220,21 @@ std::string serializeControlShapes(const ControlShapeMap& shapes)
 			isFirstUsage = false;
 
 			out += "                " + quoted(RigControlNodeAttr::ShapeType) + ": " + quoted(shape.shapeType) + ",\n";
-			out += "                " + quoted(RigControlNodeAttr::ShapeTransform) + ": " + matrixLine(shape.shapeTransform) + ",\n";
-			out += "                " + quoted(RigControlNodeAttr::Filled) + ": " + (shape.filled ? "true" : "false") + ",\n";
-			out += "                " + quoted(RigControlNodeAttr::Xray) + ": " + (shape.xray ? "true" : "false") + ",\n";
-			// The plug is a float, so its value read as a double is 0.800000011920929. Four places keep the file readable.
-			out += "                " + quoted(RigControlNodeAttr::WireframeAlpha) + ": " + nlohmann::json(std::round(shape.wireframeAlpha * 1e4) / 1e4).dump() + "\n";
+			// One curve a line, so a shape edit is a one-line diff for each curve it touches.
+			out += "                " + quoted(ControlShapeFileKey::Curves) + ": [";
+			for (std::size_t c = 0; c < shape.curves.size(); ++c)
+			{
+				out += std::string(c == 0 ? "\n" : ",\n") + "                    [";
+				for (std::size_t i = 0; i < shape.curves[c].size(); ++i)
+				{
+					const std::array<double, 3>& p = shape.curves[c][i];
+					out += std::string(i == 0 ? "" : ", ") + "[" + number(p[0]) + ", " + number(p[1]) + ", " + number(p[2]) + "]";
+				}
+				out += "]";
+			}
+			out += "\n                ],\n";
+			// The value is a float in the scene, so read as a double it is 0.800000011920929.
+			out += "                " + quoted(RigControlNodeAttr::WireframeAlpha) + ": " + number(shape.wireframeAlpha) + "\n";
 			out += "            }";
 		}
 		out += "\n        }";

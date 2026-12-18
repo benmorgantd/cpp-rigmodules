@@ -3,7 +3,7 @@ import json
 
 from maya import cmds
 
-from rigtest.case import RigTestCase, rig_name
+from rigtest.case import rig_controls, rig_name, RigTestCase
 from rigtest.cases import add_pose_cases
 from rigtest.module_contract import ModuleContract
 
@@ -71,7 +71,7 @@ class FkChainBehaviour(RigTestCase):
 
     def test_one_control_per_joint(self):
         self.build_standard("fkchain_three", "fk_three")
-        controls = sorted(n.split(":")[-1] for n in cmds.ls(rig_name("*"), type="rigControlNode")
+        controls = sorted(n.split(":")[-1] for n in rig_controls(rig_name("*"))
                           if not n.split(":")[-1].startswith("layout_"))
         self.assertEqual(controls, ["a_00_M_CTRL", "b_00_M_CTRL", "c_00_M_CTRL"])
 

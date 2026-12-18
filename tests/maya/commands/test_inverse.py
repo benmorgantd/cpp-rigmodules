@@ -20,7 +20,7 @@ import tempfile
 from maya import cmds
 
 import rigmodules.query
-from rigtest.case import CapturedWarnings, RigTestCase, rig_name
+from rigtest.case import CapturedWarnings, rig_controls, rig_name, RigTestCase
 from rigtest.jointclips import CHANNELS, SolveTestCase, clip_data, markup_of, rig_root, snapshot, transform_of, values_of, world
 
 
@@ -413,7 +413,7 @@ class LayoutRoundTrip(SolveTestCase):
     def setUp(self):
         super().setUp()
         self.build_standard("mirror_arms", "mirror_arms")
-        self.layout = [c for c in cmds.ls(rig_name("layout_*_M_CTRL"), type="rigControlNode")]
+        self.layout = [c for c in rig_controls(rig_name("layout_*_M_CTRL"))]
         self.assertTrue(self.layout)
 
     def test_the_sidecar_restores_the_layout_and_the_modules_below_stay_put(self):
@@ -458,7 +458,7 @@ class SpaceRoundTrip(SolveTestCase):
         for plug, value in self.POSE.items():
             cmds.setAttr(rig_name(plug), value)
         posed_joints = self.snapshot()
-        controls = {c: values_of(c) for c in cmds.ls(rig_name("*_L_CTRL"), type="rigControlNode")}
+        controls = {c: values_of(c) for c in rig_controls(rig_name("*_L_CTRL"))}
         return self.write_clip(rest, [posed_joints]), posed_joints, controls
 
     def check_space(self, space):
@@ -638,7 +638,7 @@ class AnimateFromClip(SolveTestCase):
 
         # The controls the joints gave. The layout's have no joints and no sidecar entry, so they keep their keys (none).
         self.assertEqual(sorted(c.lstrip(":") for c in changed), sorted(c.lstrip(":") for c in (self.A, self.B, rig_name("c_00_M_CTRL"))))
-        for layout in cmds.ls(rig_name("layout_*"), type="rigControlNode"):
+        for layout in rig_controls(rig_name("layout_*")):
             self.assertFalse(cmds.keyframe(layout, query=True, keyframeCount=True), layout)
         for node in (self.A, self.B):
             for channel in CHANNELS:

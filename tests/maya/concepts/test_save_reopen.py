@@ -9,7 +9,7 @@ import tempfile
 
 from maya import cmds
 
-from rigtest.case import RigTestCase
+from rigtest.case import rig_controls, RigTestCase
 
 # (template, skeleton, markers). Add a row for any module type that stores state the build computed.
 CASES = [
@@ -37,7 +37,7 @@ def joint_worlds():
 
 def pose_every_control():
     """Turns and moves every settable control channel, so every stored rest and offset is exercised."""
-    for control in cmds.ls(type="rigControlNode", long=True) or []:
+    for control in rig_controls(long=True) or []:
         for channel in ("rotateX", "rotateY", "rotateZ", "translateY"):
             plug = "%s.%s" % (control, channel)
             if cmds.getAttr(plug, settable=True):

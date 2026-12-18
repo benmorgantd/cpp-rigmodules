@@ -36,9 +36,6 @@ MObject RigControlNode::aFilled;
 MObject RigControlNode::aXray;
 MObject RigControlNode::aShown;
 
-MObject RigControlNode::aRigModule;
-MObject RigControlNode::aControlMarkup;
-
 RigControlNode::RigControlNode()
 {
 }
@@ -231,17 +228,6 @@ MStatus RigControlNode::initialize()
 	nAttr.setStorable(true);
 	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aShown));
 
-	// Rig attributes. Neither affects an output: the module reads the control, never these.
-	aRigModule = msgAttr.create(RigControlNodeAttr::RigModule, RigControlNodeAttr::RigModule, &status);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aRigModule));
-
-	aControlMarkup = tAttr.create(RigControlNodeAttr::ControlMarkup, RigControlNodeAttr::ControlMarkup, MFnData::kString, MObject::kNullObj, &status);
-	CHECK_MSTATUS_AND_RETURN_IT(status);
-	tAttr.setKeyable(false);
-	tAttr.setStorable(true);
-	CHECK_MSTATUS_AND_RETURN_IT(addAttribute(aControlMarkup));
-
 	return MS::kSuccess;
 }
 
@@ -401,50 +387,4 @@ void RigControlDrawOverride::addUIDrawables(
 		drawManager.endDrawInXray();
 	}
 	drawManager.endDrawable();
-}
-
-MObject RigControlNode::createRigControl(
-	MDagModifier& dagMod,
-	const MString& baseName,
-	ShapeType shapeType,
-	Side side,
-	const ControlMarkup& markup,
-	MEulerRotation::RotationOrder rotateOrder)
-{
-	MObject oControl = dagMod.createNode(RigControlNode::id);
-
-	// All transforms on rig controls get ignored and calculated by modules instead
-	DagUtils::setInheritsTransform(oControl, false, dagMod);
-
-	// Input joints can sit in another namespace when modules are built. The control belongs in the current (rig) namespace.
-	// The name comes from a joint name or a usage. The build checked both in its read phase, so a failure here is a
-	// module that skipped that check. The control keeps Maya's default name and the error says which.
-	const MString source = MNamespace::stripNamespaceFromName(baseName);
-	std::string ctrlName;
-	if (NamingConvention::controlName(source.asChar(), getFullSideName(side), ctrlName))
-	{
-		dagMod.renameNode(oControl, ctrlName.c_str());
-	}
-	else
-	{
-		MGlobal::displayError(MString("Cannot name a control from '") + source + "'. Expected " + NamingConvention::Form + ".");
-	}
-
-	// Color follows the module's side.
-	MPlug pColor(oControl, RigControlNode::aWireColor);
-	const MColor sideColor = getColorFromSide(side);
-	dagMod.newPlugValueFloat(pColor.child(0), sideColor.r);
-	dagMod.newPlugValueFloat(pColor.child(1), sideColor.g);
-	dagMod.newPlugValueFloat(pColor.child(2), sideColor.b);
-
-	MPlug pShapeType(oControl, aShapeType);
-	dagMod.newPlugValueShort(pShapeType, static_cast<short>(shapeType));
-
-	MPlug pControlMarkup(oControl, aControlMarkup);
-	dagMod.newPlugValueString(pControlMarkup, serializeControlMarkup(markup).c_str());
-
-	MPlug pRotateOrder(oControl, MPxTransform::rotateOrder);
-	dagMod.newPlugValueShort(pRotateOrder, static_cast<short>(rotateOrder));
-
-	return oControl;
 }

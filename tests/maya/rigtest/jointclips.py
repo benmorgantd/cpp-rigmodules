@@ -12,7 +12,7 @@ import tempfile
 from maya import cmds
 import maya.api.OpenMaya as om
 
-from rigtest.case import RigTestCase, rig_name
+from rigtest.case import rig_controls, rig_name, RigTestCase
 
 CHANNELS = ("translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ", "scaleX", "scaleY", "scaleZ")
 
@@ -122,7 +122,7 @@ class SolveTestCase(RigTestCase):
         for plug, value in posed.items():
             cmds.setAttr(rig_name(plug), value)
         posed_joints = self.snapshot()
-        controls = {c: values_of(c) for c in cmds.ls(rig_name("*"), type="rigControlNode")}
+        controls = {c: values_of(c) for c in rig_controls(rig_name("*"))}
         clip = self.write_clip(rest, [posed_joints])
         cmds.zeroRigControls(rig_root())
         kwargs = {"sidecar": sidecar} if sidecar else {}

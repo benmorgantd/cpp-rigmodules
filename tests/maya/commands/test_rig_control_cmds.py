@@ -24,11 +24,28 @@ def markup(control):
     return json.loads(cmds.getAttr(rig_name(control) + ".controlMarkup"))
 
 
-def shape_transform(control):
-    return [round(v, 6) for v in cmds.getAttr(rig_name(control) + ".shapeTransform")]
+def curve_shapes(control):
+    """The control's nurbsCurve shapes, by full path."""
+    return cmds.listRelatives(control, shapes=True, fullPath=True, type="nurbsCurve") or []
+
+
+def cvs(control):
+    """Every CV of every curve of the control, in the control's space, rounded."""
+    points = []
+    for shape in curve_shapes(control):
+        flat = cmds.xform(shape + ".cv[*]", query=True, objectSpace=True, translation=True)
+        points += [[round(v, 4) for v in flat[i:i + 3]] for i in range(0, len(flat), 3)]
+    return points
 
 
 class RigControlTestCase(RigTestCase):
+
+    def assertCvsEqual(self, actual, expected):
+        self.assertEqual(len(actual), len(expected))
+        for a, e in zip(actual, expected):
+            self.assertEqual(len(a), 3)
+            for av, ev in zip(a, e):
+                self.assertAlmostEqual(av, ev, places=3)
 
     def setUp(self):
         super().setUp()
@@ -58,10 +75,18 @@ class ControlMarkup(RigControlTestCase):
 
 class ControlDisplayDefaults(RigControlTestCase):
 
-    def test_new_controls_are_wire_only_and_xray(self):
+    def test_a_control_is_a_transform_with_curves_drawn_on_top_in_its_side_color(self):
         for control in ("a_00_M_CTRL", "c_00_L_CTRL"):
-            self.assertFalse(cmds.getAttr(rig_name(control) + ".filled"))
-            self.assertTrue(cmds.getAttr(rig_name(control) + ".xray"))
+            name = rig_name(control)
+            self.assertEqual(cmds.nodeType(name), "transform")
+            shapes = curve_shapes(name)
+            self.assertEqual(len(shapes), 1)
+            self.assertEqual(cmds.nodeType(shapes[0]), "nurbsCurve")
+            self.assertTrue(cmds.getAttr(shapes[0] + ".alwaysDrawOnTop"))
+            self.assertTrue(cmds.getAttr(shapes[0] + ".overrideEnabled"))
+            self.assertEqual(cmds.getAttr(shapes[0] + ".overrideRGBColors"), 1)
+            self.assertAlmostEqual(cmds.getAttr(shapes[0] + ".overrideColorA"), 1.0)
+            self.assertEqual(cmds.getAttr(name + ".shapeType"), "Box")
 
 
 class AimControlMarkup(RigTestCase):
@@ -197,31 +222,28 @@ class SaveShapes(RigControlTestCase):
         self.assertEqual(short(cmds.saveRigControlShapes(self.root, file=self.path)), ALL_CONTROLS)
 
     def test_file_is_keyed_by_side_and_usage_without_color(self):
-        cmds.setAttr(rig_name("c_00_L_CTRL") + ".shapeTransform", SCALE_TWO, type="matrix")
-        cmds.setAttr(rig_name("c_00_L_CTRL") + ".shapeType", 13)   # SingleArrow
-        cmds.setAttr(rig_name("c_00_L_CTRL") + ".filled", True)
-        cmds.setAttr(rig_name("c_00_L_CTRL") + ".xray", False)
-        cmds.setAttr(rig_name("c_00_L_CTRL") + ".wireframeAlpha", 0.8)
+        control = rig_name("c_00_L_CTRL")
+        cmds.setAttr(curve_shapes(control)[0] + ".overrideColorA", 0.8)
         cmds.saveRigControlShapes(self.root, file=self.path)
 
         data = self.read_file()
         self.assertEqual(sorted(data), ["controls", "formatVersion"])
-        self.assertEqual(data["formatVersion"], 3)
+        self.assertEqual(data["formatVersion"], 4)
         self.assertEqual(sorted(data["controls"]), ["Center", "Left"])
         self.assertEqual(sorted(data["controls"]["Center"]), ["a", "b", "layout_0", "layout_1", "layout_2"])
         self.assertEqual(data["controls"]["Center"]["a"]["wireframeAlpha"], 1.0)
-        self.assertTrue(data["controls"]["Center"]["a"]["xray"])
-        self.assertEqual(
-            data["controls"]["Left"],
-            {"c": {"shapeType": "SingleArrow", "shapeTransform": SCALE_TWO, "filled": True, "xray": False, "wireframeAlpha": 0.8}},
-        )
+        entry = data["controls"]["Left"]["c"]
+        self.assertEqual(sorted(entry), ["curves", "shapeType", "wireframeAlpha"])
+        self.assertEqual(entry["shapeType"], "Box")
+        self.assertAlmostEqual(entry["wireframeAlpha"], 0.8, places=3)
+        self.assertEqual(len(entry["curves"]), 1)
+        self.assertEqual(len(entry["curves"][0]), len(cmds.ls(curve_shapes(control)[0] + ".cv[*]", flatten=True)))
 
-    def test_matrix_is_one_line(self):
+    def test_each_curve_is_one_line(self):
         cmds.saveRigControlShapes(self.root, file=self.path)
         with open(self.path, encoding="utf-8") as handle:
-            lines = [line for line in handle if '"shapeTransform"' in line]
+            lines = [line.strip() for line in handle if line.strip().startswith("[[")]
         self.assertEqual(len(lines), len(ALL_CONTROLS))
-        self.assertEqual(len(json.loads(lines[0].split(":", 1)[1].strip().rstrip(","))), 16)
 
     def test_needs_file(self):
         self.assertMayaError(lambda: cmds.saveRigControlShapes(self.root), "needs -file")
@@ -230,86 +252,97 @@ class SaveShapes(RigControlTestCase):
 class LoadShapes(RigControlTestCase):
 
     def save_edited(self):
-        """Saves with c_00_L_CTRL as a scaled SingleArrow, then resets c_00_L_CTRL to an identity Box."""
+        """Saves with c_00_L_CTRL scaled by two, then resets it to its built shape."""
         control = rig_name("c_00_L_CTRL")
-        cmds.setAttr(control + ".shapeTransform", SCALE_TWO, type="matrix")
-        cmds.setAttr(control + ".shapeType", 13)
+        self.built = cvs(control)
+        for shape in curve_shapes(control):
+            cmds.scale(2, 2, 2, shape + ".cv[*]", objectSpace=True, relative=True, pivot=(0, 0, 0))
+        self.scaled = cvs(control)
         cmds.saveRigControlShapes(self.root, file=self.path)
-        cmds.setAttr(control + ".shapeTransform", IDENTITY, type="matrix")
-        cmds.setAttr(control + ".shapeType", 0)
+        for shape in curve_shapes(control):
+            cmds.scale(0.5, 0.5, 0.5, shape + ".cv[*]", objectSpace=True, relative=True, pivot=(0, 0, 0))
 
     def test_round_trip_restores_shapes(self):
         self.save_edited()
         self.assertEqual(short(cmds.loadRigControlShapes(self.root, file=self.path)), ALL_CONTROLS)
-        self.assertEqual(shape_transform("c_00_L_CTRL"), SCALE_TWO)
-        self.assertEqual(cmds.getAttr(rig_name("c_00_L_CTRL") + ".shapeType"), 13)
+        self.assertCvsEqual(cvs(rig_name("c_00_L_CTRL")), self.scaled)
 
     def test_round_trip_restores_alpha(self):
         control = rig_name("c_00_L_CTRL")
-        cmds.setAttr(control + ".wireframeAlpha", 0.4)
+        cmds.setAttr(curve_shapes(control)[0] + ".overrideColorA", 0.4)
         cmds.saveRigControlShapes(self.root, file=self.path)
-        cmds.setAttr(control + ".wireframeAlpha", 1.0)
+        cmds.setAttr(curve_shapes(control)[0] + ".overrideColorA", 1.0)
         cmds.loadRigControlShapes(self.root, file=self.path)
-        self.assertAlmostEqual(cmds.getAttr(control + ".wireframeAlpha"), 0.4, places=5)
+        self.assertAlmostEqual(cmds.getAttr(curve_shapes(control)[0] + ".overrideColorA"), 0.4, places=5)
         cmds.undo()
-        self.assertAlmostEqual(cmds.getAttr(control + ".wireframeAlpha"), 1.0, places=5)
+        self.assertAlmostEqual(cmds.getAttr(curve_shapes(control)[0] + ".overrideColorA"), 1.0, places=5)
 
-    def test_round_trip_restores_xray(self):
+    def test_version_3_file_becomes_the_same_curves(self):
+        # A version 3 file holds a library shape, a shapeTransform, filled and xray. The update step draws the same wire as curves.
         control = rig_name("c_00_L_CTRL")
-        cmds.setAttr(control + ".xray", False)
+        built = cvs(control)
         cmds.saveRigControlShapes(self.root, file=self.path)
-        cmds.setAttr(control + ".xray", True)
+        data = self.read_file()
+        data["formatVersion"] = 3
+        for usages in data["controls"].values():
+            for entry in usages.values():
+                del entry["curves"]
+                entry.update({"shapeType": "Box", "shapeTransform": SCALE_TWO, "filled": False, "xray": True})
+        self.write_file(data)
         cmds.loadRigControlShapes(self.root, file=self.path)
-        self.assertFalse(cmds.getAttr(control + ".xray"))
-        cmds.undo()
-        self.assertTrue(cmds.getAttr(control + ".xray"))
+        self.assertCvsEqual(cvs(control), [[2 * v for v in point] for point in built])
 
-    def test_version_1_file_loads_with_alpha_1_and_xray_true(self):
-        # A version 1 file has no wireframeAlpha or xray. The update step gives every entry the defaults, 1 and True.
+    def test_version_1_file_loads_with_alpha_1(self):
+        # A version 1 file has no wireframeAlpha or xray. The update steps give the defaults, then the file becomes curves.
         control = rig_name("c_00_L_CTRL")
         cmds.saveRigControlShapes(self.root, file=self.path)
         data = self.read_file()
         data["formatVersion"] = 1
         for usages in data["controls"].values():
             for entry in usages.values():
+                del entry["curves"]
                 del entry["wireframeAlpha"]
-                del entry["xray"]
+                entry.update({"shapeType": "Box", "shapeTransform": IDENTITY, "filled": False})
         self.write_file(data)
-        cmds.setAttr(control + ".wireframeAlpha", 0.3)
-        cmds.setAttr(control + ".xray", False)
+        cmds.setAttr(curve_shapes(control)[0] + ".overrideColorA", 0.3)
         cmds.loadRigControlShapes(self.root, file=self.path)
-        self.assertAlmostEqual(cmds.getAttr(control + ".wireframeAlpha"), 1.0, places=5)
-        self.assertTrue(cmds.getAttr(control + ".xray"))
-
-    def test_version_2_file_loads_with_xray_true(self):
-        # A version 2 file has wireframeAlpha but no xray. The update step gives every entry xray True.
-        control = rig_name("c_00_L_CTRL")
-        cmds.saveRigControlShapes(self.root, file=self.path)
-        data = self.read_file()
-        data["formatVersion"] = 2
-        for usages in data["controls"].values():
-            for entry in usages.values():
-                del entry["xray"]
-        self.write_file(data)
-        cmds.setAttr(control + ".xray", False)
-        cmds.loadRigControlShapes(self.root, file=self.path)
-        self.assertTrue(cmds.getAttr(control + ".xray"))
+        self.assertAlmostEqual(cmds.getAttr(curve_shapes(control)[0] + ".overrideColorA"), 1.0, places=5)
 
     def test_load_does_not_change_color(self):
         # Color follows the module's side, so the file neither stores nor restores it.
         self.save_edited()
-        cmds.setAttr(rig_name("c_00_L_CTRL") + ".wireframeColor", 0, 1, 0, type="double3")
+        shape = curve_shapes(rig_name("c_00_L_CTRL"))[0]
+        cmds.setAttr(shape + ".overrideColorRGB", 0, 1, 0, type="double3")
         cmds.loadRigControlShapes(self.root, file=self.path)
-        self.assertEqual([round(v, 5) for v in cmds.getAttr(rig_name("c_00_L_CTRL") + ".wireframeColor")[0]], [0, 1, 0])
+        self.assertEqual([round(v, 5) for v in cmds.getAttr(curve_shapes(rig_name("c_00_L_CTRL"))[0] + ".overrideColorRGB")[0]], [0, 1, 0])
 
     def test_undo_and_redo(self):
         self.save_edited()
         cmds.loadRigControlShapes(self.root, file=self.path)
         cmds.undo()
-        self.assertEqual(shape_transform("c_00_L_CTRL"), IDENTITY)
-        self.assertEqual(cmds.getAttr(rig_name("c_00_L_CTRL") + ".shapeType"), 0)
+        self.assertCvsEqual(cvs(rig_name("c_00_L_CTRL")), self.built)
         cmds.redo()
-        self.assertEqual(shape_transform("c_00_L_CTRL"), SCALE_TWO)
+        self.assertCvsEqual(cvs(rig_name("c_00_L_CTRL")), self.scaled)
+
+    def test_a_loaded_shape_may_have_other_curves(self):
+        # The curves are replaced, so a file may hold a shape of another number of curves: a Pivot has three.
+        control = rig_name("c_00_L_CTRL")
+        self.assertEqual(len(curve_shapes(control)), 1)
+        cmds.saveRigControlShapes(self.root, file=self.path)
+        data = self.read_file()
+        entry = data["controls"]["Left"]["c"]
+        entry["curves"] = entry["curves"] * 3
+        self.write_file(data)
+        uuid = cmds.ls(control, uuid=True)[0]
+        old_shapes = curve_shapes(control)
+        cmds.loadRigControlShapes(self.root, file=self.path)
+        found = cmds.ls(uuid, long=True)
+        transforms = [t for t in cmds.ls(long=True, type="transform") if "c_00" in t or "Shape" in t]
+        parents = cmds.listRelatives("|c_00_L_CTRLShape", parent=True, fullPath=True) if cmds.objExists("|c_00_L_CTRLShape") else None
+        self.assertTrue(cmds.objExists(control), "control gone; uuid -> %s; old shapes %s; transforms %s; parent of first new shape %s" % (found, old_shapes, transforms, parents))
+        self.assertEqual(len(curve_shapes(control)), 3)
+        cmds.undo()
+        self.assertEqual(len(curve_shapes(control)), 1)
 
     def test_missing_entries_are_skipped_and_extra_entries_ignored(self):
         self.save_edited()
@@ -320,7 +353,7 @@ class LoadShapes(RigControlTestCase):
         applied = short(cmds.loadRigControlShapes(self.root, file=self.path))
         self.assertNotIn("a_00_M_CTRL", applied)
         self.assertIn("c_00_L_CTRL", applied)
-        self.assertEqual(shape_transform("c_00_L_CTRL"), SCALE_TWO)
+        self.assertCvsEqual(cvs(rig_name("c_00_L_CTRL")), self.scaled)
 
     def test_invalid_file_changes_nothing(self):
         self.save_edited()
@@ -329,31 +362,29 @@ class LoadShapes(RigControlTestCase):
         self.write_file(data)
         self.assertMayaError(lambda: cmds.loadRigControlShapes(self.root, file=self.path),
                              "controls.Center.a.shapeType", "Blob", "nothing was loaded")
-        self.assertEqual(shape_transform("c_00_L_CTRL"), IDENTITY)
+        self.assertCvsEqual(cvs(rig_name("c_00_L_CTRL")), self.built)
 
     def test_validation_errors(self):
         def entry(**changes):
-            fields = {"shapeType": "Box", "shapeTransform": IDENTITY, "filled": False, "xray": True, "wireframeAlpha": 1.0}
+            fields = {"shapeType": "Box", "curves": [[[0, 0, 0], [1, 0, 0]]], "wireframeAlpha": 1.0}
             fields.update(changes)
-            return {"formatVersion": 3, "controls": {"Left": {"c": fields}}}
+            return {"formatVersion": 4, "controls": {"Left": {"c": fields}}}
 
-        missing_filled = entry()
-        del missing_filled["controls"]["Left"]["c"]["filled"]
-        missing_xray = entry()
-        del missing_xray["controls"]["Left"]["c"]["xray"]
+        missing_curves = entry()
+        del missing_curves["controls"]["Left"]["c"]["curves"]
         missing_alpha = entry()
         del missing_alpha["controls"]["Left"]["c"]["wireframeAlpha"]
         cases = [
-            ({"formatVersion": 4, "controls": {}}, "formatVersion"),
+            ({"formatVersion": 5, "controls": {}}, "formatVersion"),
             ({"formatVersion": 0, "controls": {}}, "formatVersion"),
-            ({"formatVersion": "3", "controls": {}}, "must be an integer"),
+            ({"formatVersion": "4", "controls": {}}, "must be an integer"),
             ({"controls": {}}, "missing required key 'formatVersion'"),
-            ({"formatVersion": 3, "controls": {}, "colors": {}}, "unknown key 'colors'"),
-            ({"formatVersion": 3, "controls": {"Middle": {}}}, "Middle"),
-            (entry(shapeTransform=[1, 0]), "16 numbers"),
-            (missing_filled, "missing required key 'filled'"),
-            (missing_xray, "missing required key 'xray'"),
-            (entry(xray="true"), "xray", "true or false"),
+            ({"formatVersion": 4, "controls": {}, "colors": {}}, "unknown key 'colors'"),
+            ({"formatVersion": 4, "controls": {"Middle": {}}}, "Middle"),
+            (missing_curves, "missing required key 'curves'"),
+            (entry(curves=[]), "curves", "at least two"),
+            (entry(curves=[[[0, 0, 0]]]), "curves", "at least two"),
+            (entry(curves=[[[0, 0], [1, 0]]]), "curves", "[x, y, z]"),
             (missing_alpha, "missing required key 'wireframeAlpha'"),
             (entry(wireframeAlpha=1.5), "wireframeAlpha", "0 to 1"),
             (entry(wireframeAlpha=-0.1), "wireframeAlpha", "0 to 1"),
@@ -371,6 +402,7 @@ class LoadShapes(RigControlTestCase):
 
     def test_missing_file(self):
         self.assertMayaError(lambda: cmds.loadRigControlShapes(self.root, file=self.path + ".missing"), "Could not read")
+
 
 class ControlMarkupValidation(RigTestCase):
 

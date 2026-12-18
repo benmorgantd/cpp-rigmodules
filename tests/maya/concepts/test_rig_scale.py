@@ -8,7 +8,7 @@ module does not follow its parent's scale.
 from maya import cmds
 import maya.api.OpenMaya as om
 
-from rigtest.case import RigTestCase, rig_name
+from rigtest.case import rig_controls, rig_name, RigTestCase
 
 # (template, skeleton, markers): one rig per module type, and the anchored arm ribbon the viking rig uses.
 CASES = [
@@ -56,7 +56,7 @@ class RigScale(RigTestCase):
     def _set_blend(self, blend):
         """Sets ikFkBlend on every control that has it. Returns how many did."""
         found = 0
-        for control in cmds.ls(rig_name("*"), type="rigControlNode"):
+        for control in rig_controls(rig_name("*")):
             if cmds.attributeQuery("ikFkBlend", node=control, exists=True):
                 cmds.setAttr(control + ".ikFkBlend", blend)
                 found += 1

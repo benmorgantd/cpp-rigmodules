@@ -135,7 +135,9 @@ class RenameRigNodes(RigTestCase):
 
     def test_the_kind_comes_from_the_nodes_type(self):
         (joint,) = self.joints("a")
-        control = cmds.createNode("rigControlNode", name="b")
+        # A rig control is a transform that carries controlMarkup.
+        control = cmds.createNode("transform", name="b")
+        cmds.addAttr(control, longName="controlMarkup", dataType="string")
         self.assertEqual(cmds.renameRigNodes(joint, base="arm"), ["arm_00_M_JNT"])
         self.assertEqual(cmds.renameRigNodes(control, base="arm"), ["arm_00_M_CTRL"])
 

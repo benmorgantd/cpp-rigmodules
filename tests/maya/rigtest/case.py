@@ -9,6 +9,11 @@ from rigtest import config, fixtures
 TOLERANCE = 1e-4
 
 
+def rig_controls(pattern="*", **kwargs):
+    """The rig controls that match pattern: transforms that carry controlMarkup. A control has no node type of its own."""
+    return [n for n in cmds.ls(pattern, type="transform", **kwargs) if cmds.attributeQuery("controlMarkup", node=n, exists=True)]
+
+
 def rig_name(short, namespace=config.RIG_NAMESPACE):
     """'fkchain1_00_M_CTRL' -> ':rig:fkchain1_00_M_CTRL'. Root namespace ':' gives ':fkchain1_00_M_CTRL'."""
     if namespace in (":", ""):

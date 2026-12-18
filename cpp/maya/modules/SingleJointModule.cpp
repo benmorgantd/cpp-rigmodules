@@ -102,21 +102,18 @@ RigModuleBuildResult SingleJointModuleNode::createModule(
 	{
 		const bool isJointControl = i == jointSlot;
 		MString baseName = isJointControl ? MFnTransform(oJoint).name() : MString(leadNames[i].c_str());
-		MObject oControl = RigControlNode::createRigControl(dagMod, baseName, shapeType, side, controlMarkups[i], MEulerRotation::kXYZ);
 
 		// Every control rests at the joint, so each lead is drawn larger than the one after it to stay reachable.
+		MMatrix mShapeTransform = MMatrix::identity;
 		if (!isJointControl)
 		{
 			const double scaleValue = 1.0 + 0.25 * (leadCount - i);
 			const double matrixScale[3] = { scaleValue, scaleValue, scaleValue };
 			MTransformationMatrix tShapeTransform;
 			tShapeTransform.setScale(matrixScale, MSpace::kObject);
-
-			MFnMatrixData fnShapeTransform;
-			MObject oShapeTransform = fnShapeTransform.create(tShapeTransform.asMatrix());
-			MPlug pShapeTransform(oControl, RigControlNode::aShapeTransform);
-			dagMod.newPlugValue(pShapeTransform, oShapeTransform);
+			mShapeTransform = tShapeTransform.asMatrix();
 		}
+		MObject oControl = RigControlScene::createRigControl(dagMod, baseName, shapeType, side, controlMarkups[i], MEulerRotation::kXYZ, mShapeTransform);
 
 		RigModuleSocketInfo socketInfo;
 		socketInfo.oTransform = oControl;

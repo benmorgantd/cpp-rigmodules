@@ -26,7 +26,7 @@ from maya import cmds
 import modules.test_ribbon_anchored
 import rigmodules.query
 from rigtest import config, fixtures, jointclips
-from rigtest.case import CapturedWarnings, RigTestCase, rig_name
+from rigtest.case import CapturedWarnings, RigTestCase, rig_controls, rig_name
 from rigtest.cases import add_pose_cases
 from rigtest.module_contract import ModuleContract, _compute_count
 
@@ -173,7 +173,7 @@ class ReverseFootBehaviour(RigTestCase):
         self._build()
         self.assertFalse(cmds.objExists(rig_name("foot_00_L_CTRL")))
         self.assertTrue(cmds.objExists(rig_name(TOE_FK)))
-        self.assertEqual([c for c in cmds.ls(type="rigControlNode") or [] if "foot" in c.split(":")[-1].lower().split("_")[0]], [])
+        self.assertEqual([c for c in rig_controls() or [] if "foot" in c.split(":")[-1].lower().split("_")[0]], [])
 
     def test_the_handle_keeps_translating_and_the_foot_follows_it(self):
         self._build()

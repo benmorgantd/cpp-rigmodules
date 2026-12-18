@@ -50,7 +50,7 @@ public:
 	static const char* aCommandString;
 
 private:
-	MDGModifier fDGMod;
+	MDagModifier fDGMod;
 };
 
 // cmds.getRigMirrorControl("rig:arm_00_L_CTRL") -> "arm_00_R_CTRL"
@@ -147,5 +147,5 @@ public:
 	static const char* aCommandString;
 
 private:
-	MDGModifier fDGMod;
+	MDagModifier fDGMod;
 };

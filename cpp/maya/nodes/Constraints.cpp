@@ -3,7 +3,7 @@
 #include "core/JsonUtils.h"
 #include "core/RigTemplateValidation.h"
 #include "core/SwingTwist.h"
-#include "maya/nodes/RigControlNode.h"
+#include "maya/shared/RigControlScene.h"
 #include "maya/shared/RigPoseScene.h"
 #include "maya/shared/RigTraversal.h"
 #include "maya/shared/SlotOverrideScene.h"
@@ -897,12 +897,12 @@ namespace
 
 bool RigConstraintNode::findControlConstraint(const MObject& oControl, MObject& oOutConstraint)
 {
-	if (oControl.isNull() || MFnDependencyNode(oControl).typeId() != RigControlNode::id)
+	if (!RigControlScene::isRigControl(oControl))
 	{
 		return false;
 	}
 
-	const MPlug pModuleSource = MPlug(oControl, RigControlNode::aRigModule).source();
+	const MPlug pModuleSource = RigControlScene::getModulePlug(oControl).source();
 	if (pModuleSource.isNull() || !pModuleSource.isElement())
 	{
 		return false;

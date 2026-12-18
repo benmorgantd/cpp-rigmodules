@@ -41,11 +41,6 @@ class ShapeTypes(RigTestCase):
         control = cmds.createNode("rigControlNode")
         self.assertEqual(cmds.attributeQuery("shapeType", node=control, listEnum=True)[0].split(":"), SHAPE_TYPES)
 
-    def test_control_has_markup_attribute(self):
-        control = cmds.createNode("rigControlNode")
-        self.assertTrue(cmds.attributeQuery("controlMarkup", node=control, exists=True))
-        self.assertFalse(cmds.attributeQuery("controlMarkup", node=control, keyable=True))
-
 
 class Bounds(RigTestCase):
 

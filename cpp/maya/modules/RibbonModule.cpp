@@ -919,7 +919,7 @@ RigModuleBuildResult RibbonModuleNode::createModule(
 			controlBaseName = MFnDependencyNode(input.oJoint).name();
 		}
 
-		oControls[slot] = RigControlNode::createRigControl(dagMod, controlBaseName, shapeType, side, input.controlMarkup, MEulerRotation::kXYZ);
+		oControls[slot] = RigControlScene::createRigControl(dagMod, controlBaseName, shapeType, side, input.controlMarkup, MEulerRotation::kXYZ);
 		// All controls hang from the start control, except the end, which hangs from its own parent. Visibility and the outliner
 		// follow the start, and nothing transforms by it (inheritsTransform is off). An fk chain's end is on the chain, so it hangs
 		// from the start like the rest, and each fk control hangs from the one before, as FkChain's do.
@@ -954,7 +954,7 @@ RigModuleBuildResult RibbonModuleNode::createModule(
 			// A tweaker is the residual layer: not drawn, still keyable (section 3.2). Its socket (bind_<n>) is its world, which is
 			// the bind joint's, and carries its transform: it is hidden through `shown`, not visibility, so a child plug's control can be
 			// parented under it without being hidden too.
-			dagMod.newPlugValueBool(MPlug(oControls[slot], RigControlNode::aShown), false);
+			dagMod.newPlugValueBool(RigControlScene::getShownPlug(oControls[slot]), false);
 			socketNames.push_back(std::string(PlugAndSocketNames::Bind) + std::to_string(slot - controlCount));
 		}
 		else
@@ -1439,7 +1439,7 @@ RigModuleBuildResult RibbonModuleNode::createAnchoredModule(
 	for (unsigned int j = 0; j < controlCount; ++j)
 	{
 		const RibbonSlotInput& input = controls[j];
-		const MObject oControl = RigControlNode::createRigControl(dagMod, MString(input.baseName.c_str()), shapeType, side, input.controlMarkup, MEulerRotation::kXYZ);
+		const MObject oControl = RigControlScene::createRigControl(dagMod, MString(input.baseName.c_str()), shapeType, side, input.controlMarkup, MEulerRotation::kXYZ);
 		status = wireControl(oModule, oControl, j, input.mRestWorld, dagMod);
 		if (!status)
 		{
@@ -1471,7 +1471,7 @@ RigModuleBuildResult RibbonModuleNode::createAnchoredModule(
 			result.status = status;
 			return result;
 		}
-		const MObject oControl = RigControlNode::createRigControl(dagMod, MFnDependencyNode(input.oJoint).name(), shapeType, side, input.controlMarkup, MEulerRotation::kXYZ);
+		const MObject oControl = RigControlScene::createRigControl(dagMod, MFnDependencyNode(input.oJoint).name(), shapeType, side, input.controlMarkup, MEulerRotation::kXYZ);
 		dagMod.reparentNode(oControl, oControls[0]);
 		status = wireControl(oModule, oControl, slot, input.mRestWorld, dagMod);
 		if (!status)
@@ -1479,7 +1479,7 @@ RigModuleBuildResult RibbonModuleNode::createAnchoredModule(
 			result.status = status;
 			return result;
 		}
-		dagMod.newPlugValueBool(MPlug(oControl, RigControlNode::aShown), false);
+		dagMod.newPlugValueBool(RigControlScene::getShownPlug(oControl), false);
 		RigModuleSocketInfo socket;
 		socket.oTransform = oControl;
 		socket.mRestWorld = input.mRestWorld;

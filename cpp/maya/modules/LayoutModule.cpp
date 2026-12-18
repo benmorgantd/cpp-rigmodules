@@ -94,7 +94,16 @@ RigModuleBuildResult LayoutModuleNode::createModule(
 	for (unsigned int i = 0; i < numControls; ++i)
 	{
 		const ControlMarkup markup = controlMarkupAt(i);
-		MObject oControl = RigControlNode::createRigControl(dagMod, markup.usage.c_str(), ShapeType::Square, Side::Center, markup, MEulerRotation::kXYZ);
+
+		// Decreasing scale, rotated about Z, baked into the curves
+		const double scaleValue = 1.0 - (0.1 * i);
+		const double matrixScale[3] = { scaleValue, scaleValue, scaleValue };
+
+		MTransformationMatrix tShapeTransform;
+		tShapeTransform.setScale(matrixScale, MSpace::kObject);
+		tShapeTransform.setRotationQuaternion(0.0, 0.0, kHalfSqrt2, kHalfSqrt2);
+
+		MObject oControl = RigControlScene::createRigControl(dagMod, markup.usage.c_str(), ShapeType::Square, Side::Center, markup, MEulerRotation::kXYZ, tShapeTransform.asMatrix());
 
 		// Layout is rooted at the origin, so every rest is identity.
 		MStatus status = wireControl(oLayoutModule, oControl, i, MMatrix::identity, dagMod);
@@ -118,19 +127,6 @@ RigModuleBuildResult LayoutModuleNode::createModule(
 		std::string driverName;
 		DagPlugAndSocketUtils::setDriverName(oLayoutModule, i, markup.usage.c_str(), getFullSideName(Side::Center), driverName, dagMod);
 		result.catalog[driverName] = socketInfo;
-
-		// Decreasing scale, rotated about Z, through the shape transform
-		const double scaleValue = 1.0 - (0.1 * i);
-		const double matrixScale[3] = { scaleValue, scaleValue, scaleValue };
-
-		MTransformationMatrix tShapeTransform;
-		tShapeTransform.setScale(matrixScale, MSpace::kObject);
-		tShapeTransform.setRotationQuaternion(0.0, 0.0, kHalfSqrt2, kHalfSqrt2);
-
-		MFnMatrixData fnShapeTransform;
-		MObject oShapeTransform = fnShapeTransform.create(tShapeTransform.asMatrix());
-		MPlug pShapeTransform(oControl, RigControlNode::aShapeTransform);
-		dagMod.newPlugValue(pShapeTransform, oShapeTransform);
 
 		// Parent sequentially in the DAG
 		if (!oPreviousControl.isNull())

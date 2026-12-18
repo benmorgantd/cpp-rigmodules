@@ -241,6 +241,7 @@
     <ClCompile Include="maya\nodes\LookRoot.cpp" />
     <ClCompile Include="maya\nodes\RigRoot.cpp" />
     <ClCompile Include="maya\shared\ControlShapeScene.cpp" />
+    <ClCompile Include="maya\shared\RigControlScene.cpp" />
     <ClCompile Include="maya\shared\ControlSpaceScene.cpp" />
     <ClCompile Include="maya\shared\DisplayLayerScene.cpp" />
     <ClCompile Include="maya\shared\SlotOverrideScene.cpp" />
@@ -396,6 +397,7 @@
     <ClInclude Include="maya\nodes\RigRoot.h" />
     <ClInclude Include="maya\shared\Colors.h" />
     <ClInclude Include="maya\shared\ControlShapeScene.h" />
+    <ClInclude Include="maya\shared\RigControlScene.h" />
     <ClInclude Include="maya\shared\ControlSpaceScene.h" />
     <ClInclude Include="maya\shared\DisplayLayerScene.h" />
     <ClInclude Include="maya\shared\SlotOverrideScene.h" />

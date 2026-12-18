@@ -9,6 +9,7 @@
 #include "maya/nodes/RigControlNode.h"
 #include "maya/shared/JointMarkupScene.h"
 #include "maya/shared/ModuleInverse.h"
+#include "maya/shared/RigControlScene.h"
 #include "maya/shared/SlotOverrideSolve.h"
 #include "maya/shared/Utilities.h"
 
@@ -727,7 +728,8 @@ MStatus RigModuleWithControlsNode<Derived>::connectControlToRigModule(
 	MPlug pControlMessageIndex = pControlMessages.elementByLogicalIndex(index, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
-	MPlug pControlRigModule(oControl, RigControlNode::aRigModule);
+	// By name: the control's attributes were added when it was created, so the modifier has run.
+	MPlug pControlRigModule = RigControlScene::getModulePlug(oControl);
 
 	if (pControlRigModule.isNull() || pControlMessageIndex.isNull())
 	{
@@ -760,7 +762,7 @@ MStatus RigModuleWithControlsNode<Derived>::connectControlInputMatrix(
 
 	MPlug pControlInputMatrix = pControlInputDataIndex.child(aControlMatrix);
 
-	MPlug pControlLocalMatrix(oControl, RigControlNode::matrix);
+	MPlug pControlLocalMatrix(oControl, MPxTransform::matrix);
 
 	if (pControlLocalMatrix.isNull())
 	{
@@ -1039,7 +1041,7 @@ MStatus RigModuleWithControlsNode<Derived>::wireControl(
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
 	MPlug pOutputControlOPM(oModule, aControlOPM);
-	MPlug pControlOPM(oControl, RigControlNode::offsetParentMatrix);
+	MPlug pControlOPM(oControl, MPxTransform::offsetParentMatrix);
 	return dagMod.connect(pOutputControlOPM.elementByLogicalIndex(index), pControlOPM);
 }
 

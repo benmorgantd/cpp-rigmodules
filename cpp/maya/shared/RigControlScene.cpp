@@ -1,0 +1,259 @@
+#include "maya/shared/RigControlScene.h"
+#include "core/Constants.h"
+#include "core/NamingConvention.h"
+#include "maya/nodes/RigControlNode.h"
+#include "maya/shared/Utilities.h"
+
+#include <string>
+
+#include <maya/MColor.h>
+#include <maya/MDoubleArray.h>
+#include <maya/MFnDagNode.h>
+#include <maya/MFnDependencyNode.h>
+#include <maya/MFnMessageAttribute.h>
+#include <maya/MFnNumericAttribute.h>
+#include <maya/MFnNurbsCurve.h>
+#include <maya/MFnNurbsCurveData.h>
+#include <maya/MFnTypedAttribute.h>
+#include <maya/MGlobal.h>
+#include <maya/MNamespace.h>
+#include <maya/MNodeClass.h>
+#include <maya/MPoint.h>
+#include <maya/MPointArray.h>
+
+namespace
+{
+	// Maya's own attributes of a nurbsCurve, looked up once from the node class, which needs no node.
+	struct CurveShapeAttrs
+	{
+		MObject create;   // The curve's geometry when nothing is connected to it
+		MObject visibility;
+		MObject overrideEnabled;
+		MObject overrideRGBColors;
+		MObject overrideColorRGB;
+		MObject overrideColorA;
+		MObject alwaysDrawOnTop;
+	};
+
+	const CurveShapeAttrs& getCurveShapeAttrs()
+	{
+		static const CurveShapeAttrs attrs = []()
+		{
+			const MNodeClass nodeClass("nurbsCurve");
+			CurveShapeAttrs found;
+			found.create = nodeClass.attribute("create");
+			found.visibility = nodeClass.attribute("visibility");
+			found.overrideEnabled = nodeClass.attribute("overrideEnabled");
+			found.overrideRGBColors = nodeClass.attribute("overrideRGBColors");
+			found.overrideColorRGB = nodeClass.attribute("overrideColorRGB");
+			found.overrideColorA = nodeClass.attribute("overrideColorA");
+			found.alwaysDrawOnTop = nodeClass.attribute("alwaysDrawOnTop");
+			return found;
+		}();
+		return attrs;
+	}
+}
+
+MStatus RigControlScene::queueCurvePoints(MDagModifier& dagMod, const MObject& oShape, const MPointArray& points)
+{
+	// Degree 1: one knot for each CV, spaced by 1.
+	MStatus status;
+	MDoubleArray knots;
+	for (unsigned int i = 0; i < points.length(); ++i)
+	{
+		knots.append(static_cast<double>(i));
+	}
+	MFnNurbsCurveData fnData;
+	MObject oData = fnData.create(&status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	MFnNurbsCurve fnCurve;
+	fnCurve.create(points, knots, 1, MFnNurbsCurve::kOpen, false, false, oData, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	return dagMod.newPlugValue(MPlug(oShape, getCurveShapeAttrs().create), oData);
+}
+
+MStatus RigControlScene::queueCurveShape(
+	MDagModifier& dagMod,
+	const MObject& oControl,
+	const MPointArray& points,
+	const MColor& color,
+	float alpha,
+	const MString& shapeName)
+{
+	MStatus status;
+	const CurveShapeAttrs& attrs = getCurveShapeAttrs();
+
+	const MObject oShape = dagMod.createNode("nurbsCurve", oControl, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	if (shapeName.length() > 0)
+	{
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.renameNode(oShape, shapeName));
+	}
+
+	CHECK_MSTATUS_AND_RETURN_IT(queueCurvePoints(dagMod, oShape, points));
+
+	// Drawn in the control's color, in front of meshes.
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oShape, attrs.overrideEnabled), true));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oShape, attrs.overrideRGBColors), 1));
+	MPlug pColor(oShape, attrs.overrideColorRGB);
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(0), color.r));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(1), color.g));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(2), color.b));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(MPlug(oShape, attrs.overrideColorA), alpha));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oShape, attrs.alwaysDrawOnTop), true));
+
+	// The control's shown, which a module drives, decides whether the curve draws.
+	return dagMod.connect(RigControlScene::getShownPlug(oControl), MPlug(oShape, attrs.visibility));
+}
+
+// Fresh attribute objects for each control, as the other scene helpers do: an attribute object is added to one node.
+MStatus RigControlScene::addControlAttributes(MDagModifier& dagMod, const MObject& oControl)
+{
+	MStatus status;
+	MFnMessageAttribute msgAttr;
+	MFnTypedAttribute tAttr;
+	MFnNumericAttribute nAttr;
+
+	MObject oRigModule = msgAttr.create(RigControlNodeAttr::RigModule, RigControlNodeAttr::RigModule, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.addAttribute(oControl, oRigModule));
+
+	MObject oMarkup = tAttr.create(RigControlNodeAttr::ControlMarkup, RigControlNodeAttr::ControlMarkup, MFnData::kString, MObject::kNullObj, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(tAttr.setStorable(true));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.addAttribute(oControl, oMarkup));
+
+	// A name, not an enum, so the file does not store every shape name on every control.
+	MObject oShapeType = tAttr.create(RigControlNodeAttr::ShapeType, RigControlNodeAttr::ShapeType, MFnData::kString, MObject::kNullObj, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(tAttr.setStorable(true));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.addAttribute(oControl, oShapeType));
+
+	MObject oShown = nAttr.create(RigControlNodeAttr::Shown, RigControlNodeAttr::Shown, MFnNumericData::kBoolean, true, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(nAttr.setStorable(true));
+	return dagMod.addAttribute(oControl, oShown);
+}
+
+bool RigControlScene::isRigControl(const MObject& oNode)
+{
+	if (oNode.isNull() || !oNode.hasFn(MFn::kTransform))
+	{
+		return false;
+	}
+	const MFnDependencyNode fnNode(oNode);
+	return fnNode.typeId() != RigControlNode::id && fnNode.hasAttribute(RigControlNodeAttr::ControlMarkup);
+}
+
+MPlug RigControlScene::getModulePlug(const MObject& oControl)
+{
+	return MFnDependencyNode(oControl).findPlug(RigControlNodeAttr::RigModule, false);
+}
+
+MPlug RigControlScene::getMarkupPlug(const MObject& oControl)
+{
+	return MFnDependencyNode(oControl).findPlug(RigControlNodeAttr::ControlMarkup, false);
+}
+
+MPlug RigControlScene::getShapeTypePlug(const MObject& oControl)
+{
+	return MFnDependencyNode(oControl).findPlug(RigControlNodeAttr::ShapeType, false);
+}
+
+MPlug RigControlScene::getShownPlug(const MObject& oControl)
+{
+	return MFnDependencyNode(oControl).findPlug(RigControlNodeAttr::Shown, false);
+}
+
+MObjectArray RigControlScene::getCurveShapes(const MObject& oControl)
+{
+	MObjectArray oShapes;
+	const MFnDagNode fnControl(oControl);
+	for (unsigned int i = 0; i < fnControl.childCount(); ++i)
+	{
+		const MObject oChild = fnControl.child(i);
+		if (oChild.hasFn(MFn::kNurbsCurve))
+		{
+			oShapes.append(oChild);
+		}
+	}
+	return oShapes;
+}
+
+MObject RigControlScene::createRigControl(
+	MDagModifier& dagMod,
+	const MString& baseName,
+	ShapeType shapeType,
+	Side side,
+	const ControlMarkup& markup,
+	MEulerRotation::RotationOrder rotateOrder,
+	const MMatrix& shapeTransform)
+{
+	MStatus status;
+	const MObject oControl = dagMod.createNode("transform", MObject::kNullObj, &status);
+	if (!status)
+	{
+		MGlobal::displayError("Cannot create a control transform.");
+		return MObject::kNullObj;
+	}
+
+	// All transforms on rig controls get ignored and calculated by modules instead
+	DagUtils::setInheritsTransform(oControl, false, dagMod);
+
+	// Input joints can sit in another namespace when modules are built. The control belongs in the current (rig) namespace.
+	// The name comes from a joint name or a usage. The build checked both in its read phase, so a failure here is a
+	// module that skipped that check. The control keeps Maya's default name and the error says which.
+	const MString source = MNamespace::stripNamespaceFromName(baseName);
+	std::string ctrlName;
+	if (NamingConvention::controlName(source.asChar(), getFullSideName(side), ctrlName))
+	{
+		dagMod.renameNode(oControl, ctrlName.c_str());
+	}
+	else
+	{
+		MGlobal::displayError(MString("Cannot name a control from '") + source + "'. Expected " + NamingConvention::Form + ".");
+	}
+
+	if (!addControlAttributes(dagMod, oControl))
+	{
+		MGlobal::displayError("Cannot add the rig control attributes.");
+		return MObject::kNullObj;
+	}
+	// A plug cannot be built for an attribute the node does not have yet, so the modifier runs here to add them, and the
+	// values are queued on plugs found by name. Modules flush the modifier after each control already.
+	status = dagMod.doIt();
+	if (!status)
+	{
+		MGlobal::displayError("Cannot add the rig control attributes.");
+		return MObject::kNullObj;
+	}
+	dagMod.newPlugValueString(getMarkupPlug(oControl), serializeControlMarkup(markup).c_str());
+	dagMod.newPlugValueString(getShapeTypePlug(oControl), getShapeTypeString(shapeType));
+	dagMod.newPlugValueShort(MPlug(oControl, MPxTransform::rotateOrder), static_cast<short>(rotateOrder));
+
+	// The curves. Color follows the module's side, except for a part with a color of its own.
+	const MColor sideColor = getColorFromSide(side);
+	const std::vector<ShapeCurve>& curves = getShapeCurves(shapeType);
+	for (std::size_t i = 0; i < curves.size(); ++i)
+	{
+		const ShapeCurve& curve = curves[i];
+		const MColor color = curve.hasColor ? MColor(curve.color.r, curve.color.g, curve.color.b) : sideColor;
+		MString shapeName;
+		if (!ctrlName.empty())
+		{
+			shapeName = MString(ctrlName.c_str()) + "Shape" + (i == 0 ? MString() : MString(std::to_string(i).c_str()));
+		}
+		MPointArray points;
+		for (const ShapePoint& p : curve.points)
+		{
+			points.append(MPoint(p.x, p.y, p.z) * shapeTransform);
+		}
+		status = queueCurveShape(dagMod, oControl, points, color, 1.0f, shapeName);
+		if (!status)
+		{
+			MGlobal::displayError(MString("Cannot create a curve shape for ") + ctrlName.c_str() + ".");
+			return MObject::kNullObj;
+		}
+	}
+	return oControl;
+}

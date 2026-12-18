@@ -16,7 +16,7 @@ import os
 from maya import cmds
 
 from rigtest import config, fixtures
-from rigtest.case import rig_name
+from rigtest.case import rig_controls, rig_name
 
 
 def _add_case_methods(cls, pattern, run_case, keep=None):
@@ -136,7 +136,7 @@ def rig_interface(namespace=config.RIG_NAMESPACE):
             "childPlugs": _multi_strings(node, "childPlugs", "childPlugName"),
         }
     controls = {}
-    for node in cmds.ls(pattern, type="rigControlNode") or []:
+    for node in rig_controls(pattern) or []:
         entry = {"keyable": cmds.listAttr(node, keyable=True) or []}
         control_markup = json.loads(cmds.getAttr(node + ".controlMarkup"))
         entry["markup"] = [control_markup["side"], control_markup["usage"]]
