@@ -131,6 +131,36 @@ private:
 	MDagModifier fDagMod;
 };
 
+// cmds.getRigControlShapeTypes() -> the names of the control shapes, in the library's order. Each is a shapeType that setRigControlShape takes.
+class GetRigControlShapeTypesCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+};
+
+// cmds.setRigControlShape("rig:arm_00_L_CTRL", "rig:arm_01_L_CTRL", shapeType="Circle")
+//   -> the names of the controls changed. Gives each control the library shape at unit size, keeping its alpha and color. Undoable.
+class SetRigControlShapeCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MDagModifier fDagMod;
+};
+
 // cmds.mirrorRigControlShapes("rig:rigRoot", leftToRight=True)
 //   -> the names of the controls changed. Reflects every Left control's shape across world X = 0 onto its Right
 //   mirror (or Right onto Left with leftToRight=False), using rest world matrices. Undoable.

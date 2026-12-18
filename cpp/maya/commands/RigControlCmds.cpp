@@ -3,6 +3,7 @@
 #include "core/ControlChannels.h"
 #include "core/ControlMarkup.h"
 #include "core/ControlShapeFile.h"
+#include "core/ControlShapes.h"
 #include "core/RigControlFilter.h"
 #include "core/StringUtils.h"
 #include "maya/shared/ControlShapeScene.h"
@@ -30,6 +31,7 @@ namespace
 	constexpr const char* kLeftToRightFlag{ "-leftToRight" };
 	constexpr const char* kSpaceFlag{ "-space" };
 	constexpr const char* kLabelFlag{ "-label" };
+	constexpr const char* kShapeTypeFlag{ "-shapeType" };
 }
 
 // getRigControls ---------------------------------------------------------------------------------
@@ -624,4 +626,128 @@ MStatus MirrorRigControlShapesCmd::redoIt()
 MStatus MirrorRigControlShapesCmd::undoIt()
 {
 	return fDGMod.undoIt();
+}
+
+// getRigControlShapeTypes ------------------------------------------------------------------------
+const char* GetRigControlShapeTypesCmd::aCommandString = "getRigControlShapeTypes";
+
+void* GetRigControlShapeTypesCmd::creator()
+{
+	return new GetRigControlShapeTypesCmd();
+}
+
+bool GetRigControlShapeTypesCmd::isUndoable() const
+{
+	return false;
+}
+
+MSyntax GetRigControlShapeTypesCmd::newSyntax()
+{
+	MSyntax syntax;
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus GetRigControlShapeTypesCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	MStringArray names;
+	for (const char* name : RigControlNodeAttr::ShapeTypes::All)
+	{
+		names.append(name);
+	}
+	setResult(names);
+	return MStatus::kSuccess;
+}
+
+// setRigControlShape -----------------------------------------------------------------------------
+const char* SetRigControlShapeCmd::aCommandString = "setRigControlShape";
+
+void* SetRigControlShapeCmd::creator()
+{
+	return new SetRigControlShapeCmd();
+}
+
+bool SetRigControlShapeCmd::isUndoable() const
+{
+	return true;
+}
+
+MSyntax SetRigControlShapeCmd::newSyntax()
+{
+	MSyntax syntax;
+	CHECK_MSTATUS(syntax.addFlag("-st", kShapeTypeFlag, MSyntax::kString));
+	syntax.setObjectType(MSyntax::kStringObjects, 1);
+	syntax.useSelectionAsDefault(false);
+	return syntax;
+}
+
+MStatus SetRigControlShapeCmd::doIt(const MArgList& args)
+{
+	MStatus status;
+	MArgDatabase argData(syntax(), args, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+
+	if (!argData.isFlagSet(kShapeTypeFlag))
+	{
+		MGlobal::displayError(MString(aCommandString) + " needs -shapeType.");
+		return MStatus::kFailure;
+	}
+	MString shapeTypeName;
+	CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kShapeTypeFlag, 0, shapeTypeName));
+	ShapeType shapeType = ShapeType::Box;
+	if (!findShapeType(shapeTypeName.asChar(), shapeType))
+	{
+		MGlobal::displayError(MString("Not a shape type: ") + shapeTypeName + ". getRigControlShapeTypes lists them.");
+		return MStatus::kFailure;
+	}
+
+	MStringArray names;
+	CHECK_MSTATUS_AND_RETURN_IT(argData.getObjects(names));
+
+	// Find every control before queueing anything, so a bad name changes nothing.
+	MObjectArray oControls;
+	for (unsigned int i = 0; i < names.length(); ++i)
+	{
+		MObject oControl;
+		status = RigTraversal::getRigControl(names[i], oControl);
+		if (!status)
+		{
+			return status;
+		}
+		oControls.append(oControl);
+	}
+
+	MStringArray changedNames;
+	for (unsigned int i = 0; i < oControls.length(); ++i)
+	{
+		const ControlShape current = ControlShapeScene::getControlShape(oControls[i]);
+		status = ControlShapeScene::setControlShape(oControls[i], makeLibraryControlShape(shapeType, current.wireframeAlpha), fDagMod);
+		if (!status)
+		{
+			return status;
+		}
+		changedNames.append(DagUtils::getPartialPathName(oControls[i]));
+	}
+
+	setResult(changedNames);
+	return redoIt();
+}
+
+MStatus SetRigControlShapeCmd::redoIt()
+{
+	MStatus status = fDagMod.doIt();
+	if (!status)
+	{
+		MGlobal::displayError(MString("setRigControlShape failed to apply: ") + status.errorString());
+	}
+	return status;
+}
+
+MStatus SetRigControlShapeCmd::undoIt()
+{
+	return fDagMod.undoIt();
 }

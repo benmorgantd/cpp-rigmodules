@@ -404,6 +404,53 @@ class LoadShapes(RigControlTestCase):
         self.assertMayaError(lambda: cmds.loadRigControlShapes(self.root, file=self.path + ".missing"), "Could not read")
 
 
+class SetRigControlShape(RigControlTestCase):
+
+    def test_the_shape_types_are_the_librarys_in_order(self):
+        names = cmds.getRigControlShapeTypes()
+        self.assertEqual((len(names), names[0], names[1], names[-1]), (18, "Box", "Sphere", "Axis"))
+
+    def test_a_control_takes_the_library_shape_and_keeps_its_alpha_and_color(self):
+        control = rig_name("a_00_M_CTRL")
+        shape = curve_shapes(control)[0]
+        cmds.setAttr(shape + ".overrideColorA", 0.5)
+        color = cmds.getAttr(shape + ".overrideColorRGB")
+        self.assertEqual(cmds.setRigControlShape(control, shapeType="Sphere"), [control.lstrip(":")])
+        self.assertEqual(cmds.getAttr(control + ".shapeType"), "Sphere")
+        self.assertEqual(len(cvs(control)), 190)
+        shape = curve_shapes(control)[0]
+        self.assertAlmostEqual(cmds.getAttr(shape + ".overrideColorA"), 0.5)
+        self.assertEqual(cmds.getAttr(shape + ".overrideColorRGB"), color)
+
+    def test_a_shape_of_several_curves_and_back_to_one(self):
+        control = rig_name("a_00_M_CTRL")
+        cmds.setRigControlShape(control, shapeType="Axis")
+        self.assertEqual(len(curve_shapes(control)), 6)
+        cmds.setRigControlShape(control, shapeType="Circle")
+        self.assertEqual((len(curve_shapes(control)), len(cvs(control))), (1, 25))
+        self.assertTrue(cmds.objExists(control))
+
+    def test_it_is_one_undo_step_over_every_control(self):
+        cmds.undoInfo(state=True, infinity=True)
+        controls = [rig_name("a_00_M_CTRL"), rig_name("c_00_L_CTRL")]
+        before = [cvs(c) for c in controls]
+        cmds.setRigControlShape(*controls, shapeType="Sphere")
+        self.assertEqual([len(cvs(c)) for c in controls], [190, 190])
+        cmds.undo()
+        for control, expected in zip(controls, before):
+            self.assertCvsEqual(cvs(control), expected)
+            self.assertEqual(cmds.getAttr(control + ".shapeType"), "Box")
+
+    def test_a_bad_shape_or_a_node_that_is_not_a_control_changes_nothing(self):
+        control = rig_name("a_00_M_CTRL")
+        before = cvs(control)
+        self.assertMayaError(lambda: cmds.setRigControlShape(control, shapeType="Hexagon"), "Not a shape type")
+        self.assertMayaError(lambda: cmds.setRigControlShape(control, rig_name("a_00_M_JNT"), shapeType="Sphere"))
+        self.assertMayaError(lambda: cmds.setRigControlShape(control))
+        self.assertCvsEqual(cvs(control), before)
+        self.assertEqual(cmds.getAttr(control + ".shapeType"), "Box")
+
+
 class ControlMarkupValidation(RigTestCase):
 
     def test_joint_usage_clashing_with_layout_control_fails(self):

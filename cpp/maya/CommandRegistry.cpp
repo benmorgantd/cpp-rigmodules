@@ -44,6 +44,8 @@ const std::vector<CommandDescriptor>& CommandRegistry::all()
 		{ GetRigControlSpaceCmd::aCommandString, GetRigControlSpaceCmd::creator, GetRigControlSpaceCmd::newSyntax },
 		{ SetRigControlSpaceCmd::aCommandString, SetRigControlSpaceCmd::creator, SetRigControlSpaceCmd::newSyntax },
 		{ MirrorRigControlShapesCmd::aCommandString, MirrorRigControlShapesCmd::creator, MirrorRigControlShapesCmd::newSyntax },
+		{ GetRigControlShapeTypesCmd::aCommandString, GetRigControlShapeTypesCmd::creator, GetRigControlShapeTypesCmd::newSyntax },
+		{ SetRigControlShapeCmd::aCommandString, SetRigControlShapeCmd::creator, SetRigControlShapeCmd::newSyntax },
 		{ ZeroRigControlsCmd::aCommandString, ZeroRigControlsCmd::creator, ZeroRigControlsCmd::newSyntax },
 		{ MirrorRigPoseCmd::aCommandString, MirrorRigPoseCmd::creator, MirrorRigPoseCmd::newSyntax },
 		{ FlipRigPoseCmd::aCommandString, FlipRigPoseCmd::creator, FlipRigPoseCmd::newSyntax },

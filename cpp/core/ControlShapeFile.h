@@ -16,6 +16,7 @@
 // holds the curves instead: the update step makes them from the library shape through shapeTransform, which draws the
 // same wire, and drops the fill and xray.
 
+#include "ControlShapes.h"
 #include "RigTemplateValidation.h"
 
 #include <array>
@@ -33,6 +34,9 @@ struct ControlShape
 	std::vector<std::vector<std::array<double, 3>>> curves;   // One list of control points for each curve shape
 	double wireframeAlpha = 1.0;   // 0 to 1
 };
+
+// A shape as the library draws it: the curves of the shape type at unit size, with the given alpha.
+ControlShape makeLibraryControlShape(ShapeType shapeType, double wireframeAlpha);
 
 // side -> usage -> shape. Ordered maps keep saved files stable, so they diff cleanly in version control.
 using ControlShapeMap = std::map<std::string, std::map<std::string, ControlShape>>;

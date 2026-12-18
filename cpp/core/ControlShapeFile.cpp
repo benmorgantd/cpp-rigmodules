@@ -188,6 +188,23 @@ const UpdateTable& controlShapeUpdateTable()
 	return table;
 }
 
+ControlShape makeLibraryControlShape(ShapeType shapeType, double wireframeAlpha)
+{
+	ControlShape shape;
+	shape.shapeType = getShapeTypeString(shapeType);
+	shape.wireframeAlpha = wireframeAlpha;
+	for (const ShapeCurve& curve : getShapeCurves(shapeType))
+	{
+		std::vector<std::array<double, 3>> points;
+		for (const ShapePoint& p : curve.points)
+		{
+			points.push_back(std::array<double, 3>{ p.x, p.y, p.z });
+		}
+		shape.curves.push_back(points);
+	}
+	return shape;
+}
+
 // Written by hand instead of json::dump(4), which puts each of the 16 matrix values on its own line and sorts
 // formatVersion after controls. Here a control's matrix is one line, so a shape edit is a one-line diff.
 // Values and keys still go through json::dump, so escaping and number formatting match the parser.
