@@ -60,6 +60,12 @@ public:
 	virtual ~RigPoseSolverNode() override;
 
 	MStatus compute(const MPlug& plug, MDataBlock& data) override;
+	// Its solve state belongs to the instance and fMutex guards it, so two solvers never share anything and its two output plugs
+	// may be pulled from different threads. See RigModuleNodeBase::schedulingType.
+	SchedulingType schedulingType() const override
+	{
+		return kParallel;
+	}
 	MStatus setDependentsDirty(const MPlug& plugBeingDirtied, MPlugArray& affectedPlugs) override;
 
 	static void* creator();
