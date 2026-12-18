@@ -359,11 +359,14 @@ void ReverseFootModuleNode::addAutoRoll(MDataBlock& data, std::span<const FootSo
 		return;
 	}
 	const double soft = std::clamp(data.inputValue(aLimbSoft).asDouble(), 0.0, 1.0);
-	const MMatrix mHip = data.inputValue(aLimbHipRest).asMatrix()
-		* MathUtils::computeDeltaFromRest(data.inputValue(aLimbHipParentRest).asMatrix(), data.inputValue(aLimbHipParent).asMatrix());
+	const MMatrix mHipParentDelta = MathUtils::computeDeltaFromRest(data.inputValue(aLimbHipParentRest).asMatrix(), data.inputValue(aLimbHipParent).asMatrix());
+	const MMatrix mHip = data.inputValue(aLimbHipRest).asMatrix() * mHipParentDelta;
 	const MMatrix mAnkleRest = data.inputValue(aAnkleRestWorld).asMatrix();
+	// The limb lengths are rest lengths, but the hip and the handle are world positions: a rig scaled through its Layout makes them
+	// larger, and an unscaled reach would read the ankle as out of reach and lift the heel.
+	const double reach = fullReach * MathUtils::uniformScaleOf(mHipParentDelta) * (1.0 - soft);
 	const FootSolve::AutoRoll turn = FootSolve::autoRoll(chain, frame, channels, { mAnkleRest(3, 0), mAnkleRest(3, 1), mAnkleRest(3, 2) }, MathUtils::toMat4(mHandleDelta),
-		{ mHip(3, 0), mHip(3, 1), mHip(3, 2) }, fullReach * (1.0 - soft));
+		{ mHip(3, 0), mHip(3, 1), mHip(3, 2) }, reach);
 	channels.footRoll += turn.extraRoll * weight;
 	channels.ballUnwind = turn.ballUnwind * weight;
 	channels.breakAngle = channels.breakAngle + (turn.breakAngle - channels.breakAngle) * weight;
