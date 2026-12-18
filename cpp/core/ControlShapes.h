@@ -74,6 +74,22 @@ struct ShapeMesh
 // Built from the library on first use and kept for the session. A value outside the enum gives an empty mesh.
 const ShapeMesh& getShapeMesh(ShapeType shapeType);
 
+// One connected part of a shape as a degree-1 curve: the points in order, consecutive points joined by a straight
+// segment. A native nurbsCurve with these as its CVs draws the part's wire. hasColor is set for a part with its own
+// colour (the Axis arrows); every other part draws in its control's colour.
+struct ShapeCurve
+{
+	std::vector<ShapePoint> points;
+	bool hasColor = false;
+	ShapeColor color;
+};
+
+// A shape's wire as curves, one per connected part, traced from the shape's mesh edges. Every edge is on exactly one
+// curve and no segment is drawn that is not an edge, so the curves look like the mesh wire. A part whose edges cannot
+// be walked in one pass without lifting (a cube) retraces some edges. The fill is not part of a curve. Built with the
+// library. A value outside the enum gives no curves.
+const std::vector<ShapeCurve>& getShapeCurves(ShapeType shapeType);
+
 // Builds every shape and checks it: indices in range, faces of at least 3 points, each face triangulated
 // into (points - 2) triangles. The plugin refuses to load on failure, so a bad library edit can't ship.
 bool validateShapeLibrary(std::string& outError);

@@ -211,9 +211,102 @@ namespace
 		return mesh;
 	}
 
+	// Walks every connected part of the mesh's wire as one curve. Depth first from the part's lowest point, taking the
+	// lowest unused neighbour, so the result is the same every run. Coming back out of a dead end repeats the points
+	// on the way, and the repeats after the last new edge are cut, so a ring is one closed loop and a stick on a ring
+	// is one curve with the stick traced out and back.
+	std::vector<ShapeCurve> buildShapeCurves(const ShapeMesh& mesh)
+	{
+		struct Neighbor
+		{
+			unsigned int to;
+			std::size_t edge;
+		};
+
+		const std::size_t count = mesh.points.size();
+		const std::size_t edgeCount = mesh.wireIndices.size() / 2;
+		std::vector<std::vector<Neighbor>> neighbors(count);
+		for (std::size_t edge = 0; edge < edgeCount; ++edge)
+		{
+			const unsigned int a = mesh.wireIndices[edge * 2];
+			const unsigned int b = mesh.wireIndices[edge * 2 + 1];
+			neighbors[a].push_back({ b, edge });
+			neighbors[b].push_back({ a, edge });
+		}
+		for (std::vector<Neighbor>& list : neighbors)
+		{
+			std::sort(list.begin(), list.end(), [](const Neighbor& left, const Neighbor& right)
+			{
+				return left.to < right.to;
+			});
+		}
+
+		std::vector<bool> isEdgeUsed(edgeCount, false);
+		std::vector<bool> isPointReached(count, false);
+		std::vector<std::size_t> cursor(count, 0);
+		std::vector<ShapeCurve> curves;
+
+		for (unsigned int start = 0; start < count; ++start)
+		{
+			if (neighbors[start].empty() || isPointReached[start])
+			{
+				continue;
+			}
+
+			std::vector<unsigned int> walk{ start };
+			std::vector<unsigned int> stack{ start };
+			isPointReached[start] = true;
+			std::size_t lengthAtLastNewEdge = 1;
+			while (!stack.empty())
+			{
+				const unsigned int point = stack.back();
+				bool isAdvanced = false;
+				while (cursor[point] < neighbors[point].size())
+				{
+					const Neighbor next = neighbors[point][cursor[point]++];
+					if (isEdgeUsed[next.edge])
+					{
+						continue;
+					}
+					isEdgeUsed[next.edge] = true;
+					isPointReached[next.to] = true;
+					walk.push_back(next.to);
+					lengthAtLastNewEdge = walk.size();
+					stack.push_back(next.to);
+					isAdvanced = true;
+					break;
+				}
+				if (!isAdvanced)
+				{
+					stack.pop_back();
+					if (!stack.empty())
+					{
+						walk.push_back(stack.back());
+					}
+				}
+			}
+			walk.resize(lengthAtLastNewEdge);
+
+			ShapeCurve curve;
+			curve.points.reserve(walk.size());
+			for (unsigned int index : walk)
+			{
+				curve.points.push_back(mesh.points[index]);
+			}
+			if (!mesh.pointColors.empty())
+			{
+				curve.hasColor = true;
+				curve.color = mesh.pointColors[start];
+			}
+			curves.push_back(std::move(curve));
+		}
+		return curves;
+	}
+
 	struct ShapeLibrary
 	{
 		std::vector<ShapeMesh> meshes;
+		std::vector<std::vector<ShapeCurve>> curves;
 		std::string error;
 	};
 
@@ -228,6 +321,11 @@ namespace
 				const ShapeType shapeType = static_cast<ShapeType>(i);
 				std::string error;
 				built.meshes.push_back(buildShapeMesh(getShapeMeshSource(shapeType), error));
+				built.curves.push_back(buildShapeCurves(built.meshes.back()));
+				if (error.empty() && built.curves.back().empty())
+				{
+					error = "no curve can be traced from its edges";
+				}
 				if (!error.empty() && built.error.empty())
 				{
 					built.error = std::string(getShapeTypeString(shapeType)) + ": " + error;
@@ -245,6 +343,14 @@ const ShapeMesh& getShapeMesh(ShapeType shapeType)
 	const ShapeLibrary& library = getLibrary();
 	const auto index = static_cast<std::size_t>(shapeType);
 	return index < library.meshes.size() ? library.meshes[index] : empty;
+}
+
+const std::vector<ShapeCurve>& getShapeCurves(ShapeType shapeType)
+{
+	static const std::vector<ShapeCurve> empty;
+	const ShapeLibrary& library = getLibrary();
+	const auto index = static_cast<std::size_t>(shapeType);
+	return index < library.curves.size() ? library.curves[index] : empty;
 }
 
 bool validateShapeLibrary(std::string& outError)
