@@ -54,6 +54,8 @@ namespace RigControlNodeAttr
 	inline constexpr const char* RigModule{ "rigModule" };
 	// One JSON string per control, see ControlMarkup.h. Its keys reuse JointMarkupKey and RigAttr::Side.
 	inline constexpr const char* ControlMarkup{ "controlMarkup" };
+	// One JSON string per control: the matrix the library shape went through to make its curves, see ControlShapeFile.h.
+	inline constexpr const char* ShapeState{ "shapeState" };
 }
 
 // Keys in a control shape file, see ControlShapeFile.h. Public API: saved shape files depend on them.
@@ -62,7 +64,12 @@ namespace ControlShapeFileKey
 {
 	inline constexpr const char* FormatVersion{ "formatVersion" };
 	inline constexpr const char* Controls{ "controls" };
-	inline constexpr const char* Curves{ "curves" };
+}
+
+// Keys in a control's shapeState attribute, see ControlShapeFile.h. Public API: saved scenes depend on them.
+namespace ShapeStateKey
+{
+	inline constexpr const char* Transform{ "transform" };
 }
 
 // Keys in a pose file, see PoseFile.h. Public API: saved poses depend on them.

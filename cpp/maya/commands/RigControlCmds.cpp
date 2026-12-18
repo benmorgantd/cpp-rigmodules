@@ -32,6 +32,7 @@ namespace
 	constexpr const char* kSpaceFlag{ "-space" };
 	constexpr const char* kLabelFlag{ "-label" };
 	constexpr const char* kShapeTypeFlag{ "-shapeType" };
+	constexpr const char* kShapeTransformFlag{ "-shapeTransform" };
 }
 
 // getRigControls ---------------------------------------------------------------------------------
@@ -680,6 +681,8 @@ MSyntax SetRigControlShapeCmd::newSyntax()
 {
 	MSyntax syntax;
 	CHECK_MSTATUS(syntax.addFlag("-st", kShapeTypeFlag, MSyntax::kString));
+	CHECK_MSTATUS(syntax.addFlag("-stf", kShapeTransformFlag, MSyntax::kDouble));
+	CHECK_MSTATUS(syntax.makeFlagMultiUse(kShapeTransformFlag));
 	syntax.setObjectType(MSyntax::kStringObjects, 1);
 	syntax.useSelectionAsDefault(false);
 	return syntax;
@@ -691,18 +694,35 @@ MStatus SetRigControlShapeCmd::doIt(const MArgList& args)
 	MArgDatabase argData(syntax(), args, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 
-	if (!argData.isFlagSet(kShapeTypeFlag))
+	const bool isShapeTypeSet = argData.isFlagSet(kShapeTypeFlag);
+	const bool isTransformSet = argData.isFlagSet(kShapeTransformFlag);
+	if (!isShapeTypeSet && !isTransformSet)
 	{
-		MGlobal::displayError(MString(aCommandString) + " needs -shapeType.");
+		MGlobal::displayError(MString(aCommandString) + " needs -shapeType or -shapeTransform.");
 		return MStatus::kFailure;
 	}
-	MString shapeTypeName;
-	CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kShapeTypeFlag, 0, shapeTypeName));
-	ShapeType shapeType = ShapeType::Box;
-	if (!findShapeType(shapeTypeName.asChar(), shapeType))
+	ShapeType requestedType = ShapeType::Box;
+	if (isShapeTypeSet)
 	{
-		MGlobal::displayError(MString("Not a shape type: ") + shapeTypeName + ". getRigControlShapeTypes lists them.");
-		return MStatus::kFailure;
+		MString shapeTypeName;
+		CHECK_MSTATUS_AND_RETURN_IT(argData.getFlagArgument(kShapeTypeFlag, 0, shapeTypeName));
+		if (!findShapeType(shapeTypeName.asChar(), requestedType))
+		{
+			MGlobal::displayError(MString("Not a shape type: ") + shapeTypeName + ". getRigControlShapeTypes lists them.");
+			return MStatus::kFailure;
+		}
+	}
+	ShapeMatrix requestedTransform;
+	if (isTransformSet)
+	{
+		std::vector<double> values;
+		CHECK_MSTATUS_AND_RETURN_IT(CommandUtils::readDoubleList(argData, kShapeTransformFlag, values));
+		if (values.size() != requestedTransform.size())
+		{
+			MGlobal::displayError(MString(aCommandString) + " -shapeTransform takes 16 numbers, a row-major matrix, not " + MString(std::to_string(values.size()).c_str()) + ".");
+			return MStatus::kFailure;
+		}
+		std::copy(values.begin(), values.end(), requestedTransform.begin());
 	}
 
 	MStringArray names;
@@ -725,7 +745,20 @@ MStatus SetRigControlShapeCmd::doIt(const MArgList& args)
 	for (unsigned int i = 0; i < oControls.length(); ++i)
 	{
 		const ControlShape current = ControlShapeScene::getControlShape(oControls[i]);
-		status = ControlShapeScene::setControlShape(oControls[i], makeLibraryControlShape(shapeType, current.wireframeAlpha), fDagMod);
+		// Each part not given stays as the control has it.
+		ShapeType shapeType = requestedType;
+		if (!isShapeTypeSet && !findShapeType(current.shapeType, shapeType))
+		{
+			MGlobal::displayError(DagUtils::getPartialPathName(oControls[i]) + " has no shapeType, so -shapeType is needed.");
+			return MStatus::kFailure;
+		}
+		ControlShape shape = current;
+		shape.shapeType = getShapeTypeString(shapeType);
+		if (isTransformSet)
+		{
+			shape.transform = requestedTransform;
+		}
+		status = ControlShapeScene::setControlShape(oControls[i], shape, fDagMod);
 		if (!status)
 		{
 			return status;

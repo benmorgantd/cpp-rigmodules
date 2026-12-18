@@ -1,5 +1,8 @@
 """Module and constraint mirroring: "mirror": true in a template, the checkMirrorPositions build flag,
 getRigMirrorControl and mirrorRigControlShapes. Template errors are validation cases (fixtures/validation/mirror_*)."""
+import json
+import math
+
 from maya import cmds
 import maya.api.OpenMaya as om
 
@@ -40,12 +43,22 @@ def shape_world_points(control):
     return points
 
 
+COS30 = math.cos(math.radians(30))
+SIN30 = 0.5
+# Scaled by (1.5, 0.5, 2), turned 30 degrees about Z and offset, so a wrong reflection shows.
+DISTORT = [1.5 * COS30, 1.5 * SIN30, 0, 0, -0.5 * SIN30, 0.5 * COS30, 0, 0, 0, 0, 2, 0, 0.5, 1, -0.75, 1]
+SCALE_THREE = [3, 0, 0, 0, 0, 3, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1]
+
+
+def place_shape(control, delta):
+    """Puts a control's shape through a matrix on top of the placement it has. The curves are locked, so the plugin does it."""
+    state = json.loads(cmds.getAttr(control + ".shapeState"))["transform"]
+    product = [sum(state[row * 4 + k] * delta[k * 4 + col] for k in range(4)) for row in range(4) for col in range(4)]
+    cmds.setRigControlShape(control, shapeTransform=product)
+
+
 def distort_shape(control):
-    """An asymmetric shape: scaled, rotated and offset, so a wrong reflection shows."""
-    for shape in curve_shapes(control):
-        cmds.scale(1.5, 0.5, 2, shape + ".cv[*]", objectSpace=True, relative=True, pivot=(0, 0, 0))
-        cmds.rotate(17, -34, 51, shape + ".cv[*]", objectSpace=True, relative=True, pivot=(0, 0, 0))
-        cmds.move(0.5, 1, -0.75, shape + ".cv[*]", objectSpace=True, relative=True)
+    place_shape(control, DISTORT)
 
 
 class MirrorTemplate(RigTestCase):
@@ -145,8 +158,7 @@ class MirrorRigControlShapes(RigTestCase):
 
     def test_right_to_left(self):
         cmds.mirrorRigControlShapes(rig_root())
-        for shape in curve_shapes(ARM_L):
-            cmds.scale(3, 3, 3, shape + ".cv[*]", objectSpace=True, relative=True, pivot=(0, 0, 0))
+        place_shape(ARM_L, SCALE_THREE)
         cmds.mirrorRigControlShapes(rig_root(), leftToRight=False)
         self.assertShapesReflect(ARM_R, ARM_L)
 

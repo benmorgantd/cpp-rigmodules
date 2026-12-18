@@ -11,8 +11,8 @@
 #include <vector>
 
 #include <maya/MColor.h>
+#include <maya/MFnDagNode.h>
 #include <maya/MFnDependencyNode.h>
-#include <maya/MFnNurbsCurve.h>
 #include <maya/MGlobal.h>
 #include <maya/MMatrix.h>
 #include <maya/MObjectArray.h>
@@ -44,20 +44,16 @@ ControlShape ControlShapeScene::getControlShape(const MObject& oControl)
 	shape.shapeType = RigControlScene::getShapeTypePlug(oControl).asString().asChar();
 
 	const MObjectArray oShapes = RigControlScene::getCurveShapes(oControl);
-	for (unsigned int i = 0; i < oShapes.length(); ++i)
-	{
-		MPointArray points;
-		MFnNurbsCurve(oShapes[i]).getCVs(points, MSpace::kObject);
-		std::vector<std::array<double, 3>> curve;
-		for (unsigned int p = 0; p < points.length(); ++p)
-		{
-			curve.push_back({ points[p].x, points[p].y, points[p].z });
-		}
-		shape.curves.push_back(curve);
-	}
 	if (oShapes.length() > 0)
 	{
 		shape.wireframeAlpha = MFnDependencyNode(oShapes[0]).findPlug(OverrideColorA, false).asFloat();
+		shape.xray = RigControlScene::getCurveXray(oShapes[0]);
+	}
+	// A control with no state, or a bad one, was placed with the identity.
+	const MPlug pState = RigControlScene::getShapeStatePlug(oControl);
+	if (!pState.isNull())
+	{
+		parseShapeState(pState.asString().asChar(), shape.transform);
 	}
 	return shape;
 }
@@ -72,7 +68,8 @@ MStatus ControlShapeScene::setControlShape(const MObject& oControl, const Contro
 		return MStatus::kFailure;
 	}
 
-	// A control keeps its first curves and only their points change, so a transform is never left without a shape. A file with
+	// A control keeps its first curves and only their points change, so a transform is never left without a shape. The points
+	// go to the curve's `create` input, since its control points are locked. A file with
 	// more curves than the control has adds shapes, and one with fewer deletes the extra ones. A new curve takes the color of the
 	// control's first one, which every shape of a control has but Axis.
 	const MObjectArray oOldShapes = RigControlScene::getCurveShapes(oControl);
@@ -84,10 +81,11 @@ MStatus ControlShapeScene::setControlShape(const MObject& oControl, const Contro
 		color = MColor(pColor.child(0).asFloat(), pColor.child(1).asFloat(), pColor.child(2).asFloat());
 	}
 
-	for (std::size_t c = 0; c < shape.curves.size(); ++c)
+	const ShapeCurvePoints curves = getShapeCurvePoints(shapeType, shape.transform);
+	for (std::size_t c = 0; c < curves.size(); ++c)
 	{
 		MPointArray points;
-		for (const std::array<double, 3>& p : shape.curves[c])
+		for (const std::array<double, 3>& p : curves[c])
 		{
 			points.append(MPoint(p[0], p[1], p[2]));
 		}
@@ -97,18 +95,26 @@ MStatus ControlShapeScene::setControlShape(const MObject& oControl, const Contro
 			CHECK_MSTATUS_AND_RETURN_IT(RigControlScene::queueCurvePoints(dagMod, oOldShapes[static_cast<unsigned int>(c)], points));
 			const MPlug pAlpha = MFnDependencyNode(oOldShapes[static_cast<unsigned int>(c)]).findPlug(OverrideColorA, false);
 			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pAlpha, alpha));
+			CHECK_MSTATUS_AND_RETURN_IT(RigControlScene::queueCurveXray(dagMod, oOldShapes[static_cast<unsigned int>(c)], shape.xray));
 		}
 		else
 		{
 			const MString shapeName = controlName + "Shape" + MString(std::to_string(c).c_str());
-			CHECK_MSTATUS_AND_RETURN_IT(RigControlScene::queueCurveShape(dagMod, oControl, points, color, alpha, shapeName));
+			CHECK_MSTATUS_AND_RETURN_IT(RigControlScene::queueCurveShape(dagMod, oControl, points, color, alpha, shape.xray, shapeName));
+			CHECK_MSTATUS_AND_RETURN_IT(RigControlScene::queueCurveLock(dagMod, MFnDagNode(oControl).fullPathName() + "|" + shapeName));
 		}
 	}
-	for (unsigned int c = static_cast<unsigned int>(shape.curves.size()); c < oOldShapes.length(); ++c)
+	for (unsigned int c = static_cast<unsigned int>(curves.size()); c < oOldShapes.length(); ++c)
 	{
 		CHECK_MSTATUS_AND_RETURN_IT(dagMod.deleteNode(oOldShapes[c]));
 	}
 	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(RigControlScene::getShapeTypePlug(oControl), getShapeTypeString(shapeType)));
+	// A control from before the attribute existed has none. It is added when the rig is rebuilt, so there is nothing to keep.
+	const MPlug pState = RigControlScene::getShapeStatePlug(oControl);
+	if (!pState.isNull())
+	{
+		CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueString(pState, serializeShapeState(shape.transform).c_str()));
+	}
 	return MStatus::kSuccess;
 }
 
@@ -219,13 +225,17 @@ MStatus ControlShapeScene::mirrorRigControlShapes(const MObject& oRigRoot, const
 		const MMatrix mToMirror = mSourceRest * mReflect * mMirrorRest.inverse();
 
 		ControlShape shape = getControlShape(oSources[i]);
-		for (std::vector<std::array<double, 3>>& curve : shape.curves)
+		// The curves are the library shape through the transform, so through the mirror as well they are the same library
+		// shape through both matrices. The shape's type, xray and alpha come across as they are.
+		MMatrix mTransform;
+		for (unsigned int k = 0; k < 16; ++k)
 		{
-			for (std::array<double, 3>& p : curve)
-			{
-				const MPoint mirrored = MPoint(p[0], p[1], p[2]) * mToMirror;
-				p = { mirrored.x, mirrored.y, mirrored.z };
-			}
+			mTransform[k / 4][k % 4] = shape.transform[k];
+		}
+		const MMatrix mMirroredTransform = mTransform * mToMirror;
+		for (unsigned int k = 0; k < 16; ++k)
+		{
+			shape.transform[k] = mMirroredTransform[k / 4][k % 4];
 		}
 
 		status = setControlShape(oMirror, shape, dgMod);

@@ -5,16 +5,16 @@
 // {
 //     "formatVersion": 4,
 //     "controls": {
-//         "Left": { "upperArm": { "shapeType": "Circle", "curves": [ [[x, y, z], [x, y, z], ...], ... ], "wireframeAlpha": 1.0 } }
+//         "Left": { "upperArm": { "shapeType": "Circle", "shapeTransform": [16 numbers, row-major], "xray": true, "wireframeAlpha": 1.0 } }
 //     }
 // }
-// Each curve is the control points of one degree 1 curve shape of the control, in the control's own space. A shape of
-// several parts has several curves. shapeType names the library shape the curves began as, for the shape tools.
+// A control's curves are its library shape (shapeType) through shapeTransform, so the file holds those two and never the
+// points: a curve edited by hand is not saved, and the build locks the control points. xray is whether the curves draw in
+// front of meshes.
 // Color is not stored: it follows the side of the module a control is built on. Alpha is not part of that, so it is.
 // Version 1 had no wireframeAlpha. The update step adds it as 1.0, the attribute's default.
-// Version 2 had no xray. Version 3 held a shapeTransform, filled and xray, for controls drawn by a draw override. Version 4
-// holds the curves instead: the update step makes them from the library shape through shapeTransform, which draws the
-// same wire, and drops the fill and xray.
+// Version 2 had no xray. The update step adds it as true, which is how every control drew.
+// Version 3 had a filled flag. Version 4 draws no fill, so the update step drops it.
 
 #include "ControlShapes.h"
 #include "RigTemplateValidation.h"
@@ -28,15 +28,29 @@ struct UpdateTable;
 
 const UpdateTable& controlShapeUpdateTable();
 
+// A row-major 4x4, the layout of Maya's MMatrix: a point is a row vector, so p * m.
+using ShapeMatrix = std::array<double, 16>;
+
 struct ControlShape
 {
 	std::string shapeType;
-	std::vector<std::vector<std::array<double, 3>>> curves;   // One list of control points for each curve shape
+	// The matrix the library shape goes through to make the curves. The file holds this and the type, never the points.
+	ShapeMatrix transform{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+	bool xray = true;   // drawn in front of meshes
 	double wireframeAlpha = 1.0;   // 0 to 1
 };
 
-// A shape as the library draws it: the curves of the shape type at unit size, with the given alpha.
-ControlShape makeLibraryControlShape(ShapeType shapeType, double wireframeAlpha);
+// One list of points for each curve shape of a control, in the control's own space.
+using ShapeCurvePoints = std::vector<std::vector<std::array<double, 3>>>;
+
+// The curves of a library shape through a matrix: what a control with that shapeType and transform draws.
+ShapeCurvePoints getShapeCurvePoints(ShapeType shapeType, const ShapeMatrix& transform);
+
+// The JSON a control's shapeState attribute holds: { "transform": [16 numbers] }.
+std::string serializeShapeState(const ShapeMatrix& transform);
+
+// Reads a shapeState. False, with outTransform unchanged, for text that is not one.
+bool parseShapeState(const std::string& text, ShapeMatrix& outTransform);
 
 // side -> usage -> shape. Ordered maps keep saved files stable, so they diff cleanly in version control.
 using ControlShapeMap = std::map<std::string, std::map<std::string, ControlShape>>;
@@ -45,7 +59,7 @@ using ControlShapeMap = std::map<std::string, std::map<std::string, ControlShape
 std::string serializeControlShapes(const ControlShapeMap& shapes);
 
 // Every problem goes into report: bad JSON, a missing or unknown key, an unknown formatVersion,
-// a side outside SideNames, an empty usage, a shapeType that is not a shape, a curve that is not a list of at least
-// two [x, y, z] points, no curves, or a wireframeAlpha outside 0 to 1. An older formatVersion is updated first.
+// a side outside SideNames, an empty usage, a shapeType that is not a shape, a shapeTransform that is not 16 numbers,
+// an xray that is not true or false, or a wireframeAlpha outside 0 to 1. An older formatVersion is updated first.
 // outShapes holds only the entries that parsed, and the caller should apply nothing when report has errors.
 void deserializeControlShapes(const std::string& text, ControlShapeMap& outShapes, ValidationReport& report);

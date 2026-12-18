@@ -1,5 +1,6 @@
 #include "maya/shared/RigControlScene.h"
 #include "core/Constants.h"
+#include "core/ControlShapeFile.h"
 #include "core/NamingConvention.h"
 #include "maya/nodes/RigControlNode.h"
 #include "maya/shared/Utilities.h"
@@ -78,6 +79,7 @@ MStatus RigControlScene::queueCurveShape(
 	const MPointArray& points,
 	const MColor& color,
 	float alpha,
+	bool xray,
 	const MString& shapeName)
 {
 	MStatus status;
@@ -92,7 +94,7 @@ MStatus RigControlScene::queueCurveShape(
 
 	CHECK_MSTATUS_AND_RETURN_IT(queueCurvePoints(dagMod, oShape, points));
 
-	// Drawn in the control's color, in front of meshes.
+	// Drawn in the control's color, and in front of meshes when xray.
 	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oShape, attrs.overrideEnabled), true));
 	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oShape, attrs.overrideRGBColors), 1));
 	MPlug pColor(oShape, attrs.overrideColorRGB);
@@ -100,10 +102,25 @@ MStatus RigControlScene::queueCurveShape(
 	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(1), color.g));
 	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(2), color.b));
 	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(MPlug(oShape, attrs.overrideColorA), alpha));
-	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oShape, attrs.alwaysDrawOnTop), true));
+	CHECK_MSTATUS_AND_RETURN_IT(queueCurveXray(dagMod, oShape, xray));
 
 	// The control's shown, which a module drives, decides whether the curve draws.
 	return dagMod.connect(RigControlScene::getShownPlug(oControl), MPlug(oShape, attrs.visibility));
+}
+
+MStatus RigControlScene::queueCurveXray(MDagModifier& dagMod, const MObject& oShape, bool xray)
+{
+	return dagMod.newPlugValueBool(MPlug(oShape, getCurveShapeAttrs().alwaysDrawOnTop), xray);
+}
+
+MStatus RigControlScene::queueCurveLock(MDagModifier& dagMod, const MString& shapePath)
+{
+	return dagMod.commandToExecute(MString("setAttr -lock true ") + MelUtils::quoted(shapePath + ".controlPoints"));
+}
+
+bool RigControlScene::getCurveXray(const MObject& oShape)
+{
+	return MPlug(oShape, getCurveShapeAttrs().alwaysDrawOnTop).asBool();
 }
 
 // Fresh attribute objects for each control, as the other scene helpers do: an attribute object is added to one node.
@@ -128,6 +145,12 @@ MStatus RigControlScene::addControlAttributes(MDagModifier& dagMod, const MObjec
 	CHECK_MSTATUS_AND_RETURN_IT(status);
 	CHECK_MSTATUS_AND_RETURN_IT(tAttr.setStorable(true));
 	CHECK_MSTATUS_AND_RETURN_IT(dagMod.addAttribute(oControl, oShapeType));
+
+	// The placement of the library shape, so a tool that changes the shape type can place the new one the same way.
+	MObject oShapeState = tAttr.create(RigControlNodeAttr::ShapeState, RigControlNodeAttr::ShapeState, MFnData::kString, MObject::kNullObj, &status);
+	CHECK_MSTATUS_AND_RETURN_IT(status);
+	CHECK_MSTATUS_AND_RETURN_IT(tAttr.setStorable(true));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.addAttribute(oControl, oShapeState));
 
 	MObject oShown = nAttr.create(RigControlNodeAttr::Shown, RigControlNodeAttr::Shown, MFnNumericData::kBoolean, true, &status);
 	CHECK_MSTATUS_AND_RETURN_IT(status);
@@ -158,6 +181,11 @@ MPlug RigControlScene::getMarkupPlug(const MObject& oControl)
 MPlug RigControlScene::getShapeTypePlug(const MObject& oControl)
 {
 	return MFnDependencyNode(oControl).findPlug(RigControlNodeAttr::ShapeType, false);
+}
+
+MPlug RigControlScene::getShapeStatePlug(const MObject& oControl)
+{
+	return MFnDependencyNode(oControl).findPlug(RigControlNodeAttr::ShapeState, false);
 }
 
 MPlug RigControlScene::getShownPlug(const MObject& oControl)
@@ -229,6 +257,15 @@ MObject RigControlScene::createRigControl(
 	}
 	dagMod.newPlugValueString(getMarkupPlug(oControl), serializeControlMarkup(markup).c_str());
 	dagMod.newPlugValueString(getShapeTypePlug(oControl), getShapeTypeString(shapeType));
+	ShapeMatrix transform;
+	for (unsigned int row = 0; row < 4; ++row)
+	{
+		for (unsigned int col = 0; col < 4; ++col)
+		{
+			transform[row * 4 + col] = shapeTransform(row, col);
+		}
+	}
+	dagMod.newPlugValueString(getShapeStatePlug(oControl), serializeShapeState(transform).c_str());
 	dagMod.newPlugValueShort(MPlug(oControl, MPxTransform::rotateOrder), static_cast<short>(rotateOrder));
 
 	// The curves. Color follows the module's side, except for a part with a color of its own.
@@ -248,7 +285,7 @@ MObject RigControlScene::createRigControl(
 		{
 			points.append(MPoint(p.x, p.y, p.z) * shapeTransform);
 		}
-		status = queueCurveShape(dagMod, oControl, points, color, 1.0f, shapeName);
+		status = queueCurveShape(dagMod, oControl, points, color, 1.0f, true, shapeName);
 		if (!status)
 		{
 			MGlobal::displayError(MString("Cannot create a curve shape for ") + ctrlName.c_str() + ".");

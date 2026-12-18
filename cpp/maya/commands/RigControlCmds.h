@@ -144,7 +144,11 @@ public:
 };
 
 // cmds.setRigControlShape("rig:arm_00_L_CTRL", "rig:arm_01_L_CTRL", shapeType="Circle")
-//   -> the names of the controls changed. Gives each control the library shape at unit size, keeping its alpha and color. Undoable.
+//   -> the names of the controls changed. Rebuilds each control's curves from the library shape through a matrix, keeping its
+//   alpha, xray and color. A control's shapeState holds the matrix, which the new shape takes, so a shape change keeps the
+//   control's scale, translate and rotate. cmds.setRigControlShape(control, shapeTransform=[16 numbers]) sets the matrix
+//   (row-major, a point is a row vector) and keeps the shape type. Either flag may be given, or both. The tools edit a
+//   shape this way because the curves' control points are locked. Undoable.
 class SetRigControlShapeCmd : public MPxCommand
 {
 public:

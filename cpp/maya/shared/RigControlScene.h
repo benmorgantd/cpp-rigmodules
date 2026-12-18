@@ -18,9 +18,10 @@
 // Maya draws it, so selection, layers and isolate select work as they do for any curve, and a control costs a transform
 // and a curve in the viewport instead of a draw override (design/native-curve-controls.md).
 //
-// The transform carries four attributes of its own: rigModule (the message its module connects to), controlMarkup,
-// shapeType (the library shape the curves came from, a label for the shape tools) and shown. Color and alpha are the
-// curve's drawing overrides, and the curve is always drawn on top. `shown` is connected to each curve's visibility,
+// The transform carries five attributes of its own: rigModule (the message its module connects to), controlMarkup,
+// shapeType (the library shape the curves came from, a label for the shape tools), shapeState (JSON: the matrix that took
+// that library shape to the curves) and shown. Color and alpha are the curve's drawing overrides, and xray is its
+// alwaysDrawOnTop. `shown` is connected to each curve's visibility,
 // because a module hides a control through it and the transform's own visibility would hide the controls parented
 // under it.
 //
@@ -28,7 +29,7 @@
 class RigControlScene
 {
 public:
-	// Adds the four attributes, each a fresh object. Queued: the modifier must run before plugs can be found.
+	// Adds the five attributes, each a fresh object. Queued: the modifier must run before plugs can be found.
 	static MStatus addControlAttributes(MDagModifier& dagMod, const MObject& oControl);
 
 	// A transform carrying controlMarkup that is not a rigControlNode.
@@ -38,6 +39,7 @@ public:
 	static MPlug getModulePlug(const MObject& oControl);
 	static MPlug getMarkupPlug(const MObject& oControl);
 	static MPlug getShapeTypePlug(const MObject& oControl);
+	static MPlug getShapeStatePlug(const MObject& oControl);
 	static MPlug getShownPlug(const MObject& oControl);
 
 	// The control's nurbsCurve shapes in the order they were made.
@@ -46,15 +48,28 @@ public:
 	// Queues the points of an existing curve shape as its geometry (degree 1).
 	static MStatus queueCurvePoints(MDagModifier& dagMod, const MObject& oShape, const MPointArray& points);
 
-	// Queues one degree 1 curve shape under the control: drawn in color at alpha, always on top, and visible when the control's
-	// shown is. The control must already have its attributes (createRigControl runs the modifier once to add them).
+	// Queues one degree 1 curve shape under the control: drawn in color at alpha, in front of meshes when xray, and visible when
+	// the control's shown is. The control must already have its attributes (createRigControl runs the modifier once to add them).
 	static MStatus queueCurveShape(
 		MDagModifier& dagMod,
 		const MObject& oControl,
 		const MPointArray& points,
 		const MColor& color,
 		float alpha,
+		bool xray,
 		const MString& shapeName);
+
+	// Queues a lock on a curve shape's control points, so a hand edit in the viewport cannot leave the control's shapeState
+	// saying something the curve no longer is. The tools change a shape through its `create` input, which the lock leaves
+	// alone. shapePath is the shape's path, which must name it when the queued command runs. Queued as a command because
+	// MDagModifier has no lock call, and so that undo and redo replay it.
+	static MStatus queueCurveLock(MDagModifier& dagMod, const MString& shapePath);
+
+	// Queues a curve shape's xray, which is its alwaysDrawOnTop.
+	static MStatus queueCurveXray(MDagModifier& dagMod, const MObject& oShape, bool xray);
+
+	// Whether a curve shape draws in front of meshes.
+	static bool getCurveXray(const MObject& oShape);
 
 	// Creates the control, names it from baseName (a joint name or a usage) and side, colors its curves by side
 	// (a shape with parts of its own colors, Axis, keeps them), and writes its markup and rotate order. The module

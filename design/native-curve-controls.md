@@ -68,9 +68,9 @@ Code that tests `typeId == RigControlNode::id` and `cmds.ls(type="rigControlNode
 
 **Correction to the proposal:** the curves are not taken from the legacy mayadev file and the generator is unchanged. `core/getShapeCurves` traces each shape's existing mesh edges into curves at first use (depth first, lowest unused neighbour, so it is the same every run). A control then draws the wire it drew before, in the D26 orientation and the -1..1 cube, with no data to convert, and Capsule and Axis come for free. `tests/core/ControlShapeCurveTests.cpp` holds that every mesh edge is on a curve and no curve segment is not an edge. A shape with several connected parts gets one curve each. Most shapes are one curve. Measured by the core test: `ArchedDoubleArrow` 3, `CircleArrow` 2, `CircleStick` 2, `Pivot` 3 and `Axis` 6 (a shaft and a cone for each axis). `Axis` keeps its red, green and blue, so its curves carry a color of their own. The dense solids are many CVs on one curve (`Sphere` 190, `Capsule` 165, `Dome` 140), which is the wire they draw today. A shape whose edges can't be walked in one pass (a cube) retraces some, which costs a few extra CVs and draws nothing new. The legacy file stays a possible source for a cleaner solid (a sphere as three rings, not a dense mesh wire), if the author wants one.
 
-### Shape file, format version 4 (built as 4: the update table already had a step for `xray`)
+### Shape file, format version 4 (revised 2026-12-18: the file holds the type and the transform, not points)
 
-The file stores what the curve is, keyed by side and usage as now:
+The first draft stored the curves' points. The author's correction: the file keeps `shapeType` and `shapeTransform`, as before, because a shape is a library shape placed by a matrix and the points are derived. A curve edited by hand is therefore not something the file could save, and the build locks the control points. Keyed by side and usage as now:
 
 ```json
 {
@@ -79,7 +79,8 @@ The file stores what the curve is, keyed by side and usage as now:
         "Left": {
             "arm": {
                 "shapeType": "Circle",
-                "curves": [[[0.0, 0.0, -1.0], [0.0, 0.38, -0.92]]],
+                "shapeTransform": [8.0, 0.0, 0.0, 0.0, 0.0, 8.0, 0.0, 0.0, 0.0, 0.0, 8.0, 0.0, 5.0, -5.0, 0.0, 1.0],
+                "xray": false,
                 "wireframeAlpha": 0.5
             }
         }
@@ -87,8 +88,9 @@ The file stores what the curve is, keyed by side and usage as now:
 }
 ```
 
-- `curves` is a list of polylines in the control's object space. One entry for most shapes, and several for a shape of separate parts (`Axis` has six).
-- `filled` and `shapeTransform` are gone. The shape file's step in D33's update table converts the older versions exactly: `shapeType` through the library, times `shapeTransform`, gives the same points. `filled` is dropped.
+- The curves are `getShapeCurves(shapeType)` through `shapeTransform`: one curve for most shapes, several for a shape of separate parts (`Axis` has six). Loading rebuilds them, so every library shape draws exactly as the control did before.
+- `xray` is each curve's `alwaysDrawOnTop`. `filled` is gone, and the update table's new step (version 3 to 4) drops it. Versions 1 to 3 otherwise load as they are.
+- A control also carries `shapeState`, a JSON string `{ "transform": [16 numbers] }`, the matrix it was last given. `setRigControlShape` reads it, so choosing another shape type keeps the placement. It is on the transform because a control with six curves would otherwise hold six copies.
 - Color is still not saved.
 
 **Mirroring** keeps D26's meaning (reflect across world X = 0), applied to the points: a point in the source control's object space goes to world, is reflected, and goes into the mirror control's object space. I haven't read `ControlShapeScene.cpp` to see which world matrices today's command uses, and the implementation must use the same ones.
@@ -115,7 +117,7 @@ Names are public API. Each of these needs the author's sign-off.
 |---|---|---|
 | Node type `rigControlNode` (D33) | No longer the type of a rig control. It stays for guide pins, markers and ghosts. Old rigs still open, with their old controls. | `cmds.ls(type=...)` in mayadev and the perf harness, `RigTraversal` |
 | Attributes `shapeType` (enum to string), `shapeTransform`, `filled`, `xray`, `shown`, `wireframeColor`, `wireframeAlpha` | Removed or moved to override attributes on the shape | Asset Editor Shapes tab, the ghost controls of the pose solver, saved shape files |
-| Shape file `formatVersion` | 3 to 4, versions 1 to 3 load through the update table | Files in asset folders |
+| Shape file `formatVersion` | 3 to 4 (`filled` dropped), versions 1 to 3 load through the update table | Files in asset folders |
 | Commands `saveRigControlShapes`, `loadRigControlShapes`, `mirrorRigControlShapes` | Same names, flags and returns, new file contents | mayadev's asset handlers and tools |
 | Control names, `rigModule`, `controlMarkup`, channels | Unchanged | Saved poses, animation, exports |
 | Node count | One shape node per control (two more for `Axis`) | Scene size and load time (not measured) |
