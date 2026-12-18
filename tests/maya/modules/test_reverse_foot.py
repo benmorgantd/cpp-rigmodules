@@ -560,7 +560,8 @@ class ReverseFootToes(RigTestCase):
         """The limb's start rises until the ankle target is out of reach, with the foot control where it was. The fixture has no hips to raise,
         so the test cuts the foot's two hip connections and sets the hips' motion on the foot itself: the parent socket moved up, its rest
         at the origin. The limb's reach is 8 (lengths 4 and 4) and the ankle target is at (4, 4, 0), so a rise of 3 changes nothing and a rise
-        of 11 puts the hip 8.06 away: the foot rolls about the toe pivot (below the break) instead of sliding up unturned. With the same rise
+        of 12 puts the hip 8.94 away (a rise of 11, 8.06 away, is inside the roll's 1% margin past the reach, so it lifts nothing): the foot rolls
+        about the toe pivot (below the break) instead of sliding up unturned. With the same rise
         and the lift switched off (stretch 1) the hand ends lower, and the toe stays at its rest height with the lift on. The numbers are a
         regression pin from a probe of the built rig, not an independent calculation."""
         self._build()
@@ -580,7 +581,7 @@ class ReverseFootToes(RigTestCase):
         self.assertAlmostEqual(self.world(HAND)[1], rest_hand[1], places=4, msg="within reach the foot does not roll")
 
         # The stretch attribute is connected from the limb, so the lift is switched off by cutting that too.
-        raise_hip(11.0)
+        raise_hip(12.0)
         lifted_toe = self.world(TOE)
         lifted_hand = self.world(HAND)
         cmds.disconnectAttr(cmds.listConnections(foot + ".stretch", source=True, destination=False, plugs=True)[0], foot + ".stretch")
