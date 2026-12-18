@@ -39,7 +39,7 @@ One line per decision, in number order. Read the entry itself before changing an
 | D23 | All C++ under `cpp/`, with its project | Decided | [foundations](decisions/foundations.md) |
 | D24 | mayadev depends on RigModules, never the reverse | Decided | [foundations](decisions/foundations.md) |
 | D25 | Controls carry markup, and tools find them by traversal | Decided | [controls](decisions/controls.md) |
-| D26 | Every control shape is a fillable mesh, with one orientation convention, and per-rig shape files (amended 2026-12-17: a rig control's shape is native curves, no fill or xray, shape file version 3, D104) | Decided | [controls](decisions/controls.md) |
+| D26 | Every control shape is a fillable mesh, with one orientation convention, and per-rig shape files (amended 2026-12-17: a rig control's shape is native curves, no fill, shape file version 4 stores the shape type and a matrix, never points, D104) | Decided | [controls](decisions/controls.md) |
 | D27 | Space switches match through the control's values, with no stored offsets (amended 2026-12-16: the match reads the module's output before and after, so no `spaceDelta` and no copied blend maths) | Decided (amended 2026-12-17: no owned enum, so no "does no matching" case, D103) | [controls](decisions/controls.md) |
 | D28 | Modules and constraints mirror through the template, by side swap | Decided | [controls](decisions/controls.md) |
 | D29 | The asset owns its namespace, its rig variants and its files | Decided | [assets](decisions/assets.md) |

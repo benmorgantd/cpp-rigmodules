@@ -3,7 +3,7 @@
 Every command:
 
 - Takes the nodes it acts on **by name**. None of them reads the selection, except `setRigMeshId`, `pruneToMaxInfluences`, `smoothSkinWeights` and `bakeDeltaMushToSkinCluster` when nothing is named.
-- Is undoable, apart from the queries `getRigControls`, `getRigControlInfo`, `getRigControlChannels`, `getRigControlSpace`, `getRigMirrorControl`, `getRigKeys`, `getRigInfo`, `getRigMarkers`, `getRigGuides`, `getRigJointPlanarity`, `getRigPoseSolver`, `getRigPoseSolverCandidates`, `getRigRemap`, `getRigTemplateSchema` and `validateRigTemplate`, and `saveRigControlShapes`, `saveRigSkinWeights`, `saveRigSkeleton`, `saveRigMarkers`, `saveRigGuides` and `saveRigSolverPoses` (they write a file and change nothing in the scene).
+- Is undoable, apart from the queries `getRigControls`, `getRigControlShapeTypes`, `getRigControlInfo`, `getRigControlChannels`, `getRigControlSpace`, `getRigMirrorControl`, `getRigKeys`, `getRigInfo`, `getRigMarkers`, `getRigGuides`, `getRigJointPlanarity`, `getRigPoseSolver`, `getRigPoseSolverCandidates`, `getRigRemap`, `getRigTemplateSchema` and `validateRigTemplate`, and `saveRigControlShapes`, `saveRigSkinWeights`, `saveRigSkeleton`, `saveRigMarkers`, `saveRigGuides` and `saveRigSolverPoses` (they write a file and change nothing in the scene).
 - Reports errors through `displayError`. From Python, the error text arrives as a `RuntimeError`.
 
 Examples use Python `maya.cmds` (`from maya import cmds`). Flags are keyword arguments named by their long flag name. A flag that can be given several times takes a list.
@@ -393,7 +393,38 @@ Object: the rig root node. Returns the names of the controls changed.
 
 - The whole file is validated first. Any error is reported and nothing changes.
 - A control with no entry in the file keeps its shape, and an entry with no matching control is skipped. Both print a warning.
-- Sets `shapeType`, `shapeTransform` and `filled`. Color is left alone.
+- Rebuilds each control's curves from its `shapeType` through its `shapeTransform`, and sets `xray` (the curves' `alwaysDrawOnTop`) and `wireframeAlpha` (`overrideColorA`). The control's `shapeState` is updated. Color follows the control's side. Older shape files load too ([controls.md](controls.md#shape-file)).
+
+## getRigControlShapeTypes
+
+Lists the library shapes a control can take, in library order.
+
+```python
+cmds.getRigControlShapeTypes()   # ["Box", "Sphere", "Circle", ...]
+```
+
+Takes no flags. Returns the shape names. Not undoable: it changes nothing.
+
+## setRigControlShape
+
+Changes controls' shape type, shape matrix, or both.
+
+```python
+cmds.setRigControlShape("hero_body:arm_00_L_CTRL", shapeType="Circle")
+cmds.setRigControlShape("hero_body:arm_00_L_CTRL", shapeTransform=[2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1])
+```
+
+| Flag | Type | Meaning |
+|---|---|---|
+| `shapeType` | string | A name from `getRigControlShapeTypes`. Without it the control keeps its type. |
+| `shapeTransform` | 16 numbers | The row-major matrix (a point is a row vector) the library shape goes through. Without it the control keeps its matrix, so a new type lands where the old one was. |
+
+Objects: one or more rig controls. At least one flag is required. Returns the names of the controls changed.
+
+- Every control is checked first. An error changes nothing.
+- Keeps the control's alpha, xray and color, except that every curve is colored again by the control's side (an `Axis` keeps its parts' own colors).
+- The curves' control points are locked, so this is the way to change a shape. The matrix is written to the control's `shapeState`.
+- Undoable, as one step.
 
 ## getRigMirrorControl
 
@@ -457,7 +488,7 @@ cmds.mirrorRigControlShapes("hero_body:rigRootModule1", leftToRight=False) # Rig
 Object: the rig root node. Returns the names of the controls changed.
 
 - **World space.** Each mirror control's shape becomes its source control's shape reflected across world X = 0. The reflection uses both controls' rest matrices, so posing the rig first doesn't change the result.
-- **Copies** `shapeType`, `shapeTransform` (as the reflection) and `filled`. Color is left alone, because it follows the module's side.
+- **Copies** `shapeType`, `xray` and `wireframeAlpha`, and reflects the shape matrix, then rebuilds the mirror control's curves from them. Color follows the mirror control's side.
 - **Skips** `Center` controls, and warns about a source control with no mirror.
 - Undoable.
 

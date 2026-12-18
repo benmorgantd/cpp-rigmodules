@@ -34,7 +34,8 @@ rigmodules.query.get_rigs("hero_body")    # the rig built into the hero_body nam
 | `get_rigs(namespace=None)` | A `RigInfo` for every rig in the scene, or in one namespace, sorted by rig root name |
 | `get_rig_controls(rig_root, module_type=None, side=None, usage=None)` | A list of `RigControl` in module order, then each module's control order. Each filter is optional, takes one value or a list, and every one given must match. Wraps [`getRigControls`](commands.md#getrigcontrols) and [`getRigControlInfo`](commands.md#getrigcontrolinfo) |
 | `get_control(node)` | The `RigControl` for a rig control. Raises `RuntimeError` for any other node |
-| `find_control(node)` | Like `get_control`, but returns `None` for a node that isn't a rig control |
+| `is_control(node)` | Whether a node is a rig control: a `transform` with a `controlMarkup` attribute. Raises `RuntimeError` for a node that doesn't exist. A rig's controls are not `rigControlNode`s, so `cmds.ls(type="rigControlNode")` does not find them |
+| `find_control(node)` | Like `get_control`, but returns `None` for a node that isn't a rig control (it uses `is_control`) |
 | `find_control_space(control)` | A `ControlSpace` for a control with a space switch, or `None` when it has none. Raises `RuntimeError` for a node that isn't a rig control. Wraps [`getRigControlSpace`](commands.md#getrigcontrolspace) |
 | `find_ik_fk_limb(control)` | An `IkFkLimb` for a control of a TwoBoneIk module, or `None` for a control of any other module (an anchored Ribbon's on the limb included). Raises `RuntimeError` for a node that isn't a rig control. Pass its `module` to [`setRigIkFkBlend`](commands.md#setrigikfkblend) |
 | `get_channels(controls)` | A dict from each control's name to its list of `ControlChannel`, in one command call. Use it instead of `get_control_channels` in a loop |

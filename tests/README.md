@@ -88,7 +88,8 @@ tests/
   RigTests.cmd, run_tests.py     entry point and runner
   ViewportGallery.cmd            manual VP2 check of every control shape (not part of the suite)
   viewport/run_gallery.py        starts the gallery (through mayalaunch) and reports its log
-  viewport/gallery.py            the script that runs in a GUI Maya
+  viewport/gallery.py            the script that runs in a GUI Maya (rigControlNode shapes)
+  viewport/curve_gallery.py      the manual check of native curve controls
   maya/
     rigtest/                     shared helpers (no tests)
       case.py                    RigTestCase: new scene per test, build helpers, assertions
@@ -197,11 +198,13 @@ While working out a change, a throwaway mayapy script is often the fastest way t
 
 ## Viewport gallery
 
-The suite runs in mayapy, which has no viewport, so it checks control bounds but never sees a control drawn. Batch renders (`mayabatch`, `ogsRender`) draw meshes but skip curves and draw override UI drawables, so they can't check it either. After changing `RigControlNode`'s draw code or the shape library, run:
+The suite runs in mayapy, which has no viewport, so it checks control bounds but never sees a control drawn. Batch renders (`mayabatch`, `ogsRender`) draw meshes but skip curves and draw override UI drawables, so they can't check it either. After changing `RigControlNode`'s draw code (guide pins, markers and ghosts) or the shape library, run:
 
 ```powershell
 cmd /c tests\ViewportGallery.cmd
 ```
+
+Rig controls are native curves, which have their own manual check, `viewport/curve_gallery.py`: it builds controls of every shape and the `Axis` part colors, and playblasts them. Run it through `viewport/run_gallery.py`, which takes `[PLUGIN] [SCRIPT]`: the plugin path first (the default is `cpp\x64\Release\RigModules.mll`), then `curve_gallery.py`.
 
 It starts Maya with a window (`maya.exe -command`, through `mayalaunch`, which stops it after 5 minutes if it hangs), builds every shape beside a -1 to 1 reference cube with a red line along +X, playblasts ten views, closes Maya and opens the image folder (`%TEMP%\RigViewportGallery\out`). It takes about a minute. Pass a plugin path to check another build. The docstring at the top of `viewport/gallery.py` says what each image should show.
 

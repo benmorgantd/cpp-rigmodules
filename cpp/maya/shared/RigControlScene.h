@@ -1,7 +1,11 @@
 #pragma once
 #include "core/ControlMarkup.h"
+#include "core/ControlShapeFile.h"
 #include "core/ControlShapes.h"
 #include "maya/shared/Side.h"
+
+#include <array>
+#include <vector>
 
 #include <maya/MColor.h>
 #include <maya/MDagModifier.h>
@@ -64,6 +68,20 @@ public:
 	// alone. shapePath is the shape's path, which must name it when the queued command runs. Queued as a command because
 	// MDagModifier has no lock call, and so that undo and redo replay it.
 	static MStatus queueCurveLock(MDagModifier& dagMod, const MString& shapePath);
+
+	// Queues a curve shape's drawing color and alpha (its overrideColorRGB and overrideColorA).
+	static MStatus queueCurveColor(MDagModifier& dagMod, const MObject& oShape, const MColor& color, float alpha);
+
+	// A curve shape's drawing color and alpha.
+	static MColor getCurveColor(const MObject& oShape);
+	static float getCurveAlpha(const MObject& oShape);
+
+	// A control's shape matrix between Maya's matrix and the Maya-free row-major array the shape file and shapeState use.
+	static ShapeMatrix toShapeMatrix(const MMatrix& matrix);
+	static MMatrix toMatrix(const ShapeMatrix& matrix);
+
+	// One curve of getShapeCurvePoints as the points a curve shape takes.
+	static MPointArray toPointArray(const std::vector<std::array<double, 3>>& points);
 
 	// Queues a curve shape's xray, which is its alwaysDrawOnTop.
 	static MStatus queueCurveXray(MDagModifier& dagMod, const MObject& oShape, bool xray);

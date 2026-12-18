@@ -50,7 +50,7 @@ Paths are relative to `cpp/`. Include lines use the same paths (`"maya/shared/Ri
 |---|---|---|
 | `maya/` | `PluginMain.cpp`, `ModuleRegistry`, `CommandRegistry` | Plugin entry, and the only files that include every module or command header. |
 | `modules/` | `LayoutModule`, `FkChainModule`, `FkHierarchyModule`, `SingleJointModule`, `AimModule`, `TwoBoneIkModule`, `RibbonModule`, `ReverseFootModule` | One file pair per module node. FkChainModule is the reference. |
-| `nodes/` | `RigRoot`, `Constraints`, `RigControlNode` | The rig root (it also runs the build), the constraint node, and the control transform with its VP2 draw override. |
+| `nodes/` | `RigRoot`, `Constraints`, `RigControlNode` | The rig root (it also runs the build), the constraint node, and the draw node for guide pins, markers and ghosts (a rig control is a native transform, made by `shared/RigControlScene`). |
 | `commands/` | one file pair per command, or per closely related set | Flag parsing and delegation. See [Commands](#commands). |
 | `contexts/` | `SkinBrushContext` | Interactive tools (`MPxContext`): events in, a stroke out. A context holds no weight logic: it picks, draws and hands the stroke to `shared/SkinBrushStroke` and an undoable tool command (D65). |
 | `shared/` | see below | Code used by more than one of the folders above. |
@@ -80,7 +80,7 @@ Paths are relative to `cpp/`. Include lines use the same paths (`"maya/shared/Ri
 `initializePlugin` in `maya/PluginMain.cpp`:
 
 1. Validates the control shape library. A shape that does not triangulate makes the load fail, because it would draw wrong in every rig.
-2. Registers every `ModuleDescriptor` in `ModuleRegistry::all()` as a node, then `rigControlNode` as a transform with its draw override, then every `CommandDescriptor` in `CommandRegistry::all()` and every `ContextDescriptor` (a context command plus its tool command) in `CommandRegistry::contexts()`.
+2. Registers every `ModuleDescriptor` in `ModuleRegistry::all()` as a node, then `rigControlNode` as a transform with its draw override (it draws guide pins, markers and pose-solver ghosts, not rig controls), then every `CommandDescriptor` in `CommandRegistry::all()` and every `ContextDescriptor` (a context command plus its tool command) in `CommandRegistry::contexts()`.
 3. Starts `ActiveSelection`, the selection callback the draw override reads. It is last because Maya does not call `uninitializePlugin` after a failed load.
 
 `uninitializePlugin` reverses this. Nothing in `PluginMain.cpp` changes when a module or command is added: the registries are the extension points.
@@ -124,7 +124,7 @@ Everything is found by connections, not names (D24, D25): `RigTraversal` goes ri
 
 The pieces:
 
-- **Control** (`rigControlNode`, `maya/nodes/RigControlNode`): a transform with a `controlMarkup` attribute (side, usage), shape attributes, and a VP2 draw override. Shapes are meshes from the generated library. A module sets each control's rotate order, and the build locks it (D40). A control's animation interface is its keyable, writable channels (D34).
+- **Control** (`maya/shared/RigControlScene`): a native transform with `controlMarkup` (side, usage), `rigModule`, `shapeType`, `shapeState` and `shown` attributes and native degree-1 `nurbsCurve` shapes, so Maya draws it (D104). Its identity is `RigControlScene::isRigControl`, a transform that carries `controlMarkup`. Shapes are meshes from the generated library, traced into curves. The curves' control points are locked. A module sets each control's rotate order, and the build locks it (D40). A control's animation interface is its keyable, writable channels (D34).
 - **Joint**: a Maya joint carrying `rigMarkup` (side, usage, export, skin). A module drives it through `offsetParentMatrix`. `inheritsTransform` is off for controls and joints, so DAG parenting organizes the outliner and never drives a result (D1).
 - **Socket and child plug**: a socket is a world-space matrix output a module publishes (`start`, `end`, `index_<n>`). A child plug is a module's input for attaching to a socket. The template's `parentStructure` maps child plug to socket (D4).
 - **Constraint** (`rigConstraint`, `maya/nodes/Constraints`): one node type for Parent, Orient, Point, Swing and Twist (D31). The swing-twist split Swing, Twist and the Ribbon share is `core/SwingTwist`. It sits between a parent socket and a child plug and outputs the delta the child plug sees, blended by each driver's weight (the control's `space_<label>` channels, or the node's weight for one driver). `ConstraintBlend` is shared with the inverse solve, the weight match and the slot override. A driver's weight is a share: the parent's own motion takes what the weights leave under 1.

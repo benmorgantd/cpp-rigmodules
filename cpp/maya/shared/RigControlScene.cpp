@@ -97,15 +97,62 @@ MStatus RigControlScene::queueCurveShape(
 	// Drawn in the control's color, and in front of meshes when xray.
 	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueBool(MPlug(oShape, attrs.overrideEnabled), true));
 	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueShort(MPlug(oShape, attrs.overrideRGBColors), 1));
-	MPlug pColor(oShape, attrs.overrideColorRGB);
-	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(0), color.r));
-	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(1), color.g));
-	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(2), color.b));
-	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(MPlug(oShape, attrs.overrideColorA), alpha));
+	CHECK_MSTATUS_AND_RETURN_IT(queueCurveColor(dagMod, oShape, color, alpha));
 	CHECK_MSTATUS_AND_RETURN_IT(queueCurveXray(dagMod, oShape, xray));
 
 	// The control's shown, which a module drives, decides whether the curve draws.
 	return dagMod.connect(RigControlScene::getShownPlug(oControl), MPlug(oShape, attrs.visibility));
+}
+
+MStatus RigControlScene::queueCurveColor(MDagModifier& dagMod, const MObject& oShape, const MColor& color, float alpha)
+{
+	const CurveShapeAttrs& attrs = getCurveShapeAttrs();
+	const MPlug pColor(oShape, attrs.overrideColorRGB);
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(0), color.r));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(1), color.g));
+	CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pColor.child(2), color.b));
+	return dagMod.newPlugValueFloat(MPlug(oShape, attrs.overrideColorA), alpha);
+}
+
+MColor RigControlScene::getCurveColor(const MObject& oShape)
+{
+	const MPlug pColor(oShape, getCurveShapeAttrs().overrideColorRGB);
+	return MColor(pColor.child(0).asFloat(), pColor.child(1).asFloat(), pColor.child(2).asFloat());
+}
+
+float RigControlScene::getCurveAlpha(const MObject& oShape)
+{
+	return MPlug(oShape, getCurveShapeAttrs().overrideColorA).asFloat();
+}
+
+ShapeMatrix RigControlScene::toShapeMatrix(const MMatrix& matrix)
+{
+	ShapeMatrix out;
+	for (unsigned int k = 0; k < 16; ++k)
+	{
+		out[k] = matrix(k / 4, k % 4);
+	}
+	return out;
+}
+
+MPointArray RigControlScene::toPointArray(const std::vector<std::array<double, 3>>& points)
+{
+	MPointArray out;
+	for (const std::array<double, 3>& p : points)
+	{
+		out.append(MPoint(p[0], p[1], p[2]));
+	}
+	return out;
+}
+
+MMatrix RigControlScene::toMatrix(const ShapeMatrix& matrix)
+{
+	MMatrix out;
+	for (unsigned int k = 0; k < 16; ++k)
+	{
+		out[k / 4][k % 4] = matrix[k];
+	}
+	return out;
 }
 
 MStatus RigControlScene::queueCurveXray(MDagModifier& dagMod, const MObject& oShape, bool xray)
@@ -226,7 +273,11 @@ MObject RigControlScene::createRigControl(
 	}
 
 	// All transforms on rig controls get ignored and calculated by modules instead
-	DagUtils::setInheritsTransform(oControl, false, dagMod);
+	if (!DagUtils::setInheritsTransform(oControl, false, dagMod))
+	{
+		MGlobal::displayError("Cannot turn off inheritsTransform on a control.");
+		return MObject::kNullObj;
+	}
 
 	// Input joints can sit in another namespace when modules are built. The control belongs in the current (rig) namespace.
 	// The name comes from a joint name or a usage. The build checked both in its read phase, so a failure here is a
@@ -235,7 +286,11 @@ MObject RigControlScene::createRigControl(
 	std::string ctrlName;
 	if (NamingConvention::controlName(source.asChar(), getFullSideName(side), ctrlName))
 	{
-		dagMod.renameNode(oControl, ctrlName.c_str());
+		if (!dagMod.renameNode(oControl, ctrlName.c_str()))
+		{
+			MGlobal::displayError(MString("Cannot rename a control to ") + ctrlName.c_str() + ".");
+			return MObject::kNullObj;
+		}
 	}
 	else
 	{
@@ -255,22 +310,21 @@ MObject RigControlScene::createRigControl(
 		MGlobal::displayError("Cannot add the rig control attributes.");
 		return MObject::kNullObj;
 	}
-	dagMod.newPlugValueString(getMarkupPlug(oControl), serializeControlMarkup(markup).c_str());
-	dagMod.newPlugValueString(getShapeTypePlug(oControl), getShapeTypeString(shapeType));
-	ShapeMatrix transform;
-	for (unsigned int row = 0; row < 4; ++row)
+	const ShapeMatrix transform = toShapeMatrix(shapeTransform);
+	const bool attributesSet = static_cast<bool>(dagMod.newPlugValueString(getMarkupPlug(oControl), serializeControlMarkup(markup).c_str()))
+		&& static_cast<bool>(dagMod.newPlugValueString(getShapeTypePlug(oControl), getShapeTypeString(shapeType)))
+		&& static_cast<bool>(dagMod.newPlugValueString(getShapeStatePlug(oControl), serializeShapeState(transform).c_str()))
+		&& static_cast<bool>(dagMod.newPlugValueShort(MPlug(oControl, MPxTransform::rotateOrder), static_cast<short>(rotateOrder)));
+	if (!attributesSet)
 	{
-		for (unsigned int col = 0; col < 4; ++col)
-		{
-			transform[row * 4 + col] = shapeTransform(row, col);
-		}
+		MGlobal::displayError("Cannot set the rig control attributes.");
+		return MObject::kNullObj;
 	}
-	dagMod.newPlugValueString(getShapeStatePlug(oControl), serializeShapeState(transform).c_str());
-	dagMod.newPlugValueShort(MPlug(oControl, MPxTransform::rotateOrder), static_cast<short>(rotateOrder));
 
 	// The curves. Color follows the module's side, except for a part with a color of its own.
 	const MColor sideColor = getColorFromSide(side);
 	const std::vector<ShapeCurve>& curves = getShapeCurves(shapeType);
+	const ShapeCurvePoints curvePoints = getShapeCurvePoints(shapeType, transform);
 	for (std::size_t i = 0; i < curves.size(); ++i)
 	{
 		const ShapeCurve& curve = curves[i];
@@ -280,12 +334,7 @@ MObject RigControlScene::createRigControl(
 		{
 			shapeName = MString(ctrlName.c_str()) + "Shape" + (i == 0 ? MString() : MString(std::to_string(i).c_str()));
 		}
-		MPointArray points;
-		for (const ShapePoint& p : curve.points)
-		{
-			points.append(MPoint(p.x, p.y, p.z) * shapeTransform);
-		}
-		status = queueCurveShape(dagMod, oControl, points, color, 1.0f, true, shapeName);
+		status = queueCurveShape(dagMod, oControl, toPointArray(curvePoints[i]), color, 1.0f, true, shapeName);
 		if (!status)
 		{
 			MGlobal::displayError(MString("Cannot create a curve shape for ") + ctrlName.c_str() + ".");

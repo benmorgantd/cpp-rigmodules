@@ -50,11 +50,11 @@ A control is:
 | Today (`rigControlNode`) | Becomes |
 |---|---|
 | `shapeType` (enum) | A string attribute `shapeType` on the transform, holding the library name the curve was generated from. A label for the shape tools. The CVs are the truth. |
-| `shapeTransform` (matrix) | Gone. The transform is baked into the CVs. |
+| `shapeTransform` (matrix) | Not an attribute. It lives in the `shapeState` JSON on the control and in the shape file; the CVs are the library shape through it (2026-12-18). |
 | `wireframeColor` | `overrideEnabled`, `overrideRGBColors` and `overrideColorRGB` on the shape node (set on the shape, not the transform, so a control parented under another control doesn't inherit its color) |
 | `wireframeAlpha` | `overrideColorA` on the shape (author verified it works) |
 | `filled`, fill drawing | Removed (author, 2026-12-17) |
-| `xray` | `alwaysDrawOnTop` on the shape (author verified it puts a curve in front of meshes). Always on, so it is not an attribute of ours. |
+| `xray` | `alwaysDrawOnTop` on the shape (author verified it puts a curve in front of meshes). On by default, saved in the shape file (2026-12-18), so it is not an attribute of ours. |
 | `shown` | The shape's `visibility`. The reason `shown` exists (hiding a control must not hide the controls parented under it) holds, because shape visibility doesn't cascade. Modules connect `fkVisible` and `ikVisible` to the shape. |
 | Bounding box, selection, layers, isolate select, highlight | Native |
 
@@ -152,7 +152,7 @@ No in-place conversion of an existing `rigControlNode` is proposed. It would hav
 1. Prove items 1 and 2 with a throwaway build, outside the repo.
 2. Generator and library: traced polylines in the D26 convention, `validateShapeLibrary`, tests.
 3. `createRigControl` builds the transform and curve. `RigTraversal::isControl` replaces the type tests. `rigControlNode` is removed with its draw override, `ControlDrawData`, `ActiveSelection` and the bounds cache.
-4. Shape file version 3, the update-table step, `saveRigControlShapes`, `loadRigControlShapes`, `mirrorRigControlShapes`, and the tests.
+4. Shape file version 4, the update-table step, `saveRigControlShapes`, `loadRigControlShapes`, `mirrorRigControlShapes`, and the tests.
 5. Docs (`controls.md`, `commands.md`, `architecture.md`, `source-map.md`) and the decision entry. Perf rig and harness updated, then one benchmark run when the author asks.
 6. Proposed mayadev edits, listed in section 4, not made by this repo.
 

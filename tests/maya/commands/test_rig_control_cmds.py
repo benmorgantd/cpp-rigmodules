@@ -355,6 +355,23 @@ class LoadShapes(RigControlTestCase):
         cmds.undo()
         self.assertEqual(len(curve_shapes(control)), 1)
 
+    def test_a_shape_type_change_recolors_every_curve(self):
+        # Axis draws its parts in their own colors. Changing to Circle must give the curve back the side color, and
+        # changing back to Axis must give the parts their colors again.
+        control = rig_name("c_00_L_CTRL")
+
+        def colors():
+            return [tuple(round(v, 3) for v in cmds.getAttr(shape + ".overrideColorRGB")[0]) for shape in curve_shapes(control)]
+
+        side_color = colors()[0]
+        cmds.setRigControlShape(control, shapeType="Axis")
+        axis_colors = colors()
+        self.assertEqual(len(set(axis_colors)), 3)
+        cmds.setRigControlShape(control, shapeType="Circle")
+        self.assertEqual(colors(), [side_color])
+        cmds.setRigControlShape(control, shapeType="Axis")
+        self.assertEqual(colors(), axis_colors)
+
     def test_missing_entries_are_skipped_and_extra_entries_ignored(self):
         self.save_edited()
         data = self.read_file()

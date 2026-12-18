@@ -283,6 +283,17 @@ class ControlDocExamples(RigTestCase):
         curves = cmds.listRelatives(ARM_CTRL, shapes=True, fullPath=True, type="nurbsCurve")
         self.assertEqual(len(curves), 1)
         self.assertAlmostEqual(cmds.getAttr(curves[0] + ".overrideColorA"), 0.5, places=5)
+        self.assertTrue(cmds.getAttr(curves[0] + ".alwaysDrawOnTop"))
+
+    def test_set_rig_control_shape_examples_run(self):
+        # The python block under '## Shapes' in docs/controls.md, run as written.
+        with open(CONTROLS_DOC, encoding="utf-8") as handle:
+            section = handle.read().split("## Shapes", 1)[1].split("## Shape file", 1)[0]
+        code = re.search(r"```python\s*\n(.*?)```", section, re.S).group(1)
+        exec(code, {"cmds": cmds})
+        self.assertEqual(cmds.getAttr(ARM_CTRL + ".shapeType"), "Circle")
+        state = json.loads(cmds.getAttr(ARM_CTRL + ".shapeState"))
+        self.assertEqual(state["transform"][0], 2)
 
 
 SKINNING_DOC = os.path.join(config.REPO_DIR, "docs", "skinning.md")

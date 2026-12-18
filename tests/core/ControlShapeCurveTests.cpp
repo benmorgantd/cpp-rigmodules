@@ -2,11 +2,14 @@
 
 #include "CoreTests.h"
 
+#include "core/ControlShapeFile.h"
 #include "core/ControlShapes.h"
+#include "core/RigTemplateValidation.h"
 
 #include <array>
 #include <cstddef>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -140,4 +143,86 @@ CORE_TEST(theCurvesAreTheSameEveryCall)
 		CHECK(&getShapeCurves(shapeType) == &getShapeCurves(shapeType));
 	}
 	CHECK(getShapeCurves(static_cast<ShapeType>(ShapeType::Count)).empty());
+}
+
+// The shape file stores a type and a matrix, and the curves are derived from them.
+
+CORE_TEST(curvePointsThroughTheIdentityAreTheLibraryPoints)
+{
+	const ShapeMatrix identity{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+	for (int i = 0; i < ShapeType::Count; ++i)
+	{
+		const ShapeType shapeType = static_cast<ShapeType>(i);
+		const std::vector<ShapeCurve>& library = getShapeCurves(shapeType);
+		const ShapeCurvePoints curves = getShapeCurvePoints(shapeType, identity);
+		CHECK(curves.size() == library.size());
+		for (std::size_t c = 0; c < curves.size(); ++c)
+		{
+			CHECK(curves[c].size() == library[c].points.size());
+			for (std::size_t p = 0; p < curves[c].size(); ++p)
+			{
+				CHECK(curves[c][p] == keyOf(library[c].points[p]));
+			}
+		}
+	}
+}
+
+CORE_TEST(aPointIsARowVectorThroughTheMatrix)
+{
+	// Scale 2 and a translation of (1, 2, 3) in the last row: p * m is 2p + t.
+	const ShapeMatrix transform{ 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 1, 2, 3, 1 };
+	const std::vector<ShapeCurve>& library = getShapeCurves(ShapeType::Box);
+	const ShapeCurvePoints curves = getShapeCurvePoints(ShapeType::Box, transform);
+	CHECK(curves.size() == library.size());
+	const ShapePoint& source = library[0].points[0];
+	CHECK(curves[0][0] == (Key{ 2 * source.x + 1, 2 * source.y + 2, 2 * source.z + 3 }));
+}
+
+CORE_TEST(aShapeStateRoundTripsAndABadOneIsRefused)
+{
+	const ShapeMatrix transform{ 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 3, 0, 4, 5, 6, 1 };
+	ShapeMatrix read{};
+	CHECK(parseShapeState(serializeShapeState(transform), read));
+	CHECK(read == transform);
+
+	// A text that is not a shape state leaves the output alone.
+	const ShapeMatrix before = read;
+	CHECK(!parseShapeState("", read));
+	CHECK(!parseShapeState("not json", read));
+	CHECK(!parseShapeState("{\"transform\":[1,2,3]}", read));
+	CHECK(!parseShapeState("{\"other\":1}", read));
+	CHECK(read == before);
+}
+
+CORE_TEST(aVersion3FileLoadsAndItsFilledFlagIsDropped)
+{
+	const std::string v3 = R"({"formatVersion":3,"controls":{"Left":{"arm":{"shapeType":"Circle","shapeTransform":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],"filled":true,"xray":false,"wireframeAlpha":0.5}}}})";
+	ControlShapeMap shapes;
+	ValidationReport report;
+	deserializeControlShapes(v3, shapes, report);
+	CHECK(!report.hasErrors());
+	CHECK(shapes["Left"]["arm"].shapeType == "Circle");
+	CHECK(!shapes["Left"]["arm"].xray);
+	CHECK(shapes["Left"]["arm"].wireframeAlpha == 0.5);
+
+	// Saved again it is a version 4 file with no fill and no points.
+	const std::string saved = serializeControlShapes(shapes);
+	CHECK(saved.find("\"formatVersion\": 4") != std::string::npos);
+	CHECK(saved.find("filled") == std::string::npos);
+	CHECK(saved.find("curves") == std::string::npos);
+}
+
+CORE_TEST(theMatrixIsSavedToFourPlaces)
+{
+	ControlShapeMap shapes;
+	ControlShape shape;
+	shape.shapeType = "Circle";
+	shape.transform[12] = 0.123456;
+	shapes["Left"]["arm"] = shape;
+
+	ControlShapeMap loaded;
+	ValidationReport report;
+	deserializeControlShapes(serializeControlShapes(shapes), loaded, report);
+	CHECK(!report.hasErrors());
+	CHECK(loaded["Left"]["arm"].transform[12] == 0.1235);
 }

@@ -2,6 +2,7 @@
 #include "core/ControlShapes.h"
 #include "maya/shared/RigControlScene.h"
 #include "maya/shared/RigTraversal.h"
+#include "maya/shared/Side.h"
 #include "maya/shared/Utilities.h"
 
 #include <array>
@@ -22,10 +23,6 @@
 
 namespace
 {
-	// The drawing overrides of a control's curve shapes, which carry its color and alpha.
-	constexpr const char* OverrideColorRGB{ "overrideColorRGB" };
-	constexpr const char* OverrideColorA{ "overrideColorA" };
-
 	const ControlShape* findShape(const ControlShapeMap& shapes, const ControlMarkup& markup)
 	{
 		auto sideIt = shapes.find(markup.side);
@@ -46,7 +43,7 @@ ControlShape ControlShapeScene::getControlShape(const MObject& oControl)
 	const MObjectArray oShapes = RigControlScene::getCurveShapes(oControl);
 	if (oShapes.length() > 0)
 	{
-		shape.wireframeAlpha = MFnDependencyNode(oShapes[0]).findPlug(OverrideColorA, false).asFloat();
+		shape.wireframeAlpha = RigControlScene::getCurveAlpha(oShapes[0]);
 		shape.xray = RigControlScene::getCurveXray(oShapes[0]);
 	}
 	// A control with no state, or a bad one, was placed with the identity.
@@ -70,35 +67,40 @@ MStatus ControlShapeScene::setControlShape(const MObject& oControl, const Contro
 
 	// A control keeps its first curves and only their points change, so a transform is never left without a shape. The points
 	// go to the curve's `create` input, since its control points are locked. A file with
-	// more curves than the control has adds shapes, and one with fewer deletes the extra ones. A new curve takes the color of the
-	// control's first one, which every shape of a control has but Axis.
+	// more curves than the control has adds shapes, and one with fewer deletes the extra ones. Every curve is colored again,
+	// by the control's side except for a part with a color of its own (Axis), so a change of shape type never leaves a
+	// curve in the old shape's part color. A control with no readable markup keeps the color of its first curve.
 	const MObjectArray oOldShapes = RigControlScene::getCurveShapes(oControl);
 	const MString controlName = MFnDependencyNode(oControl).name();
-	MColor color(1.0f, 1.0f, 1.0f);
-	if (oOldShapes.length() > 0)
+	MColor sideColor(1.0f, 1.0f, 1.0f);
+	ControlMarkup markup;
+	if (RigTraversal::getControlMarkup(oControl, markup))
 	{
-		const MPlug pColor = MFnDependencyNode(oOldShapes[0]).findPlug(OverrideColorRGB, false);
-		color = MColor(pColor.child(0).asFloat(), pColor.child(1).asFloat(), pColor.child(2).asFloat());
+		sideColor = getColorFromSide(getSideFromString(markup.side));
+	}
+	else if (oOldShapes.length() > 0)
+	{
+		sideColor = RigControlScene::getCurveColor(oOldShapes[0]);
 	}
 
+	const std::vector<ShapeCurve>& shapeCurves = getShapeCurves(shapeType);
 	const ShapeCurvePoints curves = getShapeCurvePoints(shapeType, shape.transform);
 	for (std::size_t c = 0; c < curves.size(); ++c)
 	{
-		MPointArray points;
-		for (const std::array<double, 3>& p : curves[c])
-		{
-			points.append(MPoint(p[0], p[1], p[2]));
-		}
+		const MPointArray points = RigControlScene::toPointArray(curves[c]);
+		const ShapeCurve& part = shapeCurves[c];
+		const MColor color = part.hasColor ? MColor(part.color.r, part.color.g, part.color.b) : sideColor;
 		const float alpha = static_cast<float>(shape.wireframeAlpha);
 		if (c < oOldShapes.length())
 		{
-			CHECK_MSTATUS_AND_RETURN_IT(RigControlScene::queueCurvePoints(dagMod, oOldShapes[static_cast<unsigned int>(c)], points));
-			const MPlug pAlpha = MFnDependencyNode(oOldShapes[static_cast<unsigned int>(c)]).findPlug(OverrideColorA, false);
-			CHECK_MSTATUS_AND_RETURN_IT(dagMod.newPlugValueFloat(pAlpha, alpha));
-			CHECK_MSTATUS_AND_RETURN_IT(RigControlScene::queueCurveXray(dagMod, oOldShapes[static_cast<unsigned int>(c)], shape.xray));
+			const MObject& oOld = oOldShapes[static_cast<unsigned int>(c)];
+			CHECK_MSTATUS_AND_RETURN_IT(RigControlScene::queueCurvePoints(dagMod, oOld, points));
+			CHECK_MSTATUS_AND_RETURN_IT(RigControlScene::queueCurveColor(dagMod, oOld, color, alpha));
+			CHECK_MSTATUS_AND_RETURN_IT(RigControlScene::queueCurveXray(dagMod, oOld, shape.xray));
 		}
 		else
 		{
+			// The path is known now: the control exists and the shape is named under it, so no collision renames it.
 			const MString shapeName = controlName + "Shape" + MString(std::to_string(c).c_str());
 			CHECK_MSTATUS_AND_RETURN_IT(RigControlScene::queueCurveShape(dagMod, oControl, points, color, alpha, shape.xray, shapeName));
 			CHECK_MSTATUS_AND_RETURN_IT(RigControlScene::queueCurveLock(dagMod, MFnDagNode(oControl).fullPathName() + "|" + shapeName));
@@ -227,16 +229,7 @@ MStatus ControlShapeScene::mirrorRigControlShapes(const MObject& oRigRoot, const
 		ControlShape shape = getControlShape(oSources[i]);
 		// The curves are the library shape through the transform, so through the mirror as well they are the same library
 		// shape through both matrices. The shape's type, xray and alpha come across as they are.
-		MMatrix mTransform;
-		for (unsigned int k = 0; k < 16; ++k)
-		{
-			mTransform[k / 4][k % 4] = shape.transform[k];
-		}
-		const MMatrix mMirroredTransform = mTransform * mToMirror;
-		for (unsigned int k = 0; k < 16; ++k)
-		{
-			shape.transform[k] = mMirroredTransform[k / 4][k % 4];
-		}
+		shape.transform = RigControlScene::toShapeMatrix(RigControlScene::toMatrix(shape.transform) * mToMirror);
 
 		status = setControlShape(oMirror, shape, dgMod);
 		if (!status)
