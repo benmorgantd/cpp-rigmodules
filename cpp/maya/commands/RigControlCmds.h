@@ -50,7 +50,7 @@ public:
 	static const char* aCommandString;
 
 private:
-	MDGModifier fDGMod;
+	MDagModifier fDGMod;
 };
 
 // cmds.getRigMirrorControl("rig:arm_00_L_CTRL") -> "arm_00_R_CTRL"
@@ -131,6 +131,40 @@ private:
 	MDagModifier fDagMod;
 };
 
+// cmds.getRigControlShapeTypes() -> the names of the control shapes, in the library's order. Each is a shapeType that setRigControlShape takes.
+class GetRigControlShapeTypesCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+};
+
+// cmds.setRigControlShape("rig:arm_00_L_CTRL", "rig:arm_01_L_CTRL", shapeType="Circle")
+//   -> the names of the controls changed. Rebuilds each control's curves from the library shape through a matrix, keeping its
+//   alpha, xray and color. A control's shapeState holds the matrix, which the new shape takes, so a shape change keeps the
+//   control's scale, translate and rotate. cmds.setRigControlShape(control, shapeTransform=[16 numbers]) sets the matrix
+//   (row-major, a point is a row vector) and keeps the shape type. Either flag may be given, or both. The tools edit a
+//   shape this way because the curves' control points are locked. Undoable.
+class SetRigControlShapeCmd : public MPxCommand
+{
+public:
+	MStatus doIt(const MArgList& args) override;
+	MStatus redoIt() override;
+	MStatus undoIt() override;
+	bool isUndoable() const override;
+
+	static void* creator();
+	static MSyntax newSyntax();
+	static const char* aCommandString;
+
+private:
+	MDagModifier fDagMod;
+};
+
 // cmds.mirrorRigControlShapes("rig:rigRoot", leftToRight=True)
 //   -> the names of the controls changed. Reflects every Left control's shape across world X = 0 onto its Right
 //   mirror (or Right onto Left with leftToRight=False), using rest world matrices. Undoable.
@@ -147,5 +181,5 @@ public:
 	static const char* aCommandString;
 
 private:
-	MDGModifier fDGMod;
+	MDagModifier fDGMod;
 };

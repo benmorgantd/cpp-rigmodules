@@ -15,7 +15,7 @@ import maya.api.OpenMaya as om
 import rigmodules.query
 from commands.test_two_bone_ik_cmds import SwitchTestCase
 from rigtest import config, fixtures
-from rigtest.case import RigTestCase, rig_name
+from rigtest.case import rig_controls, rig_name, RigTestCase
 from rigtest.cases import add_pose_cases
 from rigtest.jointclips import SolveTestCase, rig_root
 from rigtest.module_contract import ModuleContract
@@ -135,7 +135,7 @@ class AnchoredRibbonBehaviour(RigTestCase):
         elbow bind joint stays on the elbow and the last one on the hand, at (4 - 2.8284, 2.8284, 0)."""
         template = edited("ribbon_anchored_arm", [{"set": "/rigModules/1/moduleArgs/controlCount", "value": 1}])
         self.build(template, self.make_skeleton("limb_arm"))
-        self.assertEqual(sorted(n.split(":")[-1] for n in cmds.ls(rig_name("armRibbonIK_*"), type="rigControlNode")), ["armRibbonIK_01_L_CTRL"])
+        self.assertEqual(sorted(n.split(":")[-1] for n in rig_controls(rig_name("armRibbonIK_*"))), ["armRibbonIK_01_L_CTRL"])
         self.assertWorldTranslation(rig_name("armRibbonIK_01_L_CTRL"), [4, 0, 0])
         cmds.setAttr(rig_name(SETTINGS + ".ikFkBlend"), 0)
         cmds.setAttr(rig_name("lowerArm_00_L_CTRL.rotateZ"), 45)

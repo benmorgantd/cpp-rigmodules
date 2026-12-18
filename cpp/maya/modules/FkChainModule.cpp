@@ -113,7 +113,7 @@ RigModuleBuildResult FkChainModuleNode::createModule(
 
 		// Create control and flush modifier
 		MFnTransform fnJoint(oJoint);
-		MObject oControlTransform = RigControlNode::createRigControl(dagMod, fnJoint.name(), shapeType, side, controlMarkups[i], MEulerRotation::kXYZ);
+		MObject oControlTransform = RigControlScene::createRigControl(dagMod, fnJoint.name(), shapeType, side, controlMarkups[i], MEulerRotation::kXYZ);
 
 		RigModuleSocketInfo socketInfo;
 		socketInfo.oTransform = oControlTransform;

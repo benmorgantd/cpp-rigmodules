@@ -1,7 +1,8 @@
 """Starts the manual VP2 shape gallery (gallery.py) in a Maya window and reports the result. Run it through
 ViewportGallery.cmd. Not part of the suite: see tests/README.md.
 
-Usage: mayapy run_gallery.py [PLUGIN]    (default: the Release build)
+Usage: mayapy run_gallery.py [PLUGIN] [SCRIPT]    (default: the Release build, gallery.py; curve_gallery.py checks
+native curve controls)
 """
 import os
 import shutil
@@ -31,7 +32,8 @@ def main():
 
     env = mayalaunch.child_environment(extra={"RIG_GALLERY_PLUGIN": plugin_copy, "RIG_GALLERY_OUT": out})
     print("Starting Maya. It opens a window, playblasts, and closes by itself.")
-    result = mayalaunch.run_gui(os.path.join(os.path.dirname(os.path.abspath(__file__)), "gallery.py"),
+    script = sys.argv[2] if len(sys.argv) > 2 else "gallery.py"
+    result = mayalaunch.run_gui(os.path.join(os.path.dirname(os.path.abspath(__file__)), script),
                                 env, TIMEOUT_SECONDS)
 
     log = os.path.join(out, "log.txt")

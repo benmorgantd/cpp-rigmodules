@@ -200,7 +200,7 @@ RigModuleBuildResult FkHierarchyModuleNode::createModule(
 		}
 
 		MFnTransform fnJoint(oJoints[i]);
-		oControls[i] = RigControlNode::createRigControl(dagMod, fnJoint.name(), shapeType, side, controlMarkups[i], MEulerRotation::kXYZ);
+		oControls[i] = RigControlScene::createRigControl(dagMod, fnJoint.name(), shapeType, side, controlMarkups[i], MEulerRotation::kXYZ);
 
 		RigModuleSocketInfo socketInfo;
 		socketInfo.oTransform = oControls[i];

@@ -486,7 +486,7 @@ namespace Part
 				controlBaseName = MFnDependencyNode(input.oJoint).name();
 			}
 
-			oControls[slot] = RigControlNode::createRigControl(dagMod, controlBaseName, shapeType, side, input.controlMarkup, MEulerRotation::kXYZ);
+			oControls[slot] = RigControlScene::createRigControl(dagMod, controlBaseName, shapeType, side, input.controlMarkup, MEulerRotation::kXYZ);
 			// FK lower under FK upper and FK end under FK lower. The IK, pole and settings controls stay out of the FK
 			// hierarchy: visibility inherits through the DAG, and the FK controls hide in IK (section 3.2).
 			if (slot == TwoBoneIkSlot::Lower || slot == TwoBoneIkSlot::End)
@@ -603,7 +603,7 @@ namespace Part
 		};
 		for (const auto& [slot, oVisibleAttr] : visibility)
 		{
-			status = dagMod.connect(MPlug(oModule, oVisibleAttr), MPlug(oControls[slot], RigControlNode::aShown));
+			status = dagMod.connect(MPlug(oModule, oVisibleAttr), RigControlScene::getShownPlug(oControls[slot]));
 			CHECK_MSTATUS_AND_RETURN_IT(status);
 			status = DagUtils::queueLockAndHideVisibility(oControls[slot], dagMod);
 			CHECK_MSTATUS_AND_RETURN_IT(status);

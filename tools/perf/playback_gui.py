@@ -27,6 +27,11 @@ RUNS = [("parallel", True), ("parallel", False), ("serial", True), ("serial", Fa
 _state = {"frames": 0, "frame": 1, "min": 1, "max": 1, "running": False}
 
 
+def rig_controls():
+    """A rig's controls are native transforms that carry controlMarkup (rigControlNode is only guide pins and markers)."""
+    return [t for t in cmds.ls(type="transform", long=True) if cmds.attributeQuery("controlMarkup", node=t, exists=True)]
+
+
 def log(message):
     print(message)
     with open(os.path.join(OUT, "log.txt"), "a", encoding="utf-8") as handle:
@@ -94,8 +99,8 @@ def run():
     frame_max = cmds.playbackOptions(query=True, maxTime=True)
     _state["min"] = int(frame_min)
     _state["max"] = int(frame_max)
-    log("scene %s, frames %d-%d, %d joints, %d rigControlNodes" % (
-        os.path.basename(SCENE), frame_min, frame_max, len(cmds.ls(type="joint")), len(cmds.ls(type="rigControlNode"))))
+    log("scene %s, frames %d-%d, %d joints, %d controls" % (
+        os.path.basename(SCENE), frame_min, frame_max, len(cmds.ls(type="joint")), len(rig_controls())))
     log("display: %s" % cmds.about(version=True))
     start_run(0, editor)
 

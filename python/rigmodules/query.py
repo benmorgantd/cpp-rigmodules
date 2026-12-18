@@ -111,7 +111,6 @@ class IkFkLimb:
 
 
 RIG_ROOT_TYPE = "rigRootModule"
-RIG_CONTROL_TYPE = "rigControlNode"
 TWO_BONE_IK_TYPE = "TwoBoneIk"
 IK_FK_BLEND_CHANNEL = "ikFkBlend"
 
@@ -216,9 +215,15 @@ def get_rig_controls(
 def find_control(node: str) -> RigControl | None:
     """The RigControl for a rig control, or None for any other node. Raises RuntimeError for a missing node or a
     broken control."""
-    if cmds.nodeType(node) != RIG_CONTROL_TYPE:
+    if not is_control(node):
         return None
     return get_control(node)
+
+
+def is_control(node: str) -> bool:
+    """Whether the node is a rig control: a transform that carries `controlMarkup`. A control has no node type of its own, so
+    `cmds.ls(type=...)` cannot find one. Raises RuntimeError for a missing node."""
+    return cmds.nodeType(node) == "transform" and cmds.attributeQuery("controlMarkup", node=node, exists=True)
 
 
 def get_control(node: str) -> RigControl:

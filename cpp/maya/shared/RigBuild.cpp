@@ -667,8 +667,9 @@ namespace
 	}
 
 	// Write phase, after the first doIt. Locks every control's rotate order, which its module set when it created
-	// the control. Queued as MEL because MDagModifier has no lock call, and so that undo and redo replay it.
-	MStatus queueRotateOrderLocks(const MObject& oRigRoot, MDagModifier& dagMod)
+	// the control, and the control points of its curve shapes (RigControlScene::queueCurveLock). Queued as MEL because
+	// MDagModifier has no lock call, and so that undo and redo replay it.
+	MStatus queueControlLocks(const MObject& oRigRoot, MDagModifier& dagMod)
 	{
 		MObjectArray oControls;
 		MStatus status = RigTraversal::getRigControls(oRigRoot, RigControlFilter{}, oControls);
@@ -680,6 +681,14 @@ namespace
 			CHECK_MSTATUS_AND_RETURN_IT(status);
 			status = dagMod.commandToExecute(MString("setAttr -lock true ") + MelUtils::quoted(fnControl.fullPathName() + ".rotateOrder"));
 			CHECK_MSTATUS_AND_RETURN_IT(status);
+
+			const MObjectArray oCurves = RigControlScene::getCurveShapes(oControls[i]);
+			for (unsigned int c = 0; c < oCurves.length(); ++c)
+			{
+				const MFnDagNode fnCurve(oCurves[c], &status);
+				CHECK_MSTATUS_AND_RETURN_IT(status);
+				CHECK_MSTATUS_AND_RETURN_IT(RigControlScene::queueCurveLock(dagMod, fnCurve.fullPathName()));
+			}
 		}
 		return dagMod.doIt();
 	}
@@ -912,10 +921,10 @@ namespace
 			return status;
 		}
 
-		status = queueRotateOrderLocks(oRigRoot, dagMod);
+		status = queueControlLocks(oRigRoot, dagMod);
 		if (!status)
 		{
-			MGlobal::displayError("Failed locking the controls' rotate orders.");
+			MGlobal::displayError("Failed locking the controls' rotate orders and curve points.");
 			dagMod.undoIt();
 			return status;
 		}

@@ -20,7 +20,7 @@ import maya.api.OpenMaya as om
 
 import rigmodules.query
 from rigtest import config, jointclips
-from rigtest.case import rig_name
+from rigtest.case import rig_controls, rig_name
 
 
 def _world_matrix(node):
@@ -48,7 +48,7 @@ def assert_one_solve_fills_every_output(testcase, module):
                if plug.split(".")[-1].split("[")[0] in OUTPUT_ARRAYS]
     testcase.assertGreater(len(set(p.split("[")[0] for p in outputs)), 1, "%s has too few connected outputs to compare" % module)
     cmds.evaluationManager(mode="off")
-    control = (cmds.listConnections(module, source=True, destination=False, type="rigControlNode") or [None])[0]
+    control = ([c for c in cmds.listConnections(module, source=True, destination=False, type="transform") or [] if cmds.attributeQuery("controlMarkup", node=c, exists=True)] or [None])[0]
     testcase.assertIsNotNone(control, "%s has no control to pose" % module)
     cmds.setAttr(control + ".rotateX", 7.0)
     cmds.dgtimer(on=True, reset=True)
@@ -94,7 +94,7 @@ class ModuleContract:
 
     def test_contract_nothing_inherits_transform(self):
         self._build()
-        nodes = (cmds.ls(rig_name("*"), type="rigControlNode") or []) + (cmds.ls(rig_name("*"), type="joint") or [])
+        nodes = (rig_controls(rig_name("*")) or []) + (cmds.ls(rig_name("*"), type="joint") or [])
         inheriting = [n for n in nodes if cmds.getAttr(n + ".inheritsTransform")]
         self.assertEqual(inheriting, [], "inheritsTransform must be off on every control and joint: %s" % inheriting)
 
@@ -104,7 +104,7 @@ class ModuleContract:
         self._build()
         joints = cmds.ls(rig_name("*"), type="joint")
         rest = {j: _world_matrix(j) for j in joints}
-        for control in cmds.ls(rig_name("*"), type="rigControlNode"):
+        for control in rig_controls(rig_name("*")):
             for channel in rigmodules.query.get_control_channels(control):
                 if channel.type in ("enum", "bool"):
                     continue
@@ -126,7 +126,7 @@ class ModuleContract:
         """A module owns its controls' rotate orders: set at creation, locked after the build, and
         still locked after undo and redo."""
         self._build()
-        controls = cmds.ls(rig_name("*"), type="rigControlNode")
+        controls = rig_controls(rig_name("*"))
         self.assertTrue(controls)
         for phase in ("built", "redone"):
             for control in controls:
@@ -134,7 +134,7 @@ class ModuleContract:
             if phase == "built":
                 cmds.undo()
                 cmds.redo()
-                controls = cmds.ls(rig_name("*"), type="rigControlNode")
+                controls = rig_controls(rig_name("*"))
 
     def test_contract_undo_redo_round_trip(self):
         self._build()
@@ -156,9 +156,9 @@ class ModuleContract:
 
     def _pose_every_transform(self):
         """Moves every plain channel of every control off rest, and returns {control: transform values}."""
-        for control in cmds.ls(rig_name("*"), type="rigControlNode"):
+        for control in rig_controls(rig_name("*")):
             self._pose_channels(control)
-        return {c: jointclips.values_of(c) for c in cmds.ls(rig_name("*"), type="rigControlNode")}
+        return {c: jointclips.values_of(c) for c in rig_controls(rig_name("*"))}
 
     def _sidecar_for_what_joints_cannot_give(self, root, folder):
         """A pose file holding the posed rig's Layout controls (no joints can give them) and its non-transform channels."""

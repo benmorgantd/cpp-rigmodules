@@ -700,13 +700,13 @@ MStatus RigModuleNodeBase::resolveControlChildPlug(const MObject& oControl, MObj
 	}
 
 	MFnDependencyNode fnControl(oControl);
-	if (fnControl.typeId() != RigControlNode::id)
+	if (!RigControlScene::isRigControl(oControl))
 	{
 		MGlobal::displayError(MString("Not a rig control: ") + fnControl.name());
 		return MStatus::kFailure;
 	}
 
-	MPlug pRigModule(oControl, RigControlNode::aRigModule);
+	MPlug pRigModule = RigControlScene::getModulePlug(oControl);
 	MPlug pModuleSource = pRigModule.source(&status);
 	if (!status || pModuleSource.isNull() || !pModuleSource.isElement())
 	{

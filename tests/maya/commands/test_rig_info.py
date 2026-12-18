@@ -6,7 +6,7 @@ from maya import cmds
 
 import rigmodules.query
 from rigtest import config
-from rigtest.case import RigTestCase, rig_name
+from rigtest.case import RigTestCase, rig_controls, rig_name
 
 TEMPLATE = "layout_rig"    # rigName "fktest", rigVersion 1
 SKELETON = "layout_rig"
@@ -41,7 +41,7 @@ class GetRigInfo(RigTestCase):
 
     def test_every_control_and_module_reports_the_same_rig(self):
         expected = self.info(self.rig_root)
-        nodes = cmds.ls(type="rigControlNode") + cmds.ls(type=["layoutModule", "fkChainModule"])
+        nodes = rig_controls() + cmds.ls(type=["layoutModule", "fkChainModule"])
         self.assertGreater(len(nodes), 2)
         for node in nodes:
             self.assertEqual(self.info(node), expected, node)

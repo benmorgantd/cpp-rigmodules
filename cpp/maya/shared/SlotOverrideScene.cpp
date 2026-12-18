@@ -1,7 +1,7 @@
 #include "maya/shared/SlotOverrideScene.h"
 #include "core/Constants.h"
 #include "maya/ModuleRegistry.h"
-#include "maya/nodes/RigControlNode.h"
+#include "maya/shared/RigControlScene.h"
 #include "maya/shared/RigModule.h"
 #include "maya/shared/RigPoseScene.h"
 #include "maya/shared/RigTraversal.h"
@@ -169,11 +169,11 @@ namespace
 
 bool SlotOverrideScene::findSlotTarget(const MObject& oControl, MObject& oOutModule, unsigned int& outSlot)
 {
-	if (oControl.isNull() || MFnDependencyNode(oControl).typeId() != RigControlNode::id)
+	if (!RigControlScene::isRigControl(oControl))
 	{
 		return false;
 	}
-	const MPlug pModuleSource = MPlug(oControl, RigControlNode::aRigModule).source();
+	const MPlug pModuleSource = RigControlScene::getModulePlug(oControl).source();
 	if (pModuleSource.isNull() || !pModuleSource.isElement())
 	{
 		return false;

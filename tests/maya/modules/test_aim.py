@@ -1,7 +1,7 @@
 """Aim module: contract tests, pose cases from fixtures/poses/aim, and Aim-only behaviour."""
 from maya import cmds
 
-from rigtest.case import RigTestCase, rig_name
+from rigtest.case import rig_controls, rig_name, RigTestCase
 from rigtest.cases import add_pose_cases
 from rigtest.module_contract import ModuleContract
 
@@ -76,7 +76,7 @@ class AimBehaviour(RigTestCase):
 
     def test_target_and_up_get_controls_aim_joint_does_not(self):
         self.build_standard("aim_basic", "aim_basic")
-        controls = sorted(n.split(":")[-1] for n in cmds.ls(rig_name("*"), type="rigControlNode")
+        controls = sorted(n.split(":")[-1] for n in rig_controls(rig_name("*"))
                           if not n.split(":")[-1].startswith("layout_"))
         self.assertEqual(controls, ["eyeTarget_00_R_CTRL", "eyeUp_00_R_CTRL"])
 

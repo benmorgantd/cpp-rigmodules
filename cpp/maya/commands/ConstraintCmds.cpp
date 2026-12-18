@@ -349,7 +349,7 @@ MStatus SetConstraintWeightsCmd::doIt(const MArgList& args)
 		return MStatus::kFailure;
 	}
 	const MTypeId nodeType = MFnDependencyNode(oNode).typeId();
-	const bool isControl = nodeType == RigControlNode::id;
+	const bool isControl = RigControlScene::isRigControl(oNode);
 	if (nodeType != RigConstraintNode::id && !isControl)
 	{
 		MGlobal::displayError(constraintName + " is not a rigConstraint node or a rig control.");

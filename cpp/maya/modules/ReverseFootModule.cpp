@@ -828,7 +828,7 @@ RigModuleBuildResult ReverseFootModuleNode::createModule(
 
 	// 2. The toe FK control (phase 4): rotate only, at the toe's rest, carried by the actual ankle. It is named from the toe's usage and FK, so it
 	// does not take the toe joint's own name, and its joints are the module's: the control has no joint of its own.
-	const MObject oToeFk = RigControlNode::createRigControl(dagMod, MString(plan.toeFkUsage.c_str()), shapeType, side, plan.toeFkMarkup, MEulerRotation::kXYZ);
+	const MObject oToeFk = RigControlScene::createRigControl(dagMod, MString(plan.toeFkUsage.c_str()), shapeType, side, plan.toeFkMarkup, MEulerRotation::kXYZ);
 	status = wireControl(oModule, oToeFk, ReverseFootSlot::ToeFk, plan.mToeJointRests[0], dagMod);
 	CHECK_MSTATUS_AND_RETURN(status, result);
 
@@ -874,7 +874,7 @@ RigModuleBuildResult ReverseFootModuleNode::createModule(
 	CHECK_MSTATUS_AND_RETURN(status, result);
 
 	// The blend decides when the toe FK control is visible: below blend 1. The limb hides its own handle, which holds the channels.
-	status = dagMod.connect(MPlug(oModule, aFkVisible), MPlug(oToeFk, RigControlNode::aShown));
+	status = dagMod.connect(MPlug(oModule, aFkVisible), RigControlScene::getShownPlug(oToeFk));
 	CHECK_MSTATUS_AND_RETURN(status, result);
 	status = DagUtils::queueLockAndHideVisibility(oToeFk, dagMod);
 	CHECK_MSTATUS_AND_RETURN(status, result);

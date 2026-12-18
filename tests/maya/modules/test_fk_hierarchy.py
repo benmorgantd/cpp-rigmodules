@@ -9,7 +9,7 @@ import json
 from maya import cmds
 
 from rigtest import fixtures
-from rigtest.case import CapturedWarnings, RigTestCase, rig_name
+from rigtest.case import CapturedWarnings, rig_controls, rig_name, RigTestCase
 from rigtest.cases import add_pose_cases
 from rigtest.module_contract import ModuleContract
 
@@ -34,7 +34,7 @@ add_pose_cases(FkHierarchyPoses, "fkhierarchy")
 
 
 def _control_names():
-    return sorted(n.split(":")[-1] for n in cmds.ls(rig_name("*"), type="rigControlNode") if not n.split(":")[-1].startswith("layout_"))
+    return sorted(n.split(":")[-1] for n in rig_controls(rig_name("*")) if not n.split(":")[-1].startswith("layout_"))
 
 
 def _parent_of(control):

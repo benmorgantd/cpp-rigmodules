@@ -4,7 +4,7 @@
 #include "maya/nodes/Fixup.h"
 #include "maya/nodes/PoseSolver.h"
 #include "maya/nodes/Remap.h"
-#include "maya/nodes/RigControlNode.h"
+#include "maya/shared/RigControlScene.h"
 #include "maya/shared/RigModule.h"
 
 #include <maya/MDagPath.h>
@@ -33,7 +33,7 @@ bool NamingScene::getKind(const MObject& oNode, NamingConvention::Kind& outKind)
 		outKind = NamingConvention::Kind::Marker;
 		return true;
 	}
-	if (fnNode.typeId() == RigControlNode::id)
+	if (RigControlScene::isRigControl(oNode))
 	{
 		outKind = NamingConvention::Kind::Control;
 		return true;

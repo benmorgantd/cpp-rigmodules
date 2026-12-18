@@ -300,6 +300,9 @@
     <ClCompile Include="maya\shared\ControlShapeScene.cpp">
       <Filter>maya\shared</Filter>
     </ClCompile>
+    <ClCompile Include="maya\shared\RigControlScene.cpp">
+      <Filter>maya\shared</Filter>
+    </ClCompile>
     <ClCompile Include="maya\shared\ControlSpaceScene.cpp">
       <Filter>maya\shared</Filter>
     </ClCompile>
@@ -678,6 +681,9 @@
       <Filter>maya\shared</Filter>
     </ClInclude>
     <ClInclude Include="maya\shared\ControlShapeScene.h">
+      <Filter>maya\shared</Filter>
+    </ClInclude>
+    <ClInclude Include="maya\shared\RigControlScene.h">
       <Filter>maya\shared</Filter>
     </ClInclude>
     <ClInclude Include="maya\shared\ControlSpaceScene.h">

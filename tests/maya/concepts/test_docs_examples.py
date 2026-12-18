@@ -13,7 +13,7 @@ import re
 from maya import cmds
 
 from rigtest import config, fixtures
-from rigtest.case import RigTestCase, rig_name
+from rigtest.case import rig_controls, rig_name, RigTestCase
 
 README = os.path.join(config.REPO_DIR, "README.md")
 TEMPLATES_DOC = os.path.join(config.REPO_DIR, "docs", "templates.md")
@@ -279,8 +279,21 @@ class ControlDocExamples(RigTestCase):
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(controls_doc_shape_file())
         self.assertEqual([c.split(":")[-1] for c in cmds.loadRigControlShapes(self.root, file=path)], ["arm_00_L_CTRL"])
-        self.assertEqual(cmds.getAttr(ARM_CTRL + ".shapeType", asString=True), "Circle")
-        self.assertAlmostEqual(cmds.getAttr(ARM_CTRL + ".wireframeAlpha"), 0.5, places=5)
+        self.assertEqual(cmds.getAttr(ARM_CTRL + ".shapeType"), "Circle")
+        curves = cmds.listRelatives(ARM_CTRL, shapes=True, fullPath=True, type="nurbsCurve")
+        self.assertEqual(len(curves), 1)
+        self.assertAlmostEqual(cmds.getAttr(curves[0] + ".overrideColorA"), 0.5, places=5)
+        self.assertTrue(cmds.getAttr(curves[0] + ".alwaysDrawOnTop"))
+
+    def test_set_rig_control_shape_examples_run(self):
+        # The python block under '## Shapes' in docs/controls.md, run as written.
+        with open(CONTROLS_DOC, encoding="utf-8") as handle:
+            section = handle.read().split("## Shapes", 1)[1].split("## Shape file", 1)[0]
+        code = re.search(r"```python\s*\n(.*?)```", section, re.S).group(1)
+        exec(code, {"cmds": cmds})
+        self.assertEqual(cmds.getAttr(ARM_CTRL + ".shapeType"), "Circle")
+        state = json.loads(cmds.getAttr(ARM_CTRL + ".shapeState"))
+        self.assertEqual(state["transform"][0], 2)
 
 
 SKINNING_DOC = os.path.join(config.REPO_DIR, "docs", "skinning.md")
@@ -792,7 +805,7 @@ class FkHierarchyDocExample(RigTestCase):
     def test_modules_doc_entry_builds_the_controls_and_sockets_it_describes(self):
         entry = json.loads(doc_code_block(MODULES_DOC, "## FkHierarchy", "json"))
         self.build({"rigVersion": 1, "rigTemplateName": "Doc", "rigAuthor": "you", "rigModules": [entry]}, self.make_skeleton("fk_hierarchy"))
-        controls = sorted(n.split(":")[-1] for n in cmds.ls(rig_name("*"), type="rigControlNode") if not n.split(":")[-1].startswith("layout_"))
+        controls = sorted(n.split(":")[-1] for n in rig_controls(rig_name("*")) if not n.split(":")[-1].startswith("layout_"))
         # The handle is a terminator: it has a control, and the grip and gripEnd below it do not.
         self.assertEqual(controls, ["handle_00_M_CTRL", "magTip_00_M_CTRL", "mag_00_M_CTRL", "root_00_M_CTRL", "trigger_00_M_CTRL"])
         module = rig_name(entry["name"])

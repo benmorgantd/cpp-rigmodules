@@ -1,6 +1,6 @@
 # Controls
 
-Every control is a `rigControlNode`: a transform that draws its own shape in Viewport 2.0. Its module creates it and computes its world matrix. This page covers what a control carries besides its transform: its markup, its channels, its shape, and the shape file that saves shapes between builds.
+Every rig control is a native `transform` with one degree-1 `nurbsCurve` shape for each connected part of its shape, so Maya draws, selects and isolates it like any curve. It carries `controlMarkup`, `rigModule`, `shapeType`, `shapeState` and `shown` as attributes of its own. Its module creates it and computes its world matrix. (Guide pins, markers and pose-solver ghosts are still `rigControlNode`s, so `cmds.ls(type="rigControlNode")` does not find a rig's controls: use `rigmodules.query.is_control` or [`getRigControls`](commands.md#getrigcontrols).) This page covers what a control carries besides its transform: its markup, its channels, its shape, and the shape file that saves shapes between builds.
 
 ## Control markup
 
@@ -35,17 +35,23 @@ A control's channels are its keyable attributes that aren't locked or driven: th
 
 ## Shapes
 
-A control's shape is set by these attributes:
+A control's shape is a library shape through a matrix. It is held by:
 
-| Attribute | Meaning |
+| Where | Meaning |
 |---|---|
-| `shapeType` | The shape (list below). Templates set it per module with `shapeType`. |
-| `shapeTransform` | Matrix from shape space to the control's object space: scale, rotate and offset the shape without moving the control |
-| `filled` | Off by default. When on, fills the shape at 0.75 of the wire's alpha, with the wire drawn on top. Every shape can be filled. |
-| `xray` | On by default. Draws the control in front of meshes and other geometry. Not saved in the shape file. |
-| `wireframeColor`, `wireframeAlpha` | Color. The build sets the color from the module's side. `wireframeAlpha` (0 to 1) is saved in the shape file, the color is not. |
+| `shapeType` (string attribute) | The library shape (list below). Templates set it per module with `shapeType`. |
+| `shapeState` (string attribute) | JSON, `{"transform": [16 numbers]}`: the row-major matrix (a point is a row vector, `p * m`) that took the library shape to the curves. A rig built before this attribute existed reads as the identity until it is rebuilt. |
+| each curve's `alwaysDrawOnTop` | Xray: draws the control in front of meshes. On by default. Saved in the shape file. |
+| each curve's `overrideColorRGB`, `overrideColorA` | Color and alpha. The build sets the color from the module's side. Alpha (0 to 1) is saved in the shape file, the color is not. |
 
-Every shape is a small mesh: its edges draw the wire and its faces draw the fill. At scale 1 every shape fits a cube from -1 to 1, and `shapeTransform` scales every shape freely on every axis, round ones included.
+The curves' control points are locked, so a hand-moved point can't leave `shapeState` saying something the curve no longer is, and the shape file never stores points. Change a shape with [`setRigControlShape`](commands.md#setrigcontrolshape), which sets the type, the matrix or both and keeps alpha, xray and color. A shape has no fill. At scale 1 every shape fits a cube from -1 to 1, and the matrix scales every shape freely on every axis, round ones included.
+
+```python
+cmds.setRigControlShape("hero_body:arm_00_L_CTRL", shapeType="Circle")
+cmds.setRigControlShape("hero_body:arm_00_L_CTRL", shapeTransform=[2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1])
+```
+
+Every shape is traced from a small mesh: its wire edges become the curves. A shape with separate parts (`Axis`, `Pivot`, `CircleArrow`, `CircleStick`, `ArchedDoubleArrow`) is more than one curve under the control.
 
 **Orientation**, so a shape on a joint with +X down the bone needs no rotation:
 
@@ -53,17 +59,13 @@ Every shape is a small mesh: its edges draw the wire and its faces draw the fill
 |---|---|---|
 | Rings | `Circle`, `Square`, `Triangle`, `PointedCircle`, `HalfCircleArrow`, `CircleArrow` | Flat in the YZ plane, facing +X, so they wrap the bone. The circle arrows show a rotation about it. |
 | Pointers | `SingleArrow`, `FourArrow`, `CircleStick`, `ArchedDoubleArrow` | Point down +X. The flat ones lie in the XZ plane. `ArchedDoubleArrow` arches over +Y with its tips at x = -1 and 1. |
-| Solids | `Box`, `Sphere`, `Cylinder`, `Capsule`, `Dome`, `Diamond`, `Pivot` | Round ones run along +X. `Capsule` fills the cube like `Box` (its round ends are flattened along X), and `Dome` bulges toward +X. `Pivot` is three flat double arrows, one per axis. `Axis` is three arrows from the origin down +X, +Y and +Z, drawn red, green and blue like Maya's manipulator (the selection colour when selected, and `wireframeColor` is not used): it is the marker locators' shape. |
+| Solids | `Box`, `Sphere`, `Cylinder`, `Capsule`, `Dome`, `Diamond`, `Pivot` | Round ones run along +X. `Capsule` fills the cube like `Box` (its round ends are flattened along X), and `Dome` bulges toward +X. `Pivot` is three flat double arrows, one per axis. `Axis` is three arrows from the origin down +X, +Y and +Z, drawn red, green and blue like Maya's manipulator, each of its six curves in its own color: it is the marker locators' shape. Setting a control's shape to `Axis` colors the parts the same way, and setting it to another shape colors every curve by the control's side. |
 
 The shape data is generated by `tools/generate_control_shapes.py` into `cpp/core/ControlShapeLibrary.cpp`. To change a shape, edit the generator, rerun it with mayapy and rebuild.
 
-The control's bounding box (`boundingBoxMin`, `boundingBoxMax`) follows `shapeTransform`, so framing a control (F) frames its shape.
+The control's bounding box is its curves', so framing a control (F) frames its shape. A control's `shown` attribute, which a module drives, is connected to each curve's `visibility`: a control that is not `shown` draws nothing and can't be picked, while its DAG children are unaffected.
 
-Set the shape attributes. Don't drive them with a connection that animates: the control reads its shape and bounds again only when one of them is edited, and parallel evaluation doesn't report a change that arrives through a connection during playback.
-
-A selected control draws in the selection color with a thicker wire. A control that is only highlighted, because a control above it is selected, draws fainter and keeps its normal wire width.
-
-**Profiling:** the control's draw callbacks report to Maya's Profiler in the `RigModules` category (`rigControl prepareForDraw`, `rigControl addUIDrawables`, `rigControl boundingBox` and others). During playback they don't run: Viewport 2.0 keeps each control's drawing and moves it with the control's matrix. They run when a control is first drawn, when its shape attributes change and when its selection state changes.
+Maya draws the curves, so selection, display layers and isolate select behave as they do for any curve.
 
 ## Shape file
 
@@ -77,13 +79,13 @@ cmds.loadRigControlShapes("hero_body:rigRootModule1", file="C:/assets/hero/shape
 
 ```json
 {
-    "formatVersion": 2,
+    "formatVersion": 4,
     "controls": {
         "Left": {
             "arm": {
                 "shapeType": "Circle",
                 "shapeTransform": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
-                "filled": false,
+                "xray": true,
                 "wireframeAlpha": 0.5
             }
         }
@@ -91,9 +93,10 @@ cmds.loadRigControlShapes("hero_body:rigRootModule1", file="C:/assets/hero/shape
 }
 ```
 
-- `controls` maps side, then usage, to one control's `shapeType`, `shapeTransform` (16 numbers, row-major), `filled` and `wireframeAlpha` (0 to 1). Every key is required, and unknown keys are errors.
+- `controls` maps side, then usage, to one control's `shapeType`, `shapeTransform` (16 numbers, row-major, rounded to 4 places), `xray` (true or false) and `wireframeAlpha` (0 to 1). Every key is required, and unknown keys are errors.
+- The file never holds curve points. Loading rebuilds each control's curves from its `shapeType` through its `shapeTransform`, so a point moved by hand is not saved (the points are locked: change a shape with `setRigControlShape`).
 - Color is not saved. It comes from the side of the module a control is built on. Alpha is saved, because the build doesn't set it.
-- Version 1 files had no `wireframeAlpha`. They still load, with alpha 1, the attribute's default. The next save writes version 2.
+- Older files still load and the next save writes version 4. Version 1 had no `wireframeAlpha` (loaded as 1), version 2 had no `xray` (loaded as true, as every control drew), and version 3 had a `filled` flag, which is dropped.
 - Loading checks the whole file first. Any error loads nothing.
 - A control with no entry keeps its shape, and an entry with no control is skipped. Both print a warning.
 

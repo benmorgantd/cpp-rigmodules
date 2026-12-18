@@ -39,7 +39,7 @@ One line per decision, in number order. Read the entry itself before changing an
 | D23 | All C++ under `cpp/`, with its project | Decided | [foundations](decisions/foundations.md) |
 | D24 | mayadev depends on RigModules, never the reverse | Decided | [foundations](decisions/foundations.md) |
 | D25 | Controls carry markup, and tools find them by traversal | Decided | [controls](decisions/controls.md) |
-| D26 | Every control shape is a fillable mesh, with one orientation convention, and per-rig shape files | Decided | [controls](decisions/controls.md) |
+| D26 | Every control shape is a fillable mesh, with one orientation convention, and per-rig shape files (amended 2026-12-17: a rig control's shape is native curves, no fill, shape file version 4 stores the shape type and a matrix, never points, D104) | Decided | [controls](decisions/controls.md) |
 | D27 | Space switches match through the control's values, with no stored offsets (amended 2026-12-16: the match reads the module's output before and after, so no `spaceDelta` and no copied blend maths) | Decided (amended 2026-12-17: no owned enum, so no "does no matching" case, D103) | [controls](decisions/controls.md) |
 | D28 | Modules and constraints mirror through the template, by side swap | Decided | [controls](decisions/controls.md) |
 | D29 | The asset owns its namespace, its rig variants and its files | Decided | [assets](decisions/assets.md) |
@@ -50,7 +50,7 @@ One line per decision, in number order. Read the entry itself before changing an
 | D34 | The animation interface is the keyable channels, with rests set by the build | Decided (amended 2026-12-17: the pole's `space` channel removed, D103) | [controls](decisions/controls.md) |
 | D35 | Weight files are keyed by joint markup, mesh id and topology hash | Decided | [data](decisions/data.md) |
 | D36 | Rigs are optimized for parallel evaluation, and the goal is set against Maya's native floor (amended 2026-12-10: no bench run for new modules, only on request) | Decided | [foundations](decisions/foundations.md) |
-| D37 | Control drawing stays an MPxDrawOverride, with cached bounds and a callback-kept selection set | Decided | [controls](decisions/controls.md) |
+| D37 | Control drawing stays an MPxDrawOverride, with cached bounds and a callback-kept selection set (amended 2026-12-17: only for guide pins, markers and ghosts; rig controls are native curves, D104) | Decided | [controls](decisions/controls.md) |
 | D38 | The build makes three display layers, found by message attributes on the rig root | Decided | [assets](decisions/assets.md) |
 | D39 | The build makes selection set hierarchies for controls and skin joints, found by markup | Decided | [assets](decisions/assets.md) |
 | D40 | A module owns its controls' rotate orders, and the build locks them | Decided | [controls](decisions/controls.md) |
@@ -116,6 +116,7 @@ One line per decision, in number order. Read the entry itself before changing an
 | D101 | mayadev records local usage of its editors and menus (action id, kind, time, errors, order in a session) in `%LOCALAPPDATA%\bmaya\usage\usage.sqlite`, under explicit `<editor>.<action>` ids, one choke point per surface, renames merged by an alias file at read time. Rejected: the temp folder, function-name ids, wrapping every function, rewriting rows | Decided (author, 2026-12-16). Built in mayadev (`bmaya.core.usage`, `usage_report`); skin brush strokes not hooked. Entry: `decisions/pipeline.md` |
 | D102 | Push out is removed: the `rigPushOut` node, the `collisions` list and the capsule display commands. A plug's chain is the socket, the constraint, then the fixup. Reverses D79 | Decided (author, 2026-12-16) | [modules](decisions/modules.md) |
 | D103 | A control's space is its drivers only: the TwoBoneIk pole's module-owned `space` and `poleParentDefault` are removed, and the pole may follow its IK control through a constraint | Decided (author, 2026-12-17) | [modules](decisions/modules.md) |
+| D104 | Rig controls are native transforms with native degree-1 curve shapes drawn by Maya, replacing `rigControlNode` for rig controls (it stays for guide pins, markers and ghosts). No fill or xray; color, alpha and on-top are the shape's overrides. Shape file version 4 (amended 2026-12-18: the file holds `shapeType`, `shapeTransform`, `xray` and `wireframeAlpha`, never points; a `shapeState` attribute keeps the placement; control points are locked). Amends D26 and D37 | Decided (author, 2026-12-17) | [controls](decisions/controls.md) |
 
 ---
 

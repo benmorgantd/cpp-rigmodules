@@ -3,8 +3,8 @@
 #include "core/TemplateMirror.h"
 #include "maya/ModuleRegistry.h"
 #include "maya/nodes/LookRoot.h"
-#include "maya/nodes/RigControlNode.h"
 #include "maya/nodes/RigRoot.h"
+#include "maya/shared/RigControlScene.h"
 #include "maya/shared/Utilities.h"
 
 #include <algorithm>
@@ -23,7 +23,7 @@ namespace
 	// The module that owns a control, through control.rigModule <- module.controlMessage[index].
 	MStatus getControlModule(const MObject& oControl, MObject& oOutModule, unsigned int& outIndex)
 	{
-		const MPlug pSource = MPlug(oControl, RigControlNode::aRigModule).source();
+		const MPlug pSource = RigControlScene::getModulePlug(oControl).source();
 		if (pSource.isNull())
 		{
 			MGlobal::displayError(MFnDependencyNode(oControl).name() + " is not connected to a rig module.");
@@ -77,9 +77,9 @@ MObject RigTraversal::getNodeModule(const MObject& oNode)
 	{
 		return oNode;
 	}
-	if (typeId == RigControlNode::id)
+	if (RigControlScene::isRigControl(oNode))
 	{
-		const MPlug pSource = MPlug(oNode, RigControlNode::aRigModule).source();
+		const MPlug pSource = RigControlScene::getModulePlug(oNode).source();
 		return pSource.isNull() ? MObject::kNullObj : pSource.node();
 	}
 	if (oNode.hasFn(MFn::kJoint))
@@ -140,7 +140,7 @@ MStatus RigTraversal::getRigRoot(const MString& name, MObject& oOutRigRoot)
 MStatus RigTraversal::getRigControl(const MString& name, MObject& oOutControl)
 {
 	if (DagUtils::getMObjectFromName(name, oOutControl) != MStatus::kSuccess
-		|| MFnDependencyNode(oOutControl).typeId() != RigControlNode::id)
+		|| !RigControlScene::isRigControl(oOutControl))
 	{
 		MGlobal::displayError(MString("Not a rig control: ") + name);
 		oOutControl = MObject::kNullObj;
@@ -179,7 +179,7 @@ MStatus RigTraversal::getControlScope(const MStringArray& names, RigControlScope
 			outScope.isWholeRig = true;
 			return MStatus::kSuccess;
 		}
-		if (typeId != RigControlNode::id)
+		if (!RigControlScene::isRigControl(oNode))
 		{
 			MGlobal::displayError(MString("Not a rig root or rig control: ") + names[i]);
 			return MStatus::kFailure;
@@ -237,7 +237,7 @@ MStatus RigTraversal::getOwningRigRoot(const MObject& oNode, MObject& oOutRigRoo
 		oOutRigRoot = oNode;
 		return MStatus::kSuccess;
 	}
-	if (typeId == RigControlNode::id)
+	if (RigControlScene::isRigControl(oNode))
 	{
 		MObject oModule;
 		unsigned int index = 0;
@@ -346,7 +346,7 @@ MStatus RigTraversal::getModuleControls(const MObject& oModule, MObjectArray& oO
 		for (unsigned int i = 0; i < pDestinations.length(); ++i)
 		{
 			MObject oControl = pDestinations[i].node();
-			if (MFnDependencyNode(oControl).typeId() == RigControlNode::id)
+			if (RigControlScene::isRigControl(oControl))
 			{
 				oOutControls.append(oControl);
 			}
@@ -398,7 +398,7 @@ std::string RigTraversal::getModuleType(const MObject& oModule)
 MStatus RigTraversal::getControlMarkup(const MObject& oControl, ControlMarkup& outMarkup)
 {
 	MFnDependencyNode fnControl(oControl);
-	const MString text = MPlug(oControl, RigControlNode::aControlMarkup).asString();
+	const MString text = RigControlScene::getMarkupPlug(oControl).asString();
 	if (text.length() == 0)
 	{
 		MGlobal::displayError(fnControl.name() + " has no control markup. Rebuild the rig from its template.");

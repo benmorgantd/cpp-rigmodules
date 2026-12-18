@@ -90,14 +90,20 @@ def write_tables(rows, per):
     log("")
 
 
+def rig_controls():
+    """A rig's controls are native transforms that carry controlMarkup (rigControlNode is only guide pins and markers)."""
+    return [t for t in cmds.ls(type="transform", long=True) if cmds.attributeQuery("controlMarkup", node=t, exists=True)]
+
+
 def check_plugin_events_record():
-    control = cmds.ls(type="rigControlNode")[0]
-    alpha = cmds.getAttr(control + ".wireframeAlpha")
+    control = rig_controls()[0]
+    curve = cmds.listRelatives(control, shapes=True, fullPath=True, type="nurbsCurve")[0]
+    alpha = cmds.getAttr(curve + ".overrideColorA")
 
     def edit():
-        cmds.setAttr(control + ".wireframeAlpha", 0.5 if alpha > 0.75 else 1.0)
+        cmds.setAttr(curve + ".overrideColorA", 0.5 if alpha > 0.75 else 1.0)
         cmds.refresh(force=True)
-        cmds.setAttr(control + ".wireframeAlpha", alpha)
+        cmds.setAttr(curve + ".overrideColorA", alpha)
         cmds.refresh(force=True)
 
     edit()   # the first draws after load prepare every control
@@ -161,12 +167,12 @@ def run():
         cmds.viewFit("persp", allObjects=True)
         frame_min = int(cmds.playbackOptions(query=True, minTime=True))
         frame_max = int(cmds.playbackOptions(query=True, maxTime=True))
-        log("scene %s, %d joints, %d rigControlNodes, parallel evaluation, cached playback off, %s" % (
-            os.path.basename(SCENE), len(cmds.ls(type="joint")), len(cmds.ls(type="rigControlNode")),
+        log("scene %s, %d joints, %d controls, parallel evaluation, cached playback off, %s" % (
+            os.path.basename(SCENE), len(cmds.ls(type="joint")), len(rig_controls()),
             cmds.about(version=True)))
         log("")
         check_plugin_events_record()
-        controls = cmds.ls(type="rigControlNode")
+        controls = rig_controls()
         rig_namespace = controls[0].rpartition(":")[0]
         run_selection("one rig", [c for c in controls if c.rpartition(":")[0] == rig_namespace], FRAMES)
         run_selection("every rig", controls, 2)
